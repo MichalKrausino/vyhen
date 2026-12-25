@@ -1,0 +1,72 @@
+// A model is a small tree of rigid parts: hull, turrets, recoiling barrels, rotors, legs.
+import { DEFS, Def } from '../sim/defs.js';
+import { Geo, Mesh } from './mesh.js';
+
+export const enum PK { Body, Turret, Barrel, SpinY, SpinX, SpinZ, Leg1, Leg2, Pump, Claw, Tilt }
+export interface Part {
+  k: PK;
+  parent: number;
+  x: number; y: number; z: number;
+  /** Weapon index and an alternative weapon sharing the turret. */
+  w: number;
+  alt: number;
+  /** Spin speed, recoil distance or leg index. */
+  s: number;
+  g0: Geo;
+  g1: Geo;
+}
+export interface Leg { hx: number; hy: number; hz: number; fx: number; fz: number; l1: number; l2: number; ph: number }
+export interface Model { parts: Part[]; legs: Leg[] }
+
+type Fn = (m: Mesh) => void;
+
+export class Kit {
+  parts: Part[] = [];
+  legs: Leg[] = [];
+  constructor(readonly d: Def | null) {}
+  private add(k: PK, parent: number, x: number, y: number, z: number, w: number, s: number, f: Fn, alt = -1): number {
+    const a = new Mesh(0), b = new Mesh(1);
+    f(a);
+    f(b);
+    const ground = k === PK.Body && (this.d ? this.d.alt === 0 : true);
+    this.parts.push({ k, parent, x, y, z, w, alt, s, g0: a.build(ground), g1: b.build(false) });
+    return this.parts.length - 1;
+  }
+  body(f: Fn): number { return this.add(PK.Body, -1, 0, 0, 0, -1, 0, f); }
+  /** Turret at the pivot of weapon i. */
+  turret(i: number, f: Fn, alt = -1): number {
+    const p = this.d!.weapons[i].m;
+    return this.add(PK.Turret, -1, p[0], p[1], p[2], i, 0, f, alt);
+  }
+  /** Recoiling barrel attached to the turret of weapon i. */
+  gun(i: number, rec: number, f: Fn, x = 0, y = 0, z = 0): number {
+    let t = this.parts.findIndex(p => p.k === PK.Turret && p.w === i);
+    if (t < 0) t = this.parts.findIndex(p => p.k === PK.Turret);
+    return this.add(PK.Barrel, t, x, y, z, i, rec, f);
+  }
+  spin(axis: PK, parent: number, x: number, y: number, z: number, speed: number, f: Fn): number { return this.add(axis, parent, x, y, z, -1, speed, f); }
+  pump(x: number, y: number, z: number, amp: number, f: Fn): number { return this.add(PK.Pump, -1, x, y, z, -1, amp, f); }
+  leg(l: Leg, up: Fn, low: Fn): void {
+    const i = this.legs.push(l) - 1;
+    this.add(PK.Leg1, -1, 0, 0, 0, -1, i, up);
+    this.add(PK.Leg2, -1, 0, 0, 0, -1, i, low);
+  }
+  claw(side: number, x: number, y: number, z: number, f: Fn): number { return this.add(PK.Claw, -1, x, y, z, 0, side, f); }
+  done(): Model { return { parts: this.parts, legs: this.legs }; }
+}
+
+export const BUILD: Record<string, (k: Kit, d: Def) => void> = {};
+export const PROPS: Record<string, Fn> = {};
+
+const cache = new Map<string, Model>();
+export function model(key: string): Model {
+  let m = cache.get(key);
+  if (!m) {
+    const d = DEFS.find(q => q.key === key) ?? null, k = new Kit(d);
+    if (d) (BUILD[key] ?? BUILD.fallback)(k, d);
+    else k.body(PROPS[key]);
+    m = k.done();
+    cache.set(key, m);
+  }
+  return m;
+}

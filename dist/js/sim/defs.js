@@ -76,7 +76,7 @@ unit('rejnok', 'Rejnok', 'Raketové vznášedlo', 'Přejede vodu i strusku, tak�
     weapons: [W({ proj: 3 /* Proj.Missile */, dmg: 38, type: 3 /* Dmg.Missile */, range: 7.8, reload: 2.7, burst: 2, gap: 0.2, speed: 13, splash: 0.5, turn: 3, m: [-0.1, 0.5, 0], len: 0.35, sep: 0.2 })],
 });
 unit('kovadlina', 'Kovadlina', 'Těžký tank', 'Pomalá pevnost se dvěma děly. V první řadě snese palbu za celou četu.', {
-    tier: 2, cost: 330, time: 15, hp: 1900, arm: 1 /* Arm.Heavy */, pop: 3, speed: 1.65, turn: 1.8, r: 0.88, vision: 8.5, tall: 1.1,
+    tier: 2, cost: 330, time: 15, hp: 1900, arm: 1 /* Arm.Heavy */, pop: 3, speed: 1.65, turn: 1.8, r: 0.96, vision: 8.5, tall: 1.1,
     weapons: [
         W({ proj: 1 /* Proj.Shell */, dmg: 76, type: 1 /* Dmg.Shell */, range: 7.8, reload: 2.2, burst: 2, gap: 0.18, turn: 1.8, m: [-0.1, 0.7, 0], len: 1.2, sep: 0.17 }),
         W({ proj: 0 /* Proj.Bullet */, dmg: 6, type: 0 /* Dmg.Bullet */, range: 5.5, reload: 0.4, tgt: 3 /* Tgt.Both */, turn: 6, m: [0.32, 0.72, 0.36], len: 0.35 }),
@@ -87,11 +87,11 @@ unit('salamandr', 'Salamandr', 'Plamenomet', 'Vypálí roje lehkých strojů i z
     weapons: [W({ proj: 6 /* Proj.Flame */, dmg: 6.6, type: 5 /* Dmg.Flame */, range: 3.9, reload: 0.1, splash: 0.9, turn: 3, m: [0.2, 0.55, 0], len: 0.65, burn: 14 })],
 });
 unit('perlik', 'Perlík', 'Dělostřelectvo', 'Dostřelí přes půl údolí. Potřebuje, aby mu někdo jiný ukazoval cíle.', {
-    tier: 2, cost: 370, time: 17, hp: 450, arm: 1 /* Arm.Heavy */, pop: 3, speed: 1.5, turn: 1.8, r: 0.85, vision: 8, tall: 1.1,
+    tier: 2, cost: 370, time: 17, hp: 450, arm: 1 /* Arm.Heavy */, pop: 3, speed: 1.5, turn: 1.8, r: 0.96, vision: 8, tall: 1.1,
     weapons: [W({ proj: 2 /* Proj.Arty */, dmg: 210, type: 2 /* Dmg.HE */, range: 19, min: 5, reload: 5.6, speed: 14, splash: 2.2, turn: 1.0, m: [-0.35, 0.72, 0], len: 1.5, spread: 0.8, still: true })],
 });
 unit('prubojnik', 'Průbojník', 'Stíhač tanků', 'Elektromagnetické dělo prorazí i kolosa a trefí všechno v přímce. Proti rojům je pomalý.', {
-    tier: 2, cost: 360, time: 16, hp: 600, arm: 1 /* Arm.Heavy */, pop: 3, speed: 1.9, turn: 2.0, r: 0.8, vision: 9, tall: 0.8,
+    tier: 2, cost: 360, time: 16, hp: 600, arm: 1 /* Arm.Heavy */, pop: 3, speed: 1.9, turn: 2.0, r: 0.9, vision: 9, tall: 0.8,
     weapons: [W({ proj: 8 /* Proj.Rail */, dmg: 370, type: 7 /* Dmg.Rail */, range: 12.5, reload: 4.6, turn: 1.3, m: [-0.25, 0.55, 0], len: 1.5, tgt: 1 /* Tgt.Ground */, still: true })],
 });
 unit('ostnac', 'Ostnáč', 'Raketová obrana', 'Rakety s dlouhým dosahem sestřelí těžké letouny dřív, než shodí bomby.', {
@@ -110,7 +110,7 @@ unit('pavouk', 'Pavouk', 'Šplhající mech', 'Vyleze i na útes. Blesky skáčo
     weapons: [W({ proj: 5 /* Proj.Arc */, dmg: 84, type: 6 /* Dmg.Arc */, range: 6.8, reload: 0.9, chain: 5, tgt: 3 /* Tgt.Both */, turn: 5, m: [0.1, 1.15, 0], len: 0.35 })],
 });
 unit('hrom', 'Hrom', 'Salvový raketomet', 'Dvanáct raket najednou pokryje celou základnu. Mezi salvami dlouho nabíjí.', {
-    tier: 3, cost: 880, time: 28, hp: 900, arm: 1 /* Arm.Heavy */, pop: 5, speed: 1.7, turn: 1.9, r: 0.92, vision: 9, tall: 1.3, req: ['kancelar'],
+    tier: 3, cost: 880, time: 28, hp: 900, arm: 1 /* Arm.Heavy */, pop: 5, speed: 1.7, turn: 1.9, r: 1.0, vision: 9, tall: 1.3, req: ['kancelar'],
     weapons: [W({ proj: 2 /* Proj.Arty */, dmg: 86, type: 2 /* Dmg.HE */, range: 25, min: 8, reload: 11, burst: 12, gap: 0.12, speed: 15, splash: 1.7, turn: 1.2, m: [-0.35, 0.8, 0], len: 0.7, sep: 0.3, spread: 2.4, still: true })],
 });
 /* ───────────── Units: air ───────────── */

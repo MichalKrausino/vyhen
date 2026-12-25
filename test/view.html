@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#000}canvas{display:block}</style></head><body><canvas id="c"></canvas>
+<script type="module">
+import { World } from '../dist/js/sim/world.js';
+import { KEY, DEFS } from '../dist/js/sim/defs.js';
+import { Renderer } from '../dist/js/render/renderer.js';
+import { Camera } from '../dist/js/render/camera.js';
+import { Scene } from '../dist/js/render/scene.js';
+import { drawIcons } from '../dist/js/render/icons.js';
+window.boot = (cfg, W, H, q = 2) => {
+  const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+  const t0 = performance.now();
+  const r = new Renderer(cv, q), cam = new Camera(), sc = new Scene(r, cam); r.setIcons(drawIcons());
+  const w = new World(cfg); cam.w = W; cam.h = H; r.resize(W, H); sc.open = true; sc.setWorld(w);
+  window.G = { r, cam, sc, w, KEY, DEFS, V: { team: 0, sel: new Set(), hover: 0, ghost: null, aim: null, rally: [], dpr: 1, bars: 1, overlay: true } };
+  window.bootMs = performance.now() - t0;
+  return window.bootMs;
+};
+window.look = (x, z, d, extra = {}) => { const { cam, r } = G; cam.x = x; cam.z = z; cam.dist = d; cam.y = Math.max(0, r.sample(x, z)); Object.assign(cam, extra); cam.update(r.time); };
+window.run = (ticks, frames = 1) => { const { w, sc, cam, r, V } = G; for (let t = 0; t < ticks; t++) { w.step([]); sc.events(V.team); if (t % 1 === 0) { for (let f = 0; f < frames; f++) { cam.update(r.time); sc.frame((f + 1) / frames, .05 / frames, V); r.clear(); r.beams.n = r.over.n = r.ground.n = 0; } } } };
+window.draw = (dt = 0.016) => { const { sc, cam, r, V } = G; cam.update(r.time); sc.frame(1, dt, V); const t = performance.now(); r.render(cam, dt); const g = r.gl; const px = new Uint8Array(4); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return { ms: performance.now() - t, ...r.stats, err: g.getError() }; };
+window.cool = () => { for (const v of G.sc.vis.values()) v.heat = 0; };
+window.ready = true;
+</script></body></html>
