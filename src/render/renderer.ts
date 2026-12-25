@@ -1,5 +1,5 @@
 // WebGL2 back end: textures, passes and batches. It knows nothing about the game rules.
-import { GL, M4, Prog, Timer, invert, lookAt, m4, mul, ortho, program, target, texture } from './gl.js';
+import { GL, M4, Prog, invert, lookAt, m4, mul, ortho, program, target, texture } from './gl.js';
 import * as S from './shaders.js';
 import type { Geo } from './mesh.js';
 import { COLORS, LOOKS, Look, lin, rgb } from './looks.js';
@@ -53,6 +53,7 @@ export class Renderer {
   /* Map */
   mw = 1; mh = 1;
   private hTex: WebGLTexture | null = null; private macro: WebGLTexture | null = null; private macroF: WebGLFramebuffer | null = null;
+  private tint: WebGLTexture | null = null; private airT: WebGLTexture | null = null; private airF: WebGLFramebuffer | null = null;
   private fowT: WebGLTexture | null = null; private dec: WebGLTexture | null = null; private decF: WebGLFramebuffer | null = null; private decN = 1024;
   private chunks: { v: WebGLVertexArrayObject; b: WebGLBuffer; x: number; z: number; lo: number; hi: number }[] = [];
   private cix: { b: WebGLBuffer; n: number }[] = [];
@@ -73,7 +74,6 @@ export class Renderer {
   wind = [0.7, 0.25, 0.3];
   private fade = 0;
   stats = { draws: 0, tris: 0, inst: 0 };
-  readonly timer: Timer;
 
   constructor(readonly cv: HTMLCanvasElement, quality = 2) {
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
@@ -83,13 +83,14 @@ export class Renderer {
     // Values constant over a triangle come from its first corner. Metal knows no other way, and emulating the default is very slow.
     const pv = gl.getExtension('WEBGL_provoking_vertex') as { provokingVertexWEBGL(m: number): void; FIRST_VERTEX_CONVENTION_WEBGL: number } | null;
     pv?.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
-    this.timer = new Timer(gl);
     gl.getExtension('EXT_color_buffer_float');
     gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
     const wait: [string, () => Prog][] = [], mk = (k: string, v: string, f: string): void => { wait.push([k, program(gl, v, f, k)]); };
     mk('detail', S.QUAD_VS, S.DETAIL_FS);
     mk('macro', S.QUAD_VS, S.MACRO_FS);
+    mk('tint', S.QUAD_VS, S.TINT_FS);
+    mk('air', S.QUAD_VS, S.AIR_FS);
     mk('terrain', S.TERRAIN_VS, S.TERRAIN_FS);
     mk('liquid', S.LIQUID_VS, S.LIQUID_FS);
     mk('mesh', S.MESH_VS, S.MESH_FS);
@@ -177,7 +178,7 @@ export class Renderer {
     this.dN = dx.length;
     gl.bindVertexArray(null);
     /* Can we render to half floats? */
-    const t = texture(gl, 4, 4, { i: gl.RGBA16F, t: gl.HALF_FLOAT }), f = target(gl, t);
+    const t = texture(gl, 4, 4, { i: gl.R11F_G11F_B10F, f: gl.RGB, t: gl.UNSIGNED_INT_10F_11F_11F_REV }), f = target(gl, t);
     this.hdrOk = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.deleteFramebuffer(f);
     gl.deleteTexture(t);
@@ -228,7 +229,8 @@ export class Renderer {
     for (const t of [this.hdr, this.ldr, ...this.bl.map(b => b.t)]) if (t) gl.deleteTexture(t);
     for (const f of [this.hdrF, this.ldrF, ...this.bl.map(b => b.f)]) if (f) gl.deleteFramebuffer(f);
     if (this.hdrD) gl.deleteRenderbuffer(this.hdrD);
-    const fmt = this.hdrOk ? { i: gl.RGBA16F, t: gl.HALF_FLOAT } : {};
+    // No alpha needed: the packed format moves half the data.
+    const fmt = this.hdrOk ? { i: gl.R11F_G11F_B10F, f: gl.RGB, t: gl.UNSIGNED_INT_10F_11F_11F_REV } : {};
     this.hdr = texture(gl, iw, ih, fmt);
     this.hdrD = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.hdrD);
@@ -294,8 +296,8 @@ export class Renderer {
   setMap(w: number, h: number, ht: Float32Array, biome: number, slag: boolean, seed: number): void {
     const gl = this.gl;
     this.mw = w; this.mh = h; this.ht = ht; this.slag = slag; this.look = LOOKS[biome]; this.seed = seed;
-    for (const t of [this.hTex, this.macro, this.fowT, this.dec]) if (t) gl.deleteTexture(t);
-    for (const f of [this.macroF, this.decF]) if (f) gl.deleteFramebuffer(f);
+    for (const t of [this.hTex, this.macro, this.fowT, this.dec, this.tint, this.airT]) if (t) gl.deleteTexture(t);
+    for (const f of [this.macroF, this.decF, this.airF]) if (f) gl.deleteFramebuffer(f);
     for (const c of this.chunks) { gl.deleteVertexArray(c.v); gl.deleteBuffer(c.b); }
     this.chunks = [];
     this.hTex = texture(gl, w + 1, h + 1, { i: gl.R16F, f: gl.RED, t: gl.FLOAT, data: ht });
@@ -304,6 +306,17 @@ export class Renderer {
     this.macroF = target(gl, this.macro);
     this.macroN = N;
     this.bakeMacro();
+    this.tint = texture(gl, N, N, { i: gl.RG8, f: gl.RG, min: gl.LINEAR_MIPMAP_LINEAR });
+    const tf = target(gl, this.tint), tp = this.use('tint');
+    gl.viewport(0, 0, N, N);
+    this.tex(0, this.det, tp.u.uDet, gl.TEXTURE_2D_ARRAY);
+    gl.uniform2f(tp.u.uMap, w, h);
+    this.quad();
+    gl.bindTexture(gl.TEXTURE_2D, this.tint);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.deleteFramebuffer(tf);
+    this.airT = texture(gl, w * 2, h * 2);
+    this.airF = target(gl, this.airT);
     this.fowT = texture(gl, w, h, { i: gl.RG8, f: gl.RG, data: new Uint8Array(w * h * 2) });
     this.decN = this.quality > 1 ? 2048 : 1024;
     this.dec = texture(gl, this.decN, this.decN);
@@ -509,6 +522,8 @@ export class Renderer {
     this.tex(0, this.det, u.uDet, gl.TEXTURE_2D_ARRAY);
     this.tex(1, this.shT, u.uShadow);
     this.tex(2, this.fowT, u.uFow);
+    this.tex(8, this.airT, u.uAir);
+    this.tex(9, this.tint, u.uTint);
     this.tex(3, this.macro, u.uMacro);
     this.tex(4, this.dec, u.uDecal);
     this.tex(5, this.hTex, u.uH);
@@ -632,6 +647,17 @@ export class Renderer {
       this.pLo = 1e9; this.pHi = -1;
     }
     const far = cam.dist > 95 ? 2 : cam.dist > 48 ? 1 : 0;
+    if (this.airF) {
+      const p = this.use('air');
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.airF);
+      gl.viewport(0, 0, this.mw * 2, this.mh * 2);
+      gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+      this.tex(0, this.det, p.u.uDet, gl.TEXTURE_2D_ARRAY);
+      this.tex(2, this.fowT, p.u.uFow);
+      gl.uniform2f(p.u.uMap, this.mw, this.mh);
+      gl.uniform1f(p.u.uTime, this.time);
+      this.quad();
+    }
 
     /* Shadow map */
     this.shadowMatrix(cam);
@@ -639,9 +665,7 @@ export class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
-    this.timer.poll();
     if (this.shOn) {
-      this.timer.begin('stíny');
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shF);
       gl.viewport(0, 0, 2048, 2048);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -656,11 +680,9 @@ export class Renderer {
         this.drawBatches(cut, true);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
-      this.timer.end();
     }
 
     /* Scene */
-    this.timer.begin('scéna');
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdrF);
     gl.viewport(0, 0, this.iw, this.ih);
     const F = this.look.fog;
@@ -737,8 +759,6 @@ export class Renderer {
     this.stats.draws++;
     // Nobody reads the depth again, so it need not leave the chip.
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
-    this.timer.end();
-    this.timer.begin('obraz');
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
@@ -798,7 +818,6 @@ export class Renderer {
       gl.disable(gl.BLEND);
     }
     this.over.n = 0;
-    this.timer.end();
     this.clear();
   }
 

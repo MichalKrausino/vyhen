@@ -50,6 +50,7 @@ class App implements Shell {
     addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
+    for (const n of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(n, () => { this.touched = performance.now(); }, { passive: true, capture: true });
     addEventListener('pagehide', () => this.saveNow());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
     this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; this.autosave(); });
@@ -110,6 +111,8 @@ class App implements Shell {
 
   private frame(t: number): void {
     if (this.hold || this.r.lost) { this.last = t; return; }
+    const calm = this.calm(t);
+    if (t - this.last < calm) return;
     const raw = (t - this.last) / 1000, dt = Math.min(0.1, Math.max(0.001, raw));
     this.last = t;
     const c0 = performance.now();
@@ -119,18 +122,36 @@ class App implements Shell {
     else this.stage.frame(dt);
     this.snd.tick(dt, this.sc.steps);
     this.r.render(this.cam, dt, true);
-    this.pace(raw * 1000);
+    if (!calm) this.pace(raw * 1000);
     if (this.bench) { this.benchBar!.style.transform = `scaleX(${this.bench.part.toFixed(3)})`; const q = this.bench.frame(raw * 1000, performance.now() - c0); if (q) this.benchEnd(q); return; }
     if (this.match && !this.match.over && t - this.saveT > 45000) { this.saveT = t; this.autosave(); }
   }
+  /** Menus and pauses do not need every frame, least of all when nobody touches them. Shortest time between two frames in ms. */
+  private calm(t: number): number {
+    if (this.bench || (this.match && !this.panel && !this.veilE)) return 0;
+    const idle = t - this.touched, live = !this.match && (this.screens.now === 'titul' || this.screens.now === 'arzenal');
+    return idle > 60000 ? 95 : idle > 12000 || !live ? 30 : 0;
+  }
+  private touched = 0;
   /** Lower the internal resolution when frames take too long, raise it when there is room. */
   private pace(ms: number): void {
-    if (S.quality === 2 || ms > 250 || document.hidden) return;
+    if (S.quality === 2 || ms > 250 || document.hidden || this.last < this.leave) return;
     this.avg += (ms - this.avg) * 0.05;
     if (this.avg > 21.5) { this.slow++; this.fast = 0; } else if (this.avg < 17.6) { this.fast++; this.slow = 0; } else this.slow = this.fast = 0;
-    if (this.slow > 45 && this.r.scale > 0.55) { this.r.scale = Math.max(0.55, this.r.scale - 0.1); this.slow = 0; this.avg = 18; this.size(); }
-    else if (this.fast > 600 && this.r.scale < 1) { this.r.scale = Math.min(1, this.r.scale + 0.1); this.fast = 0; this.size(); }
+    if (this.slow > 45 && this.r.scale > 0.55) {
+      const d = this.drop;
+      if (d && d.n > 1 && this.avg > d.avg * 0.9) {
+        // Two steps down and no faster: the device saves power or the picture is not the cause. Keep it sharp.
+        this.r.scale = d.from; this.drop = null; this.leave = this.last + 240000;
+      } else {
+        this.drop = d ? { ...d, n: d.n + 1 } : { from: this.r.scale, avg: this.avg, n: 1 };
+        this.r.scale = Math.max(0.55, this.r.scale - 0.1);
+      }
+      this.slow = 0; this.avg = 18; this.size();
+    } else if (this.fast > 600 && this.r.scale < 1) { this.r.scale = Math.min(1, this.r.scale + 0.1); this.fast = 0; this.drop = null; this.size(); }
   }
+  private drop: { from: number; avg: number; n: number } | null = null;
+  private leave = 0;
 
   /* ───────────── Performance test ───────────── */
 
@@ -150,11 +171,11 @@ class App implements Shell {
     this.menu();
     this.screens.open('nastaveni');
     if (!q) return;
-    const ms = (v: number): string => v.toFixed(1).replace('.', ',') + '\u00a0ms', row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
+    const row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
     const say = q.low >= 50 ? 'Hra poběží plynule i v největších bitvách.' : q.fps >= 40 ? 'Běžně plynulé. V největších bitvách se obraz občas zadrhne.' : 'Velké bitvy tu budou trhat. Zkus v nastavení kvalitu Úsporná.';
     const main = btn('go', () => { this.click(); this.closePanel(); }, h('span', '', 'Hotovo'));
     main.dataset.first = '1';
-    this.show(overlay('b-zk', q.fps + ' snímků za sekundu', h('p', 'sub', say), h('div', 't-g', row('Nejslabší chvíle', q.low + ' snímků za sekundu'), row('Strojů v bitvě', num(q.units)), row('Výpočet na snímek', ms(q.cpu)), q.gpu && row('Grafika na snímek', ms(Object.values(q.gpu).reduce((a, b) => a + b, 0))), row('Rozlišení obrazu', q.w + '\u00a0×\u00a0' + q.h)), q.gpu && h('p', 'txt dim', Object.entries(q.gpu).map(([k, v]) => k + ' ' + ms(v)).join(', ')), h('div', 'row', main, btn('plain', () => { this.click(); this.test(); }, h('span', '', 'Zopakovat')))));
+    this.show(overlay('b-zk', q.fps + ' snímků za sekundu', h('p', 'sub', say), h('div', 't-g', row('Nejslabší chvíle', q.low + ' snímků za sekundu'), row('Strojů v bitvě', num(q.units)), row('Výpočet na snímek', q.cpu.toFixed(1).replace('.', ',') + '\u00a0ms'), row('Rozlišení obrazu', q.w + '\u00a0×\u00a0' + q.h)), h('div', 'row', main, btn('plain', () => { this.click(); this.test(); }, h('span', '', 'Zopakovat')))));
   }
 
   /* ───────────── Menus ───────────── */
