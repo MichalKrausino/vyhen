@@ -53,7 +53,9 @@ export class Hud {
   private tipFor: Card | null = null; private tipT = 0; private tipTouch = false;
   private wave = h('div', 'wave'); private wT = h('b'); private wN = h('span', 'w-name'); private wH = h('span', 'w-hint'); private wB: HTMLButtonElement;
   private boss = h('div', 'boss'); private bN = h('span'); private bF = h('span', 'fill');
-  private rectE = h('div', 'rect'); private heldE = h('div', 'held');
+  private rectE = h('div', 'rect'); private heldE = h('div', 'held'); private cntE = h('div', 'cnt');
+  private lasoE = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); private lasoP = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  private undoB: HTMLButtonElement; private undoN = h('b');
   private cards: { c: Card; up: () => void; key: string }[] = [];
   private live: (() => void)[] = [];
   private state = '';
@@ -87,8 +89,10 @@ export class Hud {
     this.bArmy = btn('sb', () => { if (!c.army()) c.say('Zatím nemáš žádnou armádu.'); }, icon('tank'), h('span', '', 'Armáda'));
     this.bArmy.dataset.t = 'armada';
     this.bIdle = btn('sb', () => c.nextIdle(), icon('stavitel'), h('span', '', 'Stavitel'), this.idleN);
-    this.bBox = btn('sb touch', () => { c.mode = c.mode.k === 'ramecek' ? { k: 'nic' } : { k: 'ramecek' }; app.click(); }, icon('ramecek'), h('span', '', 'Rámeček'));
-    this.left.append(this.bArmy, this.bIdle, this.bBox);
+    this.bBox = btn('sb touch vyb', () => { const on = c.mode.k !== 'ramecek'; c.mode = on ? { k: 'ramecek' } : { k: 'nic' }; app.click(); if (on) c.say('Přejeď prstem přes stroje, nebo je zakroužkuj. Klepnutím na zem je pošleš.'); }, icon('vyber'), h('span', '', 'Vybrat'));
+    this.bBox.dataset.t = 'vyber';
+    this.undoB = btn('undo', () => { c.again(); app.click(); this.refresh(); }, icon('vratit'), h('span', '', 'Předchozí výběr'), this.undoN);
+    this.left.append(this.bBox, this.bArmy, this.bIdle);
     if (!s.src.solo) {
       this.bPing = btn('sb', () => { c.mode = c.mode.k === 'signal' ? { k: 'nic' } : { k: 'signal' }; app.click(); }, icon('cil'), h('span', '', 'Ukázat'));
       this.left.append(this.bPing);
@@ -108,7 +112,10 @@ export class Hud {
     this.boss.append(icon('pozor'), h('span', 'gauge', this.bN, h('span', 'meter', this.bF)));
     this.boss.hidden = true;
     /* Bottom */
-    this.dock = h('section', 'dock', this.strip, this.bar);
+    this.dock = h('section', 'dock', this.undoB, this.strip, this.bar);
+    this.undoB.hidden = true;
+    this.lasoE.setAttribute('class', 'laso'); this.lasoE.append(this.lasoP); this.lasoE.toggleAttribute('hidden', true);
+    this.cntE.hidden = true;
     this.dock.setAttribute('aria-label', 'Rozkazy a stavby');
     this.newsE.setAttribute('aria-live', 'polite');
     this.tip.hidden = true;
@@ -116,7 +123,7 @@ export class Hud {
     this.mid.append(this.wave, this.boss, this.newsE);
     // Upright phones: the side buttons start below whatever hangs at the top.
     new ResizeObserver(() => { let b = 0; for (const c of this.mid.children) if (c !== this.newsE) b = Math.max(b, (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight); this.root.style.setProperty('--mid', b + 'px'); }).observe(this.mid);
-    this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.heldE);
+    this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.lasoE, this.cntE, this.heldE);
     this.pickB.hidden = true;
     for (const p of s.w.players) if (!p.alive) this.gone.add(p.id);
     c.say = t => this.news('info', t, undefined, t);
@@ -178,6 +185,9 @@ export class Hud {
     this.giants();
     const st = this.stateKey();
     if (st !== this.state) { this.state = st; this.build(); }
+    const lost = performance.now() - c.prevT < 9000 ? c.prev.reduce((n, i) => n + (c.mine(w.byId[i]) ? 1 : 0), 0) : 0;
+    this.undoB.hidden = lost < 3;
+    put(this.undoN, String(lost));
     for (const q of this.cards) q.up();
     for (const f of this.live) f();
     this.list = this.list.filter(n => { if (performance.now() - n.t < 5200) return true; n.el.remove(); return false; });
@@ -325,8 +335,28 @@ export class Hud {
     cv.addEventListener('contextmenu', e => e.preventDefault());
   }
 
-  rect(r: { x: number; y: number; w: number; h: number } | null): void {
+  /** Path of the selecting finger with the number of machines caught. */
+  path(p: readonly number[] | null, loop: boolean, n: number, x: number, y: number): void {
+    this.lasoE.toggleAttribute('hidden', !p);
+    this.count(p ? n : -1, x, y);
+    if (!p) return;
+    const k = this.c.dpr, cam = this.rig.cam;
+    let d = '';
+    for (let i = 0; i < p.length; i += 2) { const q = cam.project(p[i], 0, p[i + 1]); d += (i ? 'L' : 'M') + (q[0] / k).toFixed(1) + ' ' + (q[1] / k).toFixed(1); }
+    this.lasoP.setAttribute('d', d + (loop ? 'Z' : ''));
+    this.lasoE.classList.toggle('loop', loop);
+    this.lasoE.classList.toggle('some', n > 0);
+  }
+  private count(n: number, x: number, y: number): void {
+    this.cntE.hidden = n < 0;
+    if (n < 0) return;
+    put(this.cntE, String(n));
+    flag(this.cntE, 'some', n > 0);
+    this.cntE.style.transform = `translate(${x}px,${Math.max(54, y - (this.touch ? 74 : 26))}px) translate(-50%,-50%)`;
+  }
+  rect(r: { x: number; y: number; w: number; h: number } | null, n = 0): void {
     this.rectE.hidden = !r;
+    this.count(r ? n : -1, r ? r.x + r.w / 2 : 0, r ? r.y : 0);
     if (r) this.rectE.style.cssText = `transform:translate(${r.x}px,${r.y}px);width:${r.w}px;height:${r.h}px`;
   }
   held(p: { x: number; y: number } | null): void {
@@ -346,7 +376,7 @@ export class Hud {
     const own = a.filter(e => e.owner === this.s.me);
     if (!own.length) return 'cizi:' + a[0].id;
     const us = own.filter(e => !e.def.b);
-    if (us.length) { const k = [...new Set(us.map(e => e.def.id))].sort((p, q) => p - q); return 'stroje:' + k.join() + '|' + (us.some(e => e.def.bp > 0) ? 'b' + this.tab : '') + w + arm; }
+    if (us.length) { const k = [...new Set((us.length > 1 || c.base.length > 1 ? c.basis() : us).map(e => e.def.id))].sort((p, q) => p - q); return 'stroje:' + (us.length > 1 ? 'n' : '1') + k.join() + '|' + (us.some(e => e.def.bp > 0) ? 'b' + this.tab : '') + w + arm; }
     const d = own[0].def;
     return 'stavba-' + own.map(e => e.id + (e.build < 1 ? 'r' : '') + (e.morph >= 0 ? 'p' : '') + (e.tech >= 0 ? 't' : '')).join() + ':' + d.key + w + arm + this.s.p.techs;
   }
@@ -495,16 +525,27 @@ export class Hud {
       }
       if (fight) acts.append(sw);
       acts.append(this.act('drzet', 'Držet', () => c.hold(), '', 'H'), this.act('stop', 'Stát', () => c.stop(), '', 'S'), this.order('hlidka', 'hlidka', 'Hlídka', 'P'), this.order('doprovod', 'doprovod', 'Doprovod', 'G'));
-      if (kinds.size > 1) for (const [d, n] of [...kinds].sort((a, b) => a[0].id - b[0].id)) {
-        const cv = h('canvas'), t = h('b', '', String(n)), b = btn('kind', e => { const a = c.units().filter(u => (e.shiftKey ? u.def !== d : u.def === d)); c.choose(a); }, cv, h('span', '', short(d)), t);
-        b.title = 'Vybrat jen tyto stroje (Shift: vyřadit)';
-        this.P.draw(cv, d, this.s.p.color);
-        this.live.push(() => put(t, String(c.units().filter(u => u.def === d).length)));
-        this.strip.append(b);
-      }
+      if (us.length > 1 || c.basis().length > 1) this.stripKinds();
     }
     acts.append(this.closer());
     this.bar.append(acts);
+  }
+  /** Filters over the group picked last: by kind, by what is on the screen, by half. */
+  private stripKinds(): void {
+    const { c } = this, b = c.basis(), kinds = new Map<Def, number>(), strip = this.strip;
+    for (const e of b) kinds.set(e.def, (kinds.get(e.def) ?? 0) + 1);
+    const quick = (ic: IconName, label: string, f: () => void): HTMLButtonElement => btn('kq', () => { f(); this.refresh(); }, icon(ic), h('span', '', label));
+    strip.append(quick('oko', 'Na obrazovce', () => c.onlySeen()), quick('pulka', 'Půlka', () => c.half()));
+    if (kinds.size > 1) {
+      strip.append(h('span', 'div'));
+      for (const d of [...kinds.keys()].sort((x, y) => Number(!!y.giant) - Number(!!x.giant) || x.alt - y.alt || x.id - y.id)) {
+        const cv = h('canvas'), t = h('b'), k = btn('kind', e => { c.kind(d, e.shiftKey || e.metaKey); this.refresh(); }, cv, h('span', '', short(d)), t);
+        k.title = 'Klepnutím nech jen tenhle druh, dalším klepnutím druhy přidáváš a ubíráš. Shift druh vyřadí.';
+        this.P.draw(cv, d, this.s.p.color);
+        this.live.push(() => { let n = 0, on = false; for (const e of c.basis()) if (e.def === d) { n++; on ||= c.sel.has(e.id); } put(t, String(n)); flag(k, 'off', !on); attr(k, 'aria-pressed', String(on)); });
+        strip.append(k);
+      }
+    }
   }
   /** Set by the app: did the last input come from a finger? */
   touch = false;

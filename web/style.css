@@ -316,3 +316,12 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 .sheet.mala .body{display:grid;gap:14px;align-content:start} .sheet.mala .steps{margin:0}
 .code-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px} .code{display:grid;gap:2px} .code span{color:var(--smalt-2);font-size:var(--t2)} .code b{font-size:32px;line-height:1;letter-spacing:.06em;font-weight:700;color:var(--zar-2);-webkit-user-select:text;user-select:text}
 .code-in{display:flex;gap:8px} .code-in input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.08em} .code-in input::placeholder{text-transform:none;letter-spacing:0} .sheet.mala .link{justify-self:start;padding:0;min-height:44px}
+
+/* Selecting: painted path, live count, filters by kind, one step back */
+.laso{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible} .laso path{fill:none;stroke:rgb(150 255 226/.34);stroke-width:30;stroke-linecap:round;stroke-linejoin:round} .laso.loop path{fill:rgb(150 255 226/.13);stroke-width:5;stroke:#a6ffe4} .laso.some:not(.loop) path{stroke:rgb(150 255 226/.46)}
+.cnt{position:absolute;left:0;top:0;min-width:40px;height:40px;padding:0 10px;display:grid;place-items:center;border-radius:20px;background:rgb(20 26 22/.86);color:var(--smalt-2);font-weight:700;font-size:22px;line-height:1;pointer-events:none;box-shadow:var(--stin);z-index:6} .cnt.some{background:#a6ffe4;color:#0e2a22}
+.kind{transition:opacity .12s,background .12s} .kind.off{opacity:.42;background:none;box-shadow:inset 0 0 0 1px var(--hrana)}
+.kq{flex:none;display:grid;grid-auto-flow:column;gap:7px;align-items:center;height:44px;padding:0 11px;background:var(--plech-2);border-radius:var(--r1);font-weight:600;font-size:var(--t2);white-space:nowrap} .kq .ic{width:17px;height:17px;color:var(--smalt-2)} .kq:active{background:var(--plech-3)}
+.undo{display:flex;align-items:center;gap:8px;align-self:center;height:40px;margin-bottom:6px;padding:0 13px 0 11px;border-radius:20px;background:var(--smalt);color:#1d2720;font-weight:600;font-size:var(--t3);box-shadow:var(--stin);animation:vjezd .18s ease-out} .undo .ic{width:17px;height:17px} .undo b{font-weight:700}
+.sb.vyb{height:58px;background:var(--plech-2)} .sb.vyb.on{background:#a6ffe4;color:#0e2a22}
+@keyframes vjezd{from{opacity:0;transform:translateY(8px)}}

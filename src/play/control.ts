@@ -73,13 +73,50 @@ export class Control {
     if (m.k === 'zbran') { const e = this.w.byId[m.id]; if (!e || e.charge < 1) this.mode = NIC; }
     this.marks = this.marks.filter(q => this.w.tick - q.t < 12);
   }
+  /** Machines the gesture under way would take. */
+  readonly pre = new Set<number>();
+  /** The group the kind filters work on: whatever was picked last by hand. */
+  base: number[] = [];
+  /** What was selected before, for one step back. */
+  prev: number[] = []; prevT = -1e9;
   choose(a: Ent[], add = false): void {
+    const was = [...this.sel];
     if (!add) this.sel.clear();
     for (const e of a) this.sel.add(e.id);
+    // A larger group lost by a stray tap can be brought back.
+    if (!add && was.length > 2 && was.some(i => !this.sel.has(i))) { this.prev = was; this.prevT = performance.now(); }
+    this.base = [...this.sel];
     if (a.length) this.beep('vyber');
     if (this.mode.k === 'rozkaz') this.mode = NIC;
   }
-  clear(): void { this.sel.clear(); this.mode = NIC; }
+  clear(): void {
+    if (this.sel.size > 2) { this.prev = [...this.sel]; this.prevT = performance.now(); }
+    this.sel.clear(); this.base = []; this.mode = NIC;
+  }
+  /** Back to the selection before the last one. */
+  again(): void {
+    const a = this.prev.map(i => this.w.byId[i]).filter((e): e is Ent => this.mine(e));
+    this.prev = []; this.prevT = -1e9;
+    if (a.length) this.choose(a);
+  }
+  /** Living members of the group behind the filters. */
+  basis(): Ent[] { return this.base.map(i => this.w.byId[i]).filter((e): e is Ent => this.mine(e) && !e.def.b); }
+  private set(a: Ent[]): void { this.sel.clear(); for (const e of a) this.sel.add(e.id); this.beep('vyber'); }
+  /** Filter by kind: first touch leaves only that kind, further ones add or remove kinds. */
+  kind(d: Def, out = false): void {
+    const b = this.basis(), on = new Set(this.units().map(e => e.def)), all = new Set(b.map(e => e.def)).size === on.size;
+    if (out) on.delete(d);
+    else if (all) { on.clear(); on.add(d); }
+    else if (on.has(d)) on.delete(d);
+    else on.add(d);
+    this.set(on.size ? b.filter(e => on.has(e.def)) : b);
+  }
+  seen(o: Ent): boolean { const { cam } = this, p = cam.project(o.x, o.z, o.y); return p[2] > 0 && p[0] > 0 && p[0] < cam.w && p[1] > 0 && p[1] < cam.h; }
+  /** Keep only what is on the screen right now. */
+  onlySeen(): void { const a = this.units().filter(e => this.seen(e)); if (a.length) this.choose(a); else { this.say('Na obrazovce žádný z nich není.'); this.beep('chyba'); } }
+  /** Split the group: every other machine of each kind stays. */
+  half(): void { const n = new Map<Def, number>(); this.choose(this.units().filter(e => { const k = n.get(e.def) ?? 0; n.set(e.def, k + 1); return k % 2 === 0; })); }
+
 
   /** Entity under a pixel. `r` is the generosity of the finger in pixels. */
   pick(px: number, py: number, r: number): Ent | null {
@@ -111,21 +148,47 @@ export class Control {
   }
   dpr = 1;
 
-  /** Box selection in backing pixels: fighters first, then builders, then buildings. */
-  box(x0: number, y0: number, x1: number, y1: number, add: boolean): number {
-    if (x1 < x0) [x0, x1] = [x1, x0];
-    if (y1 < y0) [y0, y1] = [y1, y0];
-    const hit = (e: Ent): boolean => { const p = this.cam.project(e.x, e.z + e.def.tall * 0.4, e.y), m = e.def.r * this.cam.scale * 0.5; return p[2] > 0 && p[0] > x0 - m && p[0] < x1 + m && p[1] > y0 - m && p[1] < y1 + m; };
-    const all = this.w.ents.filter(e => this.mine(e) && hit(e));
+  /** Fighters first, then builders, then buildings of one kind. */
+  private best(all: Ent[]): Ent[] {
     let a = all.filter(e => !e.def.b && (e.def.weapons.length > 0 || e.def.heal || e.def.shield));
     if (!a.length) a = all.filter(e => !e.def.b);
     if (!a.length) { a = all.filter(e => e.def.b && !e.def.wall); const k = a[0]?.def; a = a.filter(e => e.def === k); }
-    this.choose(a, add);
-    return a.length;
+    return a;
   }
-  sameType(e: Ent): void {
-    const { cam } = this, on = (o: Ent): boolean => { const p = cam.project(o.x, o.z, o.y); return p[2] > 0 && p[0] > 0 && p[0] < cam.w && p[1] > 0 && p[1] < cam.h; };
-    this.choose(this.w.ents.filter(o => this.mine(o) && o.def === e.def && on(o)));
+  /** What a rectangle in backing pixels holds. */
+  inBox(x0: number, y0: number, x1: number, y1: number): Ent[] {
+    if (x1 < x0) [x0, x1] = [x1, x0];
+    if (y1 < y0) [y0, y1] = [y1, y0];
+    return this.best(this.w.ents.filter(e => { if (!this.mine(e)) return false; const p = this.cam.project(e.x, e.z + e.def.tall * 0.4, e.y), m = e.def.r * this.cam.scale * 0.5; return p[2] > 0 && p[0] > x0 - m && p[0] < x1 + m && p[1] > y0 - m && p[1] < y1 + m; }));
+  }
+  /**
+   * What a finger painted over or circled. The path is given in map coordinates, so the view may move meanwhile.
+   * `r` is the width of the finger in backing pixels.
+   */
+  inPath(path: readonly number[], r: number): { a: Ent[]; loop: boolean } {
+    const n = path.length / 2, q = new Float64Array(path.length);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < n; i++) { const p = this.cam.project(path[i * 2], 0, path[i * 2 + 1]); q[i * 2] = p[0]; q[i * 2 + 1] = p[1]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    const gap = Math.hypot(q[0] - q[n * 2 - 2], q[1] - q[n * 2 - 1]), loop = n > 6 && Math.min(x1 - x0, y1 - y0) > r * 1.6 && gap < Math.hypot(x1 - x0, y1 - y0) * 0.55;
+    const a = this.w.ents.filter(e => {
+      if (!this.mine(e) || e.exit > 0) return false;
+      const p = this.cam.project(e.x, e.z + e.def.tall * 0.35, e.y), R = r + e.def.r * this.cam.scale * 0.7, px = p[0], py = p[1];
+      if (p[2] < 0 || px < x0 - R || px > x1 + R || py < y0 - R || py > y1 + R) return false;
+      let odd = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) {
+        const ax = q[j * 2], ay = q[j * 2 + 1], bx = q[i * 2], by = q[i * 2 + 1];
+        if (loop && ay > py !== by > py && px < ((bx - ax) * (py - ay)) / (by - ay) + ax) odd = !odd;
+        if (i === 0) continue;
+        const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0;
+        if ((px - ax - dx * t) ** 2 + (py - ay - dy * t) ** 2 < R * R) return true;
+      }
+      return odd || (n === 1 && (px - q[0]) ** 2 + (py - q[1]) ** 2 < R * R);
+    });
+    return { a: this.best(a), loop };
+  }
+  preview(a: Ent[] | null): void { this.pre.clear(); if (a) for (const e of a) this.pre.add(e.id); }
+  sameType(e: Ent, all = false): void {
+    this.choose(this.w.ents.filter(o => this.mine(o) && o.def === e.def && (all || this.seen(o))));
   }
   army(): number {
     const a = this.w.ents.filter(e => this.mine(e) && !e.def.b && e.exit <= 0 && (e.def.weapons.length > 0 || e.def.heal || e.def.shield));

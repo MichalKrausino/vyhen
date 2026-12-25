@@ -4,11 +4,13 @@ import { S } from '../ui/settings.js';
 import type { Control, OrderKind } from './control.js';
 
 interface Ptr { id: number; x: number; y: number; x0: number; y0: number; t: number; moved: boolean; touch: boolean; button: number }
-type Drag = '' | 'mapa' | 'box' | 'duch' | 'zed' | 'cil' | 'paprsek' | 'dva';
+type Drag = '' | 'mapa' | 'box' | 'laso' | 'duch' | 'zed' | 'cil' | 'paprsek' | 'dva';
 
 export interface InputHooks {
   /** Selection rectangle in CSS pixels, or null. */
-  rect(r: { x: number; y: number; w: number; h: number } | null): void;
+  rect(r: { x: number; y: number; w: number; h: number } | null, n?: number): void;
+  /** Path of a selecting finger in map coordinates, or null. */
+  path(p: readonly number[] | null, loop: boolean, n: number, x: number, y: number): void;
   /** A finger is held still: show that a box can be drawn. */
   held(p: { x: number; y: number } | null): void;
   key(e: KeyboardEvent): boolean;
@@ -37,6 +39,9 @@ export class Input {
   mouse = false;
   hover = 0;
   private gz = 1;
+  /** Path of the selecting finger on the map. */
+  private path: number[] = [];
+  private tripT = 0; private tripId = 0;
   private groupT = 0; private groupN = -1;
   private off: (() => void)[] = [];
   on = true;
@@ -68,7 +73,19 @@ export class Input {
     this.drag = '';
     this.hk.rect(null);
     this.hk.held(null);
+    this.unpaint();
     this.c.rig.release();
+  }
+  private unpaint(): void { if (this.path.length) { this.path = []; this.hk.path(null, false, 0, 0, 0); } this.c.preview(null); }
+  /** Width of the finger when it paints over machines, in backing pixels. */
+  private get brush(): number { return 17 * this.k; }
+  private paint(x: number, y: number): void {
+    const g = this.ray(x, y), a = this.path, n = a.length;
+    if (n && Math.hypot(g.x - a[n - 2], g.y - a[n - 1]) * this.c.cam.scale < 4 * this.k) return;
+    if (n < 1600) a.push(g.x, g.y);
+    const r = this.c.inPath(a, this.brush);
+    this.c.preview(r.a);
+    this.hk.path(a, r.loop, r.a.length, x, y);
   }
   private pos(e: PointerEvent): [number, number] { const r = this.cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
 
@@ -92,6 +109,7 @@ export class Input {
       clearTimeout(this.hold);
       this.hk.held(null);
       this.hk.rect(null);
+      this.unpaint();
       if (this.drag === 'zed' && m.k === 'stavba') { m.set = false; m.line = false; }
       this.drag = 'dva';
       const [a, b] = [...this.p.values()];
@@ -122,7 +140,7 @@ export class Input {
     this.hold = window.setTimeout(() => {
       const o = this.p.get(q.id);
       if (!o || o.moved || this.p.size !== 1 || this.drag) return;
-      this.drag = 'box';
+      this.drag = 'laso';
       this.hk.held({ x: o.x, y: o.y });
     }, HOLD);
   }
@@ -159,7 +177,8 @@ export class Input {
       clearTimeout(this.hold);
       if (!this.drag) {
         if (q.touch) {
-          this.drag = m.k === 'ramecek' || (S.drag === 'vyber' && m.k === 'nic') ? 'box' : 'mapa';
+          this.drag = m.k === 'ramecek' || (S.drag === 'vyber' && m.k === 'nic') ? 'laso' : 'mapa';
+          if (this.drag === 'laso') this.paint(q.x0, q.y0);
           // The dead zone must not make the map jump.
           if (this.drag === 'mapa') { this.last = e.timeStamp; return; }
         } else this.drag = q.button === 0 ? (m.k === 'nic' || m.k === 'ramecek' ? 'box' : '') : 'mapa';
@@ -169,7 +188,8 @@ export class Input {
     this.last = e.timeStamp;
     switch (this.drag) {
       case 'mapa': c.rig.drag(dx * this.k, dy * this.k, dt); break;
-      case 'box': this.hk.held(null); this.hk.rect({ x: Math.min(x, q.x0), y: Math.min(y, q.y0), w: Math.abs(x - q.x0), h: Math.abs(y - q.y0) }); break;
+      case 'laso': this.hk.held(null); if (!this.path.length) this.paint(q.x0, q.y0); this.paint(x, y); break;
+      case 'box': { const a = c.inBox(q.x0 * this.k, q.y0 * this.k, x * this.k, y * this.k); c.preview(a); this.hk.held(null); this.hk.rect({ x: Math.min(x, q.x0), y: Math.min(y, q.y0), w: Math.abs(x - q.x0), h: Math.abs(y - q.y0) }, a.length); break; }
       case 'duch': case 'zed': { const g = this.ray(x, y); c.moveBuild(g.x, g.y); break; }
       case 'cil': { const g = this.ray(x, y); c.moveAim(g.x, g.y); break; }
       case 'paprsek': { const g = this.ray(x, y); c.steer(g.x, g.y); break; }
@@ -192,11 +212,22 @@ export class Input {
     this.drag = '';
     const [x, y] = this.pos(e);
     if (d === 'mapa') { if (e.timeStamp - this.last > 60) c.rig.still(); c.rig.release(); if (q.moved) return; }
+    if (d === 'laso') {
+      const a = this.path.length ? c.inPath(this.path, this.brush).a : [];
+      this.unpaint();
+      // With the selection button on, strokes add up; a quick stroke starts afresh.
+      if (a.length) c.choose(a, c.mode.k === 'ramecek' && c.units().length > 0 && !a[0].def.b);
+      else if (q.moved && c.mode.k !== 'ramecek' && c.sel.size) c.clear();
+      return;
+    }
     if (d === 'box') {
       this.hk.rect(null);
+      c.preview(null);
       if (q.moved) {
-        const n = c.box(q.x0 * this.k, q.y0 * this.k, x * this.k, y * this.k, e.shiftKey);
-        if (c.mode.k === 'ramecek' && n) c.mode = { k: 'nic' };
+        const a = c.inBox(q.x0 * this.k, q.y0 * this.k, x * this.k, y * this.k);
+        if (e.altKey) { for (const u of a) c.sel.delete(u.id); c.base = [...c.sel]; c.beep('vyber'); }
+        else c.choose(a, e.shiftKey);
+        if (c.mode.k === 'ramecek' && a.length) c.mode = { k: 'nic' };
       }
       return;
     }
@@ -227,17 +258,27 @@ export class Input {
         return;
       case 'rozkaz': c.finishOrder(X, Y, false, R); return;
       case 'signal': c.signal(g.x, g.y); c.mode = { k: 'nic' }; return;
-      case 'ramecek': c.mode = { k: 'nic' }; break;
       case 'paprsek': return;
     }
-    const e = c.pick(X, Y, R);
-    if (twice && e && c.mine(e) && this.tapId === e.id) { c.sameType(e); return; }
-    if (twice && !e && c.units().length) { c.smart(X, Y, false, c.tapMode() === 'postup' ? 'presun' : 'postup', R); return; }
+    const us = c.units(), many = us.length > 1;
+    // With machines in hand most taps are orders: the finger must really mean a machine of mine to pick it.
+    let e = c.pick(X, Y, R);
+    if (e && many && c.mine(e) && !e.def.b) { const p = c.cam.project(e.x, e.z + e.def.tall * 0.4, e.y); if (Math.hypot(p[0] - X, p[1] - Y) > Math.max(9 * this.k, e.def.r * c.cam.scale * 1.15)) e = null; }
+    if (m.k === 'ramecek') {
+      // Selecting: taps add and remove single machines, the ground takes the order and ends it.
+      if (e && c.mine(e) && !e.def.b) { if (c.sel.has(e.id)) { c.sel.delete(e.id); c.base = [...c.sel]; c.beep('klik'); } else c.choose([e], us.length > 0); return; }
+      c.mode = { k: 'nic' };
+      if (!us.length && !e) return;
+    }
+    if (e && c.mine(e) && t - this.tripT < 420 && this.tripId === e.id) { this.tripT = 0; c.sameType(e, true); return; }
+    if (twice && e && c.mine(e) && this.tapId === e.id) { this.tripT = t; this.tripId = e.id; c.sameType(e); return; }
+    if (twice && !e && us.length) { c.smart(X, Y, false, c.tapMode() === 'postup' ? 'presun' : 'postup', R); return; }
     this.tapId = e?.id ?? 0;
-    const us = c.units();
     if (e && c.mine(e)) {
       const bl = us.some(q => q.def.bp > 0);
       if (bl && !c.sel.has(e.id) && (e.build < 1 || e.hp < e.hpm - 1)) { c.smart(X, Y, false, 'presun', R); return; }
+      // A tap on one of the selected machines must not break up the group.
+      if (many && c.sel.has(e.id)) { c.beep('klik'); return; }
       c.choose([e]);
       return;
     }
@@ -260,7 +301,8 @@ export class Input {
     }
     const e = c.pick(X, Y, R);
     if (!e) { if (!q && c.sel.size) c.clear(); return; }
-    if (twice && c.mine(e)) { c.sameType(e); return; }
+    if (c.mine(e) && ev.timeStamp - this.tripT < 450 && this.tripId === e.id) { this.tripT = 0; c.sameType(e, true); return; }
+    if (twice && c.mine(e)) { this.tripT = ev.timeStamp; this.tripId = e.id; c.sameType(e, ev.metaKey || ev.ctrlKey); return; }
     if (q && c.mine(e)) { if (c.sel.has(e.id)) c.sel.delete(e.id); else c.choose([e], true); return; }
     c.choose([e]);
   }
@@ -340,6 +382,11 @@ export class Input {
       if (this.y < m) mz--; else if (this.y > h - m) mz++;
     }
     if (mx || mz) c.rig.push(mx * v, mz * v);
+    // Painting near the edge pulls the map along.
+    if (this.drag === 'laso' && this.path.length && this.p.size === 1) {
+      const q = [...this.p.values()][0], w = this.cv.clientWidth, h = this.cv.clientHeight, m = 30, u = c.cam.dist * 0.75 * dt, dx = q.x < m ? -1 : q.x > w - m ? 1 : 0, dz = q.y < m ? -1 : q.y > h - m ? 1 : 0;
+      if (dx || dz) { c.rig.push(dx * u, dz * u); this.paint(q.x, q.y); }
+    }
     if (this.mouse && this.x >= 0 && !this.p.size && this.on) { const e = c.pick(this.x * this.k, this.y * this.k, 3 * this.k); this.hover = e?.id ?? 0; } else this.hover = 0;
   }
 }

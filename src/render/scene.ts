@@ -36,6 +36,8 @@ const M12 = (): Float32Array => new Float32Array(12);
 export interface View {
   team: number;
   sel: Set<number>;
+  /** About to be selected. */
+  pre?: Set<number>;
   hover: number;
   /** Building being placed. */
   ghost: { def: Def; x: number; y: number; ok: boolean }[] | null;
@@ -741,7 +743,11 @@ export class Scene {
   /** Health bar, strategic icon, selection ring. */
   private badge(e: Ent, a: number, V: View, icon: number): void {
     const { r, cam, w } = this, d = e.def, x = e.px + (e.x - e.px) * a, z = e.py + (e.y - e.py) * a, h = e.pz + (e.z - e.pz) * a, sel = V.sel.has(e.id), hov = V.hover === e.id, foe = e.team !== V.team;
-    if (sel || hov) {
+    if (V.pre?.has(e.id)) {
+      const k = 1 + 0.08 * Math.sin(r.time * 9);
+      if (d.b) r.disc(x, z, d.w / 2 + 0.2, 3, 0.5, 1.35, 1.1, 1, 0.1, 0.07); else r.disc(x, z, d.r * 1.3 * k, 0, 0.5, 1.35, 1.1, 1, Math.max(0.1, cam.dist * 0.0034), d.alt ? 0.08 : 0.07);
+      if (icon > 0.3) { const m = cam.project(x, h + d.tall * 0.4, z), s = (d.giant ? 40 : 25) * V.dpr; r.sprite(m[0], m[1], s, s, 0, 0.5, 1, 0.85, 0.55, iconOf(d)); }
+    } else if (sel || hov) {
       const c: [number, number, number] = foe ? [1.3, 0.26, 0.14] : [1.05, 0.98, 0.78];
       if (d.b) r.disc(x, z, d.w / 2 + 0.16, 3, c[0], c[1], c[2], sel ? 0.85 : 0.5, 0.075, 0.07);
       else r.disc(x, z, d.r * 1.22, 0, c[0], c[1], c[2], sel ? 1 : 0.55, Math.max(0.065, cam.dist * 0.0022), d.alt ? 0.08 : 0.07);
