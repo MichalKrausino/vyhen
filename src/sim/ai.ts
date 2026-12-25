@@ -89,6 +89,8 @@ export interface AiState {
   errT: number;
   /** Supplies already dealt with. */
   crates: number[];
+  /** Not before this tick another try to put up a dock: an order nobody can reach must not hold up everything else. */
+  dockT: number;
 }
 
 /** Damage per second of a unit type against each armour class, and a rough toughness. */
@@ -108,7 +110,7 @@ export function newAi(w: World, p: Player, diff: number, style: number): AiState
   return {
     diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
     mode: 0, t: 0, tx: 0, ty: 0, need: [3600, 2300, 5200, 3600][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
-    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [],
+    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0,
   };
 }
 
@@ -373,13 +375,19 @@ function pickOutpost(w: World, p: Player, s: AiState, mine: Ent[]): [number, num
 }
 
 function dock(w: World, p: Player, s: AiState, go: (k: string, x: number, y: number) => boolean): boolean {
-  const d = KEY.lodenice, q = w.nav.nearest(s.bx, s.by, Nav.Naval, p.team, 28, 3);
+  if (w.tick < s.dockT) return false;
+  s.dockT = w.tick + 45 * TPS;
+  const d = KEY.lodenice, q = w.nav.nearest(s.bx, s.by, Nav.Naval, p.team, 28, 3), f = w.nav.field(s.bx, s.by + 3.2, Nav.Ground, 0, p.team, w.tick);
   if (!q) return false;
-  for (let i = 0; i < 60; i++) {
-    const x = Math.floor(q.x + (w.rng.next() - 0.5) * 16), y = Math.floor(q.y + (w.rng.next() - 0.5) * 16), e = w.canPlace(d, x, y, p.id);
-    if (e === 0 || e === 4) return go('lodenice', x, y);
+  let best: [number, number] | null = null, bd = 1e9;
+  for (let i = 0; i < 90; i++) {
+    const k = i < 45 ? 14 : 26, x = Math.floor(q.x + (w.rng.next() - 0.5) * k), y = Math.floor(q.y + (w.rng.next() - 0.5) * k), e = w.canPlace(d, x, y, p.id);
+    if (e !== 0 && e !== 4) continue;
+    // Builders must be able to walk up to it.
+    const g = w.nav.nearest(x + 2, y + 2, Nav.Ground, p.team, 6), way = g && f ? w.nav.distAt(f, g.x, g.y) : 65535;
+    if (way < 60000 && way + (e === 4 ? 60 : 0) < bd) { bd = way + (e === 4 ? 60 : 0); best = [x, y]; }
   }
-  return false;
+  return best !== null && go('lodenice', best[0], best[1]);
 }
 
 /** Random search for a good building site that keeps the road and ramps open. */
@@ -717,7 +725,7 @@ function target(w: World, p: Player, s: AiState, cx: number, cy: number): [numbe
 
 /** What each manner likes: strategist, conqueror, builder, flyer. */
 const TASTE: Readonly<Record<string, readonly number[]>> = {
-  ocel: [1, 1.6, 1, 0.5], prumysl: [1.1, 0.9, 1.4, 0.7], nebe: [1, 1.1, 0.6, 6], palba: [1, 0.7, 1.3, 0.6], pevnost: [0.8, 0.3, 1.8, 0.5], more: [1.3, 1.2, 1, 0.6],
+  ocel: [1, 1.6, 1, 0.5], prumysl: [1.1, 0.9, 1.4, 0.7], nebe: [1, 1.1, 0.6, 6], palba: [1, 0.7, 1.3, 0.6], pevnost: [0.8, 0.3, 1.8, 0.5], more: [0.7, 0.5, 0.5, 0.3],
 };
 const BONUS: Readonly<Record<string, number>> = {
   pancir: 1, tvrdokov: 1, nabijece: 1, polni: 0.8, dalka2: 0.9, baterie: 0.9, zamerovac: 0.6, zelezobeton: 0.7, linky: 1.1, vrtani: 1.2, tavirna: 0.8, sber: 0.8,

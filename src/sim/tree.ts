@@ -85,7 +85,7 @@ path(0, 'pevnost', 'Pevnost', 'Základna, o kterou si soupeř vyláme zuby', 'V�
   open: ['opravna', 'rotak', 'plamen', 'dvojdelo', 'prurazna', 'raketova', 'zed', 'brana'], text: 'Věže můžeš hned povyšovat, stojí o čtvrtinu míň a všechny stavby vydrží o 15 % víc.', mod: m => { m.hpB *= 1.15; m.costT *= 0.75; },
 }, [['stitonos', 'jezek', 'ostnac'], ['kopule', 'bleskojem', 'baterie', 'zelezobeton'], ['buldok', 'hrom', 'pavouk'], ['svarog', 'slunovrat', 'krtek']]);
 path(0, 'more', 'Moře', 'Kdo má vodu, má i pobřeží', 'Lodě jsou silné, daleko střílejí a na suchu je nikdo nedožene.', 'Hluboko do vnitrozemí nedosáhnou.', {
-  open: ['lodenice', 'stika', 'rejnok'], text: 'Odemkne Loděnici, hlídkový člun Štika a vznášedlo Rejnok.',
+  open: ['lodenice', 'stika', 'rejnok'], text: 'Odemkne Loděnici, hlídkový člun Štika a vznášedlo Rejnok. Co jezdí po vodě, vydrží o 15 % víc.', mod: m => { m.hpN *= 1.15; },
 }, [['jeseter', 'uhor'], ['lodocel', 'dalka2', 'nabijece'], ['sumec', 'hrom'], ['vodnik', 'radegast']], true);
 
 export const PATHS: readonly Path[] = paths;

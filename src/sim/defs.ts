@@ -442,7 +442,7 @@ unit('stribog', 'Stribog', 'Vznášející se letiště', 'Obří vznášedlo s 
 
 bld('velitelstvi', 'Velitelství', 'Srdce základny', 'Vyrábí stavitele, dává základní příjem a trochu elektřiny. Bez staveb hra končí.', {
   hq: true, w: 4, cost: 2500, time: 80, hp: 7000, tall: 3.2, vision: 12, eye: true, power: 30, income: 7, builds: ['mravenec'], boom: 3, tab: 'eko', hidden: true,
-  weapons: [W({ proj: Proj.Shell, dmg: 95, type: Dmg.Shell, range: 10, reload: 0.9, splash: 0.8, tgt: Tgt.Both, turn: 3, m: [0, 2.75, 0], len: 0.8 })],
+  weapons: [W({ proj: Proj.Shell, dmg: 150, type: Dmg.Shell, range: 11, reload: 0.75, splash: 1.1, tgt: Tgt.Both, turn: 3, m: [0, 2.75, 0], len: 0.8 })],
 });
 bld('dul', 'Důl', 'Příjem kovu', 'Stojí jen na rudné žíle. Základ celé ekonomiky. S vyšším stupněm základny těží víc.', {
   w: 2, cost: 200, time: 12, hp: 900, tall: 1.6, income: 3, site: Site.Ore, tab: 'eko',
@@ -587,7 +587,7 @@ const INCOME = 2, r5 = (v: number): number => Math.max(5, Math.round(v / 5) * 5)
 for (const d of list) {
   if (d.b) {
     d.income *= INCOME;
-    const gun = d.weapons.length > 0 && d.key !== 'velitelstvi';
+    const gun = d.weapons.length > 0 && !d.hq;
     d.time *= d.wall ? 0.7 : d.sup ? 1.1 : 0.62;
     // Defences have to stand up to many more guns.
     if (gun || d.wall) d.hp = Math.round(d.hp * (d.wall ? 1.5 : 1.7));
