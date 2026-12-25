@@ -1,3 +1,5 @@
 node_modules
 shots
+dist
+site
 .published.json
