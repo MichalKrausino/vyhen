@@ -1,21 +1,29 @@
+/** Hand a program to the driver. Asking for the result is left for later, so that many can compile side by side. */
 export function program(gl, vs, fs, name = '') {
     const mk = (t, src) => {
         const s = gl.createShader(t);
         gl.shaderSource(s, src);
         gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-            const log = gl.getShaderInfoLog(s) ?? '';
-            const n = +(log.match(/0:(\d+)/)?.[1] ?? 0), L = src.split('\n');
-            throw new Error(`${name} shader: ${log}\n${L.slice(Math.max(0, n - 3), n + 2).map((l, i) => `${n - 2 + i}: ${l}`).join('\n')}`);
-        }
         return s;
     };
-    const p = gl.createProgram();
-    gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
-    gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+    const p = gl.createProgram(), a = mk(gl.VERTEX_SHADER, vs), b = mk(gl.FRAGMENT_SHADER, fs);
+    gl.attachShader(p, a);
+    gl.attachShader(p, b);
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost())
+    return () => { if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+        check(gl, a, vs, name);
+        check(gl, b, fs, name);
         throw new Error(`${name} link: ${gl.getProgramInfoLog(p)}`);
+    } return uniforms(gl, p); };
+}
+function check(gl, s, src, name) {
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        const log = gl.getShaderInfoLog(s) ?? '';
+        const n = +(log.match(/0:(\d+)/)?.[1] ?? 0), L = src.split('\n');
+        throw new Error(`${name} shader: ${log}\n${L.slice(Math.max(0, n - 3), n + 2).map((l, i) => `${n - 2 + i}: ${l}`).join('\n')}`);
+    }
+}
+function uniforms(gl, p) {
     const u = {};
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) {

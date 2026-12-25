@@ -50,7 +50,7 @@ class App implements Shell {
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
     addEventListener('pagehide', () => this.autosave());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
-    this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; });
+    this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; this.autosave(); });
     this.cv.addEventListener('webglcontextrestored', () => this.restore());
     this.menu();
     this.last = performance.now();
@@ -76,15 +76,15 @@ class App implements Shell {
     this.sc = new Scene(this.r, this.cam);
     this.P = new Portraits(this.r, this.sc);
     this.stage = new Stage(this.r, this.sc, this.cam);
+    // Start sharp on phones and moderate on big screens; the frame timer corrects it either way.
+    if (S.quality === 0) this.r.scale = Math.max(0.6, Math.min(1, Math.sqrt(2.9e6 / Math.max(1, innerWidth * innerHeight * Math.min(2, devicePixelRatio || 1) ** 2))));
     this.size();
     this.apply();
   }
   /** The browser threw the graphics away (common on phones after a while in the background). */
   private restore(): void {
-    const w = this.match?.s.w, open = this.sc.open;
     this.graphics();
-    if (this.match && w) location.reload();
-    else { this.sc.open = open; this.menu(); }
+    if (this.match) this.mount(this.match.s, true); else this.menu();
   }
   private size(): void {
     const w = this.cv.clientWidth || innerWidth, hh = this.cv.clientHeight || innerHeight;
@@ -158,11 +158,17 @@ class App implements Shell {
     this.match?.dispose();
     this.closePanel();
     this.ui.replaceChildren();
-    const s = new Session(w, me, src);
+    this.mount(new Session(w, me, src), false);
+  }
+  /** Put a session on screen. With `keep` the view, selection and groups stay as they were. */
+  private mount(s: Session, keep: boolean): void {
+    const old = this.match, me = s.me;
+    if (keep) { old?.dispose(); this.ui.replaceChildren(); s.hooks.length = 0; }
     this.match = new Match(s, this.r, this.cam, this.sc, this.P, this.cv, {
       pause: () => this.pause(), pick: () => this.pick(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t, me, (x, z) => { const m = q.map; const i = Math.floor(z) * m.w + Math.floor(x); return this.sc.open || q.fog.vis[t][i] > 0; }), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
     });
     this.ui.append(this.match.hud.root);
+    if (keep && old) this.match.like(old);
     this.snd.scene('hra');
     this.saveT = performance.now();
   }

@@ -88,6 +88,18 @@ export class Match {
         c.padB = (innerHeight < 520 ? 56 : innerHeight > innerWidth ? 190 : 90) * dpr;
         c.padL = c.padR = 0;
     }
+    /** Take over the view and choices of an earlier screen of the same match. */
+    like(o) {
+        this.rig.jump(o.rig.x, o.rig.z, o.rig.d, true);
+        for (const i of o.ctl.sel)
+            this.ctl.sel.add(i);
+        o.ctl.groups.forEach((a, i) => { this.ctl.groups[i] = [...a]; });
+        this.ctl.signal = o.ctl.signal;
+        this.hud.tab = o.hud.tab;
+        this.ended = o.ended;
+        if (o.guide && !o.guide.over)
+            this.startGuide();
+    }
     dispose() { this.input.dispose(); this.hud.root.remove(); }
 }
 const cardKey = (id) => CARDS[id].key;

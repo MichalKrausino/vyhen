@@ -3,23 +3,28 @@ export type GL = WebGL2RenderingContext;
 
 export interface Prog { p: WebGLProgram; u: Record<string, WebGLUniformLocation> }
 
-export function program(gl: GL, vs: string, fs: string, name = ''): Prog {
+/** Hand a program to the driver. Asking for the result is left for later, so that many can compile side by side. */
+export function program(gl: GL, vs: string, fs: string, name = ''): () => Prog {
   const mk = (t: number, src: string): WebGLShader => {
     const s = gl.createShader(t)!;
     gl.shaderSource(s, src);
     gl.compileShader(s);
+    return s;
+  };
+  const p = gl.createProgram()!, a = mk(gl.VERTEX_SHADER, vs), b = mk(gl.FRAGMENT_SHADER, fs);
+  gl.attachShader(p, a);
+  gl.attachShader(p, b);
+  gl.linkProgram(p);
+  return () => { if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) { check(gl, a, vs, name); check(gl, b, fs, name); throw new Error(`${name} link: ${gl.getProgramInfoLog(p)}`); } return uniforms(gl, p); };
+}
+function check(gl: GL, s: WebGLShader, src: string, name: string): void {
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) {
       const log = gl.getShaderInfoLog(s) ?? '';
       const n = +(log.match(/0:(\d+)/)?.[1] ?? 0), L = src.split('\n');
       throw new Error(`${name} shader: ${log}\n${L.slice(Math.max(0, n - 3), n + 2).map((l, i) => `${n - 2 + i}: ${l}`).join('\n')}`);
     }
-    return s;
-  };
-  const p = gl.createProgram()!;
-  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name} link: ${gl.getProgramInfoLog(p)}`);
+}
+function uniforms(gl: GL, p: WebGLProgram): Prog {
   const u: Record<string, WebGLUniformLocation> = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) as number;
   for (let i = 0; i < n; i++) {

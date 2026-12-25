@@ -82,7 +82,7 @@ export class Renderer {
     gl.getExtension('EXT_color_buffer_float');
     gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
-    const mk = (k: string, v: string, f: string): void => { this.P[k] = program(gl, v, f, k); };
+    const wait: [string, () => Prog][] = [], mk = (k: string, v: string, f: string): void => { wait.push([k, program(gl, v, f, k)]); };
     mk('detail', S.QUAD_VS, S.DETAIL_FS);
     mk('macro', S.QUAD_VS, S.MACRO_FS);
     mk('terrain', S.TERRAIN_VS, S.TERRAIN_FS);
@@ -101,6 +101,7 @@ export class Renderer {
     mk('comp', S.QUAD_VS, S.COMP_FS);
     mk('fxaa', S.QUAD_VS, S.FXAA_FS);
     mk('over', S.OVER_VS, S.OVER_FS);
+    for (const [k, f] of wait) this.P[k] = f();
     this.empty = gl.createVertexArray()!;
     this.makeDetail();
 
