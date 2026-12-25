@@ -17,7 +17,18 @@ export class Music {
   heat = 0;
   mode: 'titul' | 'hra' | 'ticho' = 'titul';
   private lvl = 0;
-  constructor(readonly ctx: AudioContext, readonly out: AudioNode, readonly buf: (k: string, v?: number) => AudioBuffer | undefined) {}
+  /** Echo and room, so that single notes do not sound dry. */
+  private send: GainNode;
+  constructor(readonly ctx: AudioContext, readonly out: AudioNode, readonly buf: (k: string, v?: number) => AudioBuffer | undefined) {
+    const s = (this.send = ctx.createGain()), d = ctx.createDelay(1.5), fb = ctx.createGain(), hp = ctx.createBiquadFilter(), room = ctx.createConvolver(), wet = ctx.createGain();
+    d.delayTime.value = S16 * 3; fb.gain.value = 0.38; hp.type = 'highpass'; hp.frequency.value = 320;
+    s.connect(hp); hp.connect(d); d.connect(fb); fb.connect(d); d.connect(out);
+    const n = Math.floor(ctx.sampleRate * 1.7), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+    let q = 1;
+    for (let ch = 0; ch < 2; ch++) { const a = ir.getChannelData(ch); let y = 0; for (let i = 0; i < n; i++) { q = (q * 16807) % 2147483647; y += ((q / 1073741823 - 1) - y) * (0.62 - 0.45 * (i / n)); a[i] = y * Math.pow(1 - i / n, 2.6); } }
+    room.buffer = ir; wet.gain.value = 0.5;
+    hp.connect(room); d.connect(room); room.connect(wet); wet.connect(out);
+  }
 
   start(): void {
     if (this.timer) return;
@@ -48,6 +59,14 @@ export class Music {
     return g;
   }
   private lp(f: number, q = 0.7): BiquadFilterNode { const b = this.ctx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = f; b.Q.value = q; b.connect(this.out); return b; }
+  /** Plucked string of steel: bright at the start, gone in half a second. High enough for the small speaker of a phone. */
+  private pluck(m: number, t: number, vol: number, len: number, bright: number): void {
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 2.2;
+    f.frequency.setValueAtTime(900 + bright * 3200, t); f.frequency.exponentialRampToValueAtTime(480, t + len * 0.8);
+    f.connect(this.out); f.connect(this.send);
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.exponentialRampToValueAtTime(vol * 0.012, t + len); g.connect(f);
+    this.osc('sawtooth', hz(m), t, len, g, -4); this.osc('triangle', hz(m), t, len, g, 5); this.osc('square', hz(m + 12), t, len * 0.5, this.amp(t, 0.003, vol * 0.18, len * 0.5, len * 0.3, f));
+  }
   private hit(k: string, t: number, vol: number, rate = 1, v = 0): void {
     const b = this.buf(k, v);
     if (!b) return;
@@ -62,16 +81,31 @@ export class Music {
     const L = title ? 0.24 : this.lvl;
     /* Pad: slow, dark, always there */
     if (s === 0) {
-      const f = this.lp(420 + L * 700 + (title ? 260 : 0), 0.9), d = S16 * 16 + 0.7, k = title ? 0.05 : 0.034 + L * 0.014;
-      for (const [m, det] of [[root - 12, -6], [root - 12, 7], [root + third - 12, 4], [root - 5, -8], [root, 5]] as const) this.osc('sawtooth', hz(m), t, d, this.amp(t, 0.9, k, d, 0.7, f), det);
-      this.osc('sine', hz(root - 12), t, d, this.amp(t, 0.5, 0.085, d, 0.6, this.out));
+      const f = this.lp(1700 + L * 900 + (title ? 300 : 0), 0.8), d = S16 * 16 + 0.7, k = title ? 0.046 : 0.036 + L * 0.01;
+      f.connect(this.send);
+      for (const [m, det, q] of [[root - 12, -6, 0.8], [root - 12, 7, 0.8], [root + third, 4, 1.05], [root - 5, -8, 0.8], [root, 5, 1.1], [root + 7, -5, 0.95], [root + 12, 6, 0.7]] as const) this.osc('sawtooth', hz(m), t, d, this.amp(t, 0.8, k * q, d, 0.7, f), det);
+      this.osc('sine', hz(root - 12), t, d, this.amp(t, 0.5, 0.06, d, 0.6, this.out));
     }
     /* Steel */
     if (title ? s === 8 && bar % 2 === 1 : L < 0.3 ? s === 8 && bar % 4 === 3 : [0, 6, 12].includes(s) && bar % 2 === 1) this.hit('kovadlina', t, title ? 0.2 : 0.15 + L * 0.15, Math.pow(2, root / 12), bar % 4 === 3 ? 1 : 0);
+    /* Arpeggio: the voice of the calm hours, steps back when the drums take over */
+    if (s % 2 === 0 && L < 0.6) {
+      const up = [0, 1, 2, 3, 4, 3, 2, 1, 0, 2, 4, 5, 4, 3, 2, 1], i = up[(s / 2 + (bar % 2) * 8) % 16], m = [root, root + third, root + 7, root + 12, root + third + 12, root + 19][i], rest = !title && (bar + loop) % 4 === 3 && s >= 8;
+      if (!rest && s % 8 === 4 && L < 0.4) this.pluck(m + 12, t + S16 * 0.02, title ? 0.06 : 0.085, 0.5, 0.7);
+      if (!rest) this.pluck(m, t, (title ? 0.135 : 0.18 - L * 0.13) * (s % 8 === 0 ? 1.2 : s % 4 === 0 ? 1 : 0.78), 0.62, (title ? 0.55 : 0.42) + 0.3 * Math.sin((n / 128) * 6.283));
+    }
     if (title) {
       if (s === 0 && bar % 2 === 0) this.hit('tom', t, 0.42, 0.7);
-      if (loop % 2 === 1 || loop === 0) this.lead(bar * 16 + s, t, 0.052);
+      if (s % 4 === 2) this.hit('sykot', t, 0.07);
+      this.lead(bar * 16 + s, t, loop % 2 ? 0.17 : 0.14);
       return;
+    }
+    /* A light pulse and the theme from afar while nothing burns yet */
+    if (L <= 0.28) {
+      if (s === 4 || s === 12) this.hit('sykot', t, 0.1);
+      if (s === 0 && bar % 2 === 0) this.hit('kopak', t, 0.3);
+      if (s === 10 && bar % 4 === 3) this.hit('tom', t, 0.26, 1.15);
+      if (loop % 2 === 1) this.lead(bar * 16 + s, t, 0.12);
     }
     /* Pulse of the bass: 3 + 3 + 2 */
     if (L > 0.1) {
@@ -96,17 +130,18 @@ export class Music {
     /* Ostinato and horns in the thick of it */
     if (L > 0.55 && s % 2 === 0) {
       const f = this.lp(900 + L * 1100, 2), m = OST[(s / 2) % 8];
-      this.osc('square', hz(root + m), t, S16 * 1.5, this.amp(t, 0.005, 0.022 + L * 0.012, S16 * 1.5, S16, f));
+      this.osc('square', hz(root + m), t, S16 * 1.5, this.amp(t, 0.005, 0.07 + L * 0.03, S16 * 1.5, S16, f));
     }
-    if (L > 0.62 && loop % 2 === 0) this.lead(bar * 16 + s, t, 0.03 + L * 0.022);
+    if (L > 0.5) this.lead(bar * 16 + s, t, 0.1 + L * 0.06);
   }
   /** Brass-like voice for the theme. */
   private lead(at: number, t: number, vol: number): void {
     for (const [p, m, d] of THEME) if (p === at) {
       const f = this.lp(500, 1.2), len = d * S16 * 0.96;
+      f.connect(this.send);
       f.frequency.setValueAtTime(420, t);
-      f.frequency.linearRampToValueAtTime(1500, t + Math.min(0.16, len * 0.4));
-      f.frequency.linearRampToValueAtTime(800, t + len);
+      f.frequency.linearRampToValueAtTime(2900, t + Math.min(0.16, len * 0.4));
+      f.frequency.linearRampToValueAtTime(1500, t + len);
       const g = this.amp(t, 0.05, vol, len, Math.min(0.12, len * 0.3), f);
       this.osc('sawtooth', hz(m), t, len, g, -5);
       this.osc('sawtooth', hz(m), t, len, g, 6);

@@ -32,8 +32,7 @@ export class Sound {
     const A = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!A) return;
     const nav = navigator as unknown as { audioSession?: { type: string } };
-    // Respect the silent switch and let the player's own music play on.
-    try { if (nav.audioSession) nav.audioSession.type = 'ambient'; } catch { /* older systems */ }
+    try { if (nav.audioSession) nav.audioSession.type = S.silent ? 'ambient' : 'playback'; } catch { /* older systems */ }
     const c = (this.ctx = new A({ latencyHint: 'interactive' }));
     const comp = c.createDynamicsCompressor(), top = c.createGain();
     comp.threshold.value = -16; comp.knee.value = 14; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
@@ -51,6 +50,8 @@ export class Sound {
   }
   volume(): void {
     if (!this.ctx) return;
+    // 'playback' is heard even when the phone is switched to silent; 'ambient' obeys the switch and lets other music play on.
+    try { const a = (navigator as unknown as { audioSession?: { type: string } }).audioSession, q = S.silent ? 'ambient' : 'playback'; if (a && a.type !== q) a.type = q; } catch { /* older systems */ }
     const t = this.ctx.currentTime;
     this.fx.gain.setTargetAtTime(S.sound * S.sound * 1.1, t, 0.03);
     this.mus.gain.setTargetAtTime(S.music * S.music * 1.5, t, 0.05);

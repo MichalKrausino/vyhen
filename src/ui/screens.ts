@@ -266,7 +266,7 @@ export function settings(sh: Pick<Shell, 'apply' | 'click' | 'test'>, inGame = f
   const pc = (v: number): string => v ? Math.round(v * 100) + '\u00a0%' : 'Vypnuto', touch = matchMedia('(pointer:coarse)').matches;
   return h('div', 'cols',
     group('Zvuk', slider('Zvuky', () => S.sound, set(v => { S.sound = v; }), pc), slider('Hudba', () => S.music, set(v => { S.music = v; }), pc),
-      /iPhone|iPad/.test(navigator.userAgent) && h('p', 'f-d', 'Když má telefon vypnuté zvonění, mlčí i hra.')),
+      /iPhone|iPad/.test(navigator.userAgent) && toggle('Mlčet v tichém režimu', 'Když má telefon vypnuté zvonění, ztichne i hra a nezastaví ti vlastní hudbu.', () => S.silent, set(v => { S.silent = v; }))),
     !inGame && group('Hráč', h('div', 'field', nl, name, h('p', 'f-d', 'Uvidí ho spoluhráč ve hře ve dvou.')), seg('Barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, set(v => { S.color = v; }), v => COLORS[v].name, 'colors')),
     group('Obraz',
       seg('Kvalita', [{ v: 0, name: 'Automaticky' }, { v: 1, name: 'Úsporná' }, { v: 2, name: 'Vysoká' }], () => S.quality, set(v => { S.quality = v; }), v => ['Přizpůsobí se výkonu zařízení.', 'Šetří baterii, bez stínů.', 'Plné rozlišení a stíny pořád.'][v]),

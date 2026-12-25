@@ -6,6 +6,8 @@ export interface Settings {
   quality: number;
   sound: number;
   music: number;
+  /** Obey the silent mode of the phone. */
+  silent: boolean;
   /** One-finger drag: move the map or draw a selection box. */
   drag: 'mapa' | 'vyber';
   /** What a tap on the ground (or right click) means for fighting machines. */
@@ -23,7 +25,7 @@ export interface Settings {
 }
 const KEY = 'vyhen.nastaveni';
 const DEF: Settings = {
-  name: '', color: 0, quality: 0, sound: 0.8, music: 0.6, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, shake: true, edge: false,
+  name: '', color: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, shake: true, edge: false,
   autopause: true, guided: false, last: {}, best: {},
 };
 export const store = {
