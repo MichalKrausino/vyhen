@@ -14,6 +14,7 @@ export type Mode =
   | { k: 'nic' }
   | { k: 'rozkaz'; o: OrderKind }
   | { k: 'ramecek' }
+  | { k: 'signal' }
   | { k: 'stavba'; def: Def; x: number; y: number; set: boolean; x0: number; y0: number; line: boolean; why: number }
   | { k: 'sila'; card: number; x: number; y: number; set: boolean }
   | { k: 'zbran'; id: number; x: number; y: number; set: boolean }
@@ -31,6 +32,8 @@ export class Control {
   marks: Mark[] = [];
   /** Called with a short text when something cannot be done. */
   say: (t: string) => void = () => {};
+  /** Show a place to the partner. */
+  signal: (x: number, y: number) => void = () => {};
   /** Interface click feedback. */
   beep: (k: 'vyber' | 'rozkaz' | 'stavba' | 'chyba' | 'klik' | 'utok') => void = () => {};
   private idleAt = 0;

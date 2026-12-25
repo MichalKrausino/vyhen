@@ -1,5 +1,7 @@
 // Application shell: start-up, frame loop, switching between menus and matches, saving.
 import { Sound } from './audio/sound.js';
+import { Cloud } from './net/cloud.js';
+import { Duo } from './net/duo.js';
 import { Match } from './play/match.js';
 import { Session, Solo, Source } from './play/session.js';
 import { Camera } from './render/camera.js';
@@ -9,15 +11,14 @@ import { Scene } from './render/scene.js';
 import { TPS } from './sim/defs.js';
 import { BIOME_NAMES } from './sim/map.js';
 import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
+import type { SaveHead } from './net/cloud.js';
 import { C, MatchCfg, World } from './sim/world.js';
 import { btn, clock, h, icon } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, Shell, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
-import { S, save, store } from './ui/settings.js';
+import { S, onSettings, save } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
 
-const SAVE = 'vyhen.hra';
-interface SaveHead { t: number; title: string; sub: string; me: number }
 
 class App implements Shell {
   readonly cv = document.getElementById('hra') as HTMLCanvasElement;
@@ -26,6 +27,9 @@ class App implements Shell {
   readonly cam = new Camera();
   readonly snd = new Sound(this.cam);
   screens!: Screens;
+  readonly cloud = new Cloud();
+  pair!: Duo;
+  private veilE: HTMLElement | null = null;
   match: Match | null = null;
   private panel: HTMLElement | null = null;
   private dpr = 1;
@@ -39,6 +43,7 @@ class App implements Shell {
   boot(): void {
     this.graphics();
     this.screens = new Screens(this);
+    this.link();
     addEventListener('resize', () => this.size());
     addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.autosave(); if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
@@ -52,6 +57,17 @@ class App implements Shell {
     const loop = (t: number): void => { this.raf = requestAnimationFrame(loop); this.frame(t); };
     this.raf = requestAnimationFrame(loop);
     document.getElementById('boot')?.remove();
+  }
+  private link(): void {
+    const app = this;
+    this.pair = new Duo({
+      play: (w, me, src) => this.play(w, me, src), get match() { return app.match; }, menu: () => this.menu(), click: () => this.click(), resumed: () => this.closePanel(),
+      veil: e => { this.veilE?.remove(); this.veilE = e; if (e) this.ui.append(e); if (this.match) this.match.input.on = !e && !this.panel; },
+    });
+    this.pair.onChange = () => { if (!this.match) this.screens.refresh(); };
+    void this.pair.connect();
+    void this.cloud.profile().then(() => { if (!this.match && this.screens.now === 'titul') this.screens.open('titul'); });
+    onSettings(() => void this.cloud.keep());
   }
   private graphics(): void {
     const low = S.quality === 1 || (S.quality === 0 && matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 700);
@@ -93,12 +109,13 @@ class App implements Shell {
     const raw = (t - this.last) / 1000, dt = Math.min(0.1, Math.max(0.001, raw));
     this.last = t;
     this.P.tick(this.match ? 2 : 1);
+    if (this.pair.active) this.pair.tick();
     if (this.match) this.match.frame(dt, this.dpr);
     else this.stage.frame(dt);
     this.snd.tick(dt, this.sc.steps);
     this.r.render(this.cam, dt, true);
     this.pace(raw * 1000);
-    if (this.match && this.match.s.src.solo && !this.match.over && t - this.saveT > 45000) { this.saveT = t; this.autosave(); }
+    if (this.match && !this.match.over && t - this.saveT > 45000) { this.saveT = t; this.autosave(); }
   }
   /** Lower the internal resolution when frames take too long, raise it when there is room. */
   private pace(ms: number): void {
@@ -112,6 +129,9 @@ class App implements Shell {
   /* ───────────── Menus ───────────── */
 
   menu(): void {
+    if (this.pair.active) { this.pair.autosave(); this.pair.leave(); }
+    this.veilE?.remove();
+    this.veilE = null;
     this.match?.dispose();
     this.match = null;
     this.closePanel();
@@ -123,9 +143,10 @@ class App implements Shell {
   }
   extras(): HTMLElement | null { return null; }
   duo(root: HTMLElement, back: () => void): () => void {
-    root.append(h('section', 'sheet', h('header', '', btn('back', () => { this.click(); back(); }, icon('zpet'), h('span', '', 'Zpět')), h('h2', '', 'Ve dvou'))));
-    return () => {};
+    return this.pair.screen(root, back);
   }
+  mate(): string | null { return this.pair.online(); }
+  waiting(): { name: string; go: () => void } | null { const g = this.pair.waiting(); return g ? { name: g.n, go: () => this.pair.rejoin() } : null; }
 
   start(cfg: MatchCfg, guided = false): void {
     this.lastCfg = cfg;
@@ -160,23 +181,23 @@ class App implements Shell {
     if (this.panel) this.snd.muffle(false);
     this.panel?.remove();
     this.panel = null;
-    if (this.match) this.match.input.on = true;
+    if (this.match) this.match.input.on = !this.veilE;
   }
   pause(): void {
     const m = this.match;
     if (!m || m.over) { if (m?.over) this.finish(); return; }
     if (this.panel) return;
     const solo = m.s.src.solo;
-    if (solo) m.s.paused = true;
-    const go = (): void => { if (solo) m.s.paused = false; this.closePanel(); };
+    if (solo) m.s.paused = true; else this.pair.pause(true);
+    const go = (): void => { if (solo) m.s.paused = false; else this.pair.pause(false); this.closePanel(); };
     const main = btn('go', () => { this.click(); go(); }, h('span', '', 'Pokračovat'));
     main.dataset.first = '1';
     let sure = false;
     const up = btn('plain bad', () => { this.click(); if (!sure) { sure = true; up.textContent = 'Opravdu vzdát? Klepni znovu'; return; } m.s.send([C.GiveUp]); go(); }, 'Vzdát se');
-    const o = overlay('b-pause', solo ? 'Pauza' : 'Nabídka', !solo && h('p', 'sub', 'Hra běží dál, spoluhráč nečeká.'), h('div', 'col', main,
+    const o = overlay('b-pause', 'Pauza', !solo && h('p', 'sub', 'Hra stojí oběma. Odezva spojení je teď ' + this.pair.ping + '\u00a0ms.'), h('div', 'col', main,
       btn('plain', () => { this.click(); this.sub('Nastavení', settings(this, true), () => { this.closePanel(); this.pause(); }); }, 'Nastavení'),
       btn('plain', () => { this.click(); this.sub('Ovládání', help(), () => { this.closePanel(); this.pause(); }); }, 'Ovládání'),
-      solo && btn('plain', () => { this.click(); this.autosave(); this.menu(); }, 'Uložit a odejít do nabídky'), up));
+      btn('plain', () => { this.click(); this.autosave(); this.menu(); }, 'Uložit a odejít do nabídky'), up));
     o.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); go(); } });
     this.show(o);
   }
@@ -195,8 +216,7 @@ class App implements Shell {
   }
   private over(team: number): void {
     const m = this.match!;
-    store.del(SAVE);
-    void this.cloudDrop();
+    if (m.s.src.solo) this.cloud.drop(); else this.pair.dropSave();
     if (m.s.w.cfg.mode === 'preziti') { const n = m.s.w.horde?.wave ?? 0; this.newBest = n > (S.best.preziti ?? 0); if (this.newBest) { S.best.preziti = n; save(); } }
     this.wonTeam = team;
     setTimeout(() => { if (this.match === m) this.finish(); }, 2600);
@@ -221,24 +241,23 @@ class App implements Shell {
   }
   autosave(): void {
     const m = this.match;
-    if (!m || !m.s.src.solo || m.over || m.s.w.tick < TPS * 20) return;
+    if (!m || m.over || m.s.w.tick < TPS * 20) return;
+    if (!m.s.src.solo) { this.pair.autosave(); return; }
     const hd = this.head(m.s.w, m.s.me), s = saveWorld(m.s.w);
     // The plain copy is written at once, because the page may be closing.
-    void pack(s).then(z => { const v = JSON.stringify({ ...hd, z }); store.set(SAVE, v); void this.cloudPut(v); });
+    void pack(s).then(z => { if (this.match?.over) return; const v = JSON.stringify({ ...hd, z }); this.cloud.put(v); });
   }
-  async cloudPut(_v: string): Promise<void> { /* added with the cloud */ }
-  async cloudDrop(): Promise<void> { /* added with the cloud */ }
   async saved(): Promise<{ title: string; sub: string } | null> {
-    const v = store.get(SAVE);
-    if (!v) return null;
-    try { const d = JSON.parse(v) as SaveHead; return { title: d.title, sub: d.sub }; } catch { return null; }
+    const d = await this.cloud.load();
+    this.found = d;
+    return d ? { title: d.title, sub: d.sub } : null;
   }
   resume(): void {
-    const v = store.get(SAVE);
-    if (!v) return;
-    const d = JSON.parse(v) as SaveHead & { z: string };
-    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match!.s.paused = false; }).catch(() => { store.del(SAVE); this.screens.open('titul'); });
+    const d = this.found;
+    if (!d) return;
+    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match!.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
   }
+  private found: (SaveHead & { z: string }) | null = null;
 }
 
 const app = new App();

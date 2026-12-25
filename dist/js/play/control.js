@@ -17,6 +17,8 @@ export class Control {
     marks = [];
     /** Called with a short text when something cannot be done. */
     say = () => { };
+    /** Show a place to the partner. */
+    signal = () => { };
     /** Interface click feedback. */
     beep = () => { };
     idleAt = 0;

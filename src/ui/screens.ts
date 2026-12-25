@@ -24,6 +24,9 @@ export interface Shell {
   /** Settings that act immediately. */
   apply(): void;
   duo(root: HTMLElement, back: () => void): () => void;
+  /** Who has the game open right now, and a match that waits for our return. */
+  mate(): string | null;
+  waiting(): { name: string; go: () => void } | null;
   /** Install or share hint, when the platform offers it. */
   extras(): HTMLElement | null;
 }
@@ -112,12 +115,14 @@ export class Screens {
     this.root.append(h('h1', 'sr', 'Výheň'), list);
     const fill = (sv: { title: string; sub: string } | null): void => {
       list.replaceChildren();
-      const first = !S.guided && !sv;
-      if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, () => sh.resume(), true);
+      const wt = sh.waiting(), first = !S.guided && !sv && !wt;
+      this.seen = (sh.mate() ?? '') + '|' + (wt?.name ?? '');
+      if (wt) item('Vrátit se do hry', wt.name + ' na tebe čeká', wt.go, true);
+      if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, () => sh.resume(), !wt);
       if (first) item('První bitva', 'S průvodcem, asi deset minut', () => sh.start(guideCfg(), true), true);
-      item('Rychlá bitva', 'Proti počítači', () => this.open('bitva'), !sv && !first);
+      item('Rychlá bitva', 'Proti počítači', () => this.open('bitva'), !sv && !first && !wt);
       item('Přežití', S.best.preziti ? 'Nejlepší výsledek: vlna ' + S.best.preziti : 'Braň pevnost proti vlnám', () => this.open('preziti'));
-      item('Ve dvou', 'S kamarádem, spolu i proti sobě', () => this.open('dva'));
+      item('Ve dvou', sh.mate() ? sh.mate() + ' je teď tady' : 'S kamarádem, spolu i proti sobě', () => this.open('dva'));
       const small = h('div', 'small');
       for (const [n, ic, to] of [['Arzenál', 'tank', 'arzenal'], ['Ovládání', 'prst', 'napoveda'], ['Nastavení', 'nastaveni', 'nastaveni']] as [string, IconName, Name][]) small.append(btn('plate s', () => { sh.click(); this.open(to); }, icon(ic), h('b', '', n)));
       list.append(small);
@@ -125,9 +130,15 @@ export class Screens {
       if (ex) list.append(ex);
       this.layout();
     };
+    let last: { title: string; sub: string } | null = null;
     fill(null);
-    void sh.saved().then(v => { if (v && this.now === 'titul') fill(v); });
+    void sh.saved().then(v => { last = v; if (v && this.now === 'titul' && list.isConnected) fill(v); });
+    this.again = () => { if ((sh.mate() ?? '') + '|' + (sh.waiting()?.name ?? '') !== this.seen) fill(last); };
   }
+  private seen = '';
+  private again: () => void = () => {};
+  /** Somebody came or left: update the title only when it says something new. */
+  refresh(): void { if (this.now === 'titul' && this.root.isConnected) this.again(); }
 
   /* ───────────── Match set-up ───────────── */
 
@@ -203,7 +214,7 @@ export class Screens {
 }
 
 /** Landscape, size and a real preview of the generated map. */
-export function mapPick(q: Setup, slots: () => number, fixed: boolean): HTMLElement {
+export function mapPick(q: Setup, slots: () => number, fixed: boolean, look = false): HTMLElement {
   const cv = h('canvas', 'pv'), info = h('p', 'pv-i'), box = h('div', 'mapbox');
   let job = 0;
   const draw = (): void => {
@@ -223,6 +234,7 @@ export function mapPick(q: Setup, slots: () => number, fixed: boolean): HTMLElem
     }, 30);
   };
   const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n })), () => q.biome, v => { q.biome = v; draw(); }, v => ['Rudá poušť s řekami strusky.', 'Popel, sopky a hodně strusky. Úzké cesty.', 'Otevřené pláně a voda, jezdí i lodě.', 'Led, útesy a zálivy, jezdí i lodě.'][v], 'two');
+  if (look) { box.append(h('div', 'pv-w', cv), info); draw(); return box; }
   box.append(h('div', 'pv-w', cv, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), info, names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
   /* The number of players changes the map as well. */
   queueMicrotask(() => box.parentElement?.addEventListener('mapa', draw));

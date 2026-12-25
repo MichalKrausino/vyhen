@@ -1153,6 +1153,15 @@ export class World {
                 if (this.horde)
                     callWave(this, this.horde, p);
                 break;
+            case 24 /* C.Gift */: {
+                const q = this.players[c[1]], a = Math.min(Math.max(0, c[2]), Math.floor(p.metal));
+                if (q && q !== p && q.team === p.team && q.alive && a > 0) {
+                    p.metal -= a;
+                    q.metal += a;
+                    this.emit(34 /* EK.Gift */, 0, 0, 0, a, pi, 0, q.id);
+                }
+                break;
+            }
             case 21 /* C.GiveUp */:
                 this.defeat(p);
                 break;

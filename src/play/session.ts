@@ -11,9 +11,12 @@ export interface Source {
   push(c: Cmd): void;
   /** After every executed tick. */
   done(w: World): void;
+  /** Small speed correction that keeps two computers in step. */
+  readonly rate: number;
 }
 export class Solo implements Source {
   readonly solo = true;
+  readonly rate = 1;
   private q: Turn[] = [];
   constructor(readonly me: number) {}
   take(): Turn[] { const q = this.q; this.q = []; return q; }
@@ -34,7 +37,7 @@ export class Session {
   hist: Sample[] = [];
   private acc = 0;
   readonly hooks: ((w: World) => void)[] = [];
-  constructor(public w: World, readonly me: number, readonly src: Source) {}
+  constructor(public w: World, readonly me: number, public src: Source) {}
   get p(): Player { return this.w.players[this.me]; }
   get team(): number { return this.p.team; }
   get over(): boolean { return this.w.winner >= 0; }
@@ -43,7 +46,7 @@ export class Session {
 
   update(dt: number): void {
     if (this.paused && this.src.solo) { this.alpha = Math.min(1, this.acc); return; }
-    this.acc += dt * TPS * (this.src.solo ? this.speed : 1);
+    this.acc += dt * TPS * (this.src.solo ? this.speed : this.src.rate);
     // A slow device plays slower instead of freezing.
     const most = Math.ceil(3 * this.speed) + 2;
     let n = 0;

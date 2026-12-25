@@ -223,6 +223,7 @@ export class Input {
         else { c.moveAim(g.x, g.y); m.set = true; c.beep('klik'); }
         return;
       case 'rozkaz': c.finishOrder(X, Y, false, R); return;
+      case 'signal': c.signal(g.x, g.y); c.mode = { k: 'nic' }; return;
       case 'ramecek': c.mode = { k: 'nic' }; break;
       case 'paprsek': return;
     }
@@ -250,6 +251,7 @@ export class Input {
       case 'stavba': { const g = this.ray(x, y); c.moveBuild(g.x, g.y); m.set = true; c.confirmBuild(q); return; }
       case 'sila': case 'zbran': { const g = this.ray(x, y); c.moveAim(g.x, g.y); c.fire(); return; }
       case 'rozkaz': c.finishOrder(X, Y, q, R); return;
+      case 'signal': { const g = this.ray(x, y); c.signal(g.x, g.y); c.mode = { k: 'nic' }; return; }
       case 'paprsek': return;
       case 'ramecek': c.mode = { k: 'nic' }; break;
     }

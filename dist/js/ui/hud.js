@@ -81,6 +81,9 @@ export class Hud {
     sellT = 0;
     wide = false;
     foes;
+    /** Partner in a two-player match. */
+    mate = null;
+    bPing = null;
     constructor(s, c, rig, sc, P, app) {
         this.s = s;
         this.c = c;
@@ -88,7 +91,7 @@ export class Hud {
         this.sc = sc;
         this.P = P;
         this.app = app;
-        const me = s.p;
+        const me = s.p, p0 = () => s.p;
         this.foes = s.w.cfg.mode === 'preziti';
         this.root.style.setProperty('--hrac', css(COLORS[me.color].hex));
         /* Top */
@@ -104,14 +107,26 @@ export class Hud {
         const menu = btn('tb', () => app.pause(), icon('menu'));
         menu.setAttribute('aria-label', 'Zastavit hru a otevřít nabídku');
         this.bSpeed.setAttribute('aria-label', 'Rychlost hry');
-        const top = h('header', 'top', menu, h('div', 'stock', this.kov, this.proud, this.pop), h('div', 'side', h('div', 'time', icon('cas'), this.tV), s.src.solo && this.bSpeed, this.lvl));
+        const top = h('header', 'top', menu, h('div', 'stock', this.kov, this.proud, this.pop), h('div', 'side', h('div', 'time', icon('cas'), this.tV), s.src.solo ? this.bSpeed : this.mateChip(), this.lvl));
         /* Left column */
         this.bArmy = btn('sb', () => { if (!c.army())
             c.say('Zatím nemáš žádnou armádu.'); }, icon('tank'), h('span', '', 'Armáda'));
         this.bArmy.dataset.t = 'armada';
         this.bIdle = btn('sb', () => c.nextIdle(), icon('stavitel'), h('span', '', 'Stavitel'), this.idleN);
         this.bBox = btn('sb touch', () => { c.mode = c.mode.k === 'ramecek' ? { k: 'nic' } : { k: 'ramecek' }; app.click(); }, icon('ramecek'), h('span', '', 'Rámeček'));
-        this.left.append(this.bArmy, this.bIdle, this.bBox, this.grp);
+        this.left.append(this.bArmy, this.bIdle, this.bBox);
+        if (!s.src.solo) {
+            this.bPing = btn('sb', () => { c.mode = c.mode.k === 'signal' ? { k: 'nic' } : { k: 'signal' }; app.click(); }, icon('cil'), h('span', '', 'Ukázat'));
+            this.left.append(this.bPing);
+            const q = s.w.players.find(o => o.kind === 'human' && o.id !== s.me);
+            if (q && q.team === s.team)
+                this.left.append(btn('sb', () => { const a = Math.min(200, Math.floor(p0().metal)); if (a < 1) {
+                    c.say('Nemáš co poslat, kov je na nule.');
+                    c.beep('chyba');
+                    return;
+                } s.send([24 /* C.Gift */, q.id, a]); this.news('info', 'Posláno ' + num(a) + ' kovu. ' + q.name + ' ho má hned.', undefined, 'dar'); app.click(); }, icon('kov'), h('span', '', 'Dát 200')));
+        }
+        this.left.append(this.grp);
         this.left.setAttribute('aria-label', 'Výběr');
         /* Minimap */
         const cv = h('canvas'), mm = h('div', 'mini', cv);
@@ -136,6 +151,22 @@ export class Hud {
         this.tip.addEventListener('pointerdown', e => e.stopPropagation());
         this.refresh();
     }
+    /** Name and connection of the partner. */
+    mateChip() {
+        const q = this.s.w.players.find(o => o.kind === 'human' && o.id !== this.s.me);
+        if (!q)
+            return null;
+        const dot = h('span', 'dot'), b = btn('mate', () => { const e = this.s.w.ents.find(o => o.owner === q.id && o.def.key === 'velitelstvi' && this.sc.sees(o, this.s.team)); if (e)
+            this.rig.jump(e.x, e.y); }, dot, h('b', '', q.name));
+        dot.style.background = css(COLORS[q.color].hex);
+        this.mate = { b, dot };
+        return b;
+    }
+    mateState(ok) { if (this.mate)
+        flag(this.mate.b, 'off', !ok); }
+    /** Ping from me or the partner. */
+    ping(x, y, who, color) { this.mini.ping(x, y, css(COLORS[color].hex)); this.alert = { x, y }; if (who)
+        this.news('info', who + ' ukazuje na mapu.', { x, y }, 'signal'); }
     /* ───────────── Frame ───────────── */
     frame(dt) {
         this.t += dt;
@@ -172,6 +203,8 @@ export class Hud {
         put(this.idleN, idle ? String(idle) : '');
         flag(this.bIdle, 'hot', idle > 0);
         flag(this.bBox, 'on', c.mode.k === 'ramecek');
+        if (this.bPing)
+            flag(this.bPing, 'on', c.mode.k === 'signal');
         /* Low power is worth a warning once it lasts */
         if (p.eff < 0.97 && w.tick > 100) {
             if (++this.lowT === 25)
@@ -294,6 +327,10 @@ export class Hud {
                 case 18 /* EK.Deform */:
                     this.mini.terrain();
                     break;
+                case 34 /* EK.Gift */:
+                    if (mine)
+                        this.news('dobre', (w.players[e.b]?.name ?? 'Spoluhráč') + ' ti poslal ' + num(e.a) + ' kovu.', undefined, 'dar2');
+                    break;
             }
         }
     }
@@ -406,6 +443,11 @@ export class Hud {
             const p = this.mini.at(e), m = this.c.mode;
             if (e.button === 2) {
                 this.c.orderAt(p.x, p.y, e.shiftKey, S.right);
+                return;
+            }
+            if (m.k === 'signal') {
+                this.c.signal(p.x, p.y);
+                this.c.mode = { k: 'nic' };
                 return;
             }
             if (m.k === 'rozkaz') {

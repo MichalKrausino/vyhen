@@ -3,6 +3,7 @@ import { TPS } from '../sim/defs.js';
 export class Solo {
     me;
     solo = true;
+    rate = 1;
     q = [];
     constructor(me) {
         this.me = me;
@@ -38,7 +39,7 @@ export class Session {
             this.alpha = Math.min(1, this.acc);
             return;
         }
-        this.acc += dt * TPS * (this.src.solo ? this.speed : 1);
+        this.acc += dt * TPS * (this.src.solo ? this.speed : this.src.rate);
         // A slow device plays slower instead of freezing.
         const most = Math.ceil(3 * this.speed) + 2;
         let n = 0;

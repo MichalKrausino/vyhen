@@ -1,0 +1,304 @@
+// Everything around a two-player match: who is here, choosing the game, starting, losing and regaining the partner.
+import { COLORS, css } from '../render/looks.js';
+import { TPS } from '../sim/defs.js';
+import { BIOME_NAMES } from '../sim/map.js';
+import { newAi } from '../sim/ai.js';
+import { loadWorld, pack, saveWorld, unpack } from '../sim/save.js';
+import { MatchCfg, World } from '../sim/world.js';
+import { btn, clock, flag, h, icon, num, put } from '../ui/dom.js';
+import { seg, toggle } from '../ui/forms.js';
+import { DIFFS, SURV } from '../ui/texts.js';
+import { S, save, store } from '../ui/settings.js';
+import { Setup, battle, mapPick, myName, roll, survival } from '../ui/screens.js';
+import { Solo } from '../play/session.js';
+import type { Match } from '../play/match.js';
+import { Lockstep } from './lockstep.js';
+import { LocalWire, Peer, RoomApi, RoomWire, Wire } from './wire.js';
+
+type Kind = 'spolu' | 'preziti' | 'proti';
+interface DuoSetup extends Setup { kind: Kind }
+interface Go { id: string; h: string; g: string; cfg: MatchCfg | null; seat?: number }
+/** What a player in a match tells the lobby, so that a lost partner can find the way back. */
+interface InMatch { id: string; free: number; lost: boolean; n: string }
+
+export interface DuoShell {
+  play(w: World, me: number, src: Lockstep | Solo): void;
+  readonly match: Match | null;
+  menu(): void;
+  click(): void;
+  /** Panel over the match, or null to take it away. */
+  veil(e: HTMLElement | null): void;
+  /** The partner ended my pause: put my menu away. */
+  resumed(): void;
+}
+const KEY = 'vyhen.dva';
+const NAMES: Record<Kind, string> = { spolu: 'Spolu proti počítači', preziti: 'Spolu přežít', proti: 'Proti sobě' };
+const clean = (v: unknown): string => String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 18) || 'Spoluhráč';
+
+export class Duo {
+  wire: Wire | null = null;
+  private tried: Promise<Wire | null> | null = null;
+  private at = 0;
+  private q: DuoSetup;
+  private done = new Set<string>();
+  private ls: Lockstep | null = null;
+  private id = '';
+  private name = '';
+  private color = 1;
+  private me = 0;
+  private draw: (() => void) | null = null;
+  private room: Wire | null = null;
+  private veilKey = '';
+  private lostAt = 0;
+  private pingN = 0; private pingSeen = 0;
+  onChange: () => void = () => {};
+
+  constructor(readonly sh: DuoShell) {
+    this.q = { kind: 'spolu', biome: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, ...(S.last.dva as Partial<DuoSetup> | undefined) };
+    this.q.seed = roll();
+  }
+
+  /** Open the line once. Resolves null where the page has none. */
+  connect(): Promise<Wire | null> {
+    return (this.tried ??= (async () => {
+      const local = new URLSearchParams(location.search).get('dva');
+      if (local) this.wire = new LocalWire(local);
+      else {
+        const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, r = c ? ((await c.use('room').catch(() => null)) as RoomApi | null) : null;
+        this.wire = r ? new RoomWire(r) : null;
+      }
+      this.wire?.set({ v: 1, n: myName(), c: S.color });
+      this.wire?.on(() => this.hear());
+      this.onChange();
+      return this.wire;
+    })());
+  }
+  private others(): Peer[] { return this.wire?.peers().filter(p => !p.me && p.bag.v === 1) ?? []; }
+  /** Somebody else has the game open. */
+  online(): string | null { const p = this.others()[0]; return p ? clean(p.bag.n) : null; }
+  /** A match that waits for me after I dropped out. */
+  waiting(): InMatch & { peer: string } | null { for (const p of this.others()) { const m = p.bag.m as InMatch | undefined; if (m?.lost && m.id !== this.id) return { ...m, peer: p.id, n: clean(m.n) }; } return null; }
+
+  private hear(): void {
+    const w = this.wire!, me = w.peers().find(p => p.me)?.id;
+    if (this.at && !this.ls) for (const p of this.others()) {
+      const go = p.bag.go as Go | undefined;
+      if (go && go.g === me && !this.done.has(go.id)) { this.done.add(go.id); void this.enter(go.id, go.cfg ? 1 : go.seat === 0 ? 0 : 1, p.id, go.cfg ? new World(go.cfg) : null, clean(p.bag.n)); return; }
+    }
+    if (this.ls && !this.ls.here) {
+      // The partner may come back under a new address.
+      for (const p of this.others()) if (p.bag.j === this.id && p.id !== this.ls.mate) { this.ls.resync(p.id); this.lostAt = 0; }
+    }
+    this.draw?.();
+    this.onChange();
+  }
+
+  /* ───────────── Starting and returning ───────────── */
+
+  private async enter(id: string, me: number, mate: string, w: World | null, name: string, resync = false): Promise<void> {
+    this.id = id; this.me = me; this.name = name;
+    const lobby = this.wire!;
+    this.room = null;
+    if (lobby instanceof RoomWire && lobby.r.join) this.room = await lobby.r.join('hra-' + id).then(r => new RoomWire(r)).catch(() => null);
+    const ls = (this.ls = new Lockstep(this.room ?? lobby, me, mate, { world: s => this.start(loadWorld(s), true), state: () => this.state() }));
+    this.pingN = this.pingSeen = 0;
+    lobby.set({ m: { id, free: 1 - me, lost: false, n: myName() }, j: w ? null : id, g: null });
+    if (w) { if (!resync) ls.begin(); this.start(w, false); if (resync) ls.resync(mate); }
+    else this.state();
+  }
+  private start(w: World, keep: boolean): void {
+    const m = this.sh.match, cam = keep && m ? { x: m.rig.x, z: m.rig.z, d: m.rig.d, sel: [...m.ctl.sel], g: m.ctl.groups.map(a => [...a]), tab: m.hud.tab } : null, q = w.players[1 - this.me];
+    if (q) { this.name = clean(q.name); this.color = q.color; }
+    this.sh.play(w, this.me, this.ls!);
+    const n = this.sh.match!;
+    if (cam) { n.rig.jump(cam.x, cam.z, cam.d, true); for (const i of cam.sel) n.ctl.sel.add(i); cam.g.forEach((a, i) => { n.ctl.groups[i] = a; }); n.hud.tab = cam.tab; }
+    n.ctl.signal = (x, y) => { this.pingN++; (this.room ?? this.wire)!.set({ P: [this.pingN, Math.round(x * 4) / 4, Math.round(y * 4) / 4] }); n.hud.ping(x, y, '', w.players[this.me].color); n.ctl.mark(x, y, 2); };
+    this.veilKey = '';
+    this.wire!.set({ j: null });
+    this.state();
+  }
+  private host(mate: Peer): void {
+    const q = this.q, id = Math.random().toString(36).slice(2, 10), mine = S.color, his = Number(mate.bag.c), hc = Number.isInteger(his) && his >= 0 && his < 9 && his !== mine ? his : mine === 1 ? 0 : 1;
+    S.last.dva = { ...q };
+    save();
+    const cfg = this.cfg(q, clean(mate.bag.n), hc);
+    this.wire!.set({ go: { id, h: this.myId(), g: mate.id, cfg }, g: null });
+    this.done.add(id);
+    void this.enter(id, 0, mate.id, new World(cfg), clean(mate.bag.n));
+  }
+  private myId(): string { return this.wire!.peers().find(p => p.me)?.id ?? ''; }
+  private cfg(q: DuoSetup, mate: string, color: number): MatchCfg {
+    if (q.kind === 'preziti') { const c = survival(q, 2); c.slots[1].name = mate; c.slots[1].color = color; return c; }
+    const c = battle({ ...q, sides: q.kind === 'spolu' ? '2v2' : '1v1' }), me = c.slots[0], k = q.kind === 'spolu' ? 2 : 1, h2 = c.slots[k];
+    h2.kind = 'human'; h2.name = mate;
+    // Colours of the computer players must not clash with the partner's.
+    const taken = new Set([me.color, color]);
+    h2.color = color;
+    for (const s of c.slots) if (s !== me && s !== h2) { let i = s.color; while (taken.has(i)) i = (i + 1) % 9; s.color = i; taken.add(i); }
+    // The two people are always players 0 and 1.
+    if (k === 2) { const o = c.slots; c.slots = [o[0], o[2], o[1], o[3]]; }
+    return c;
+  }
+  rejoin(): void {
+    const g = this.waiting();
+    if (!g) return;
+    this.at = Date.now();
+    void this.enter(g.id, g.free, g.peer, null, g.n);
+  }
+
+  /* ───────────── During the match ───────────── */
+
+  private state(): void { this.veilKey = '?'; }
+  /** Called every frame while a two-player match runs. */
+  tick(): void {
+    const ls = this.ls, m = this.sh.match;
+    if (!ls) return;
+    const p = (this.room ?? this.wire)!.peers().find(q => q.id === ls.mate), P = p?.bag.P as [number, number, number] | undefined;
+    if (m && Array.isArray(P) && P[0] > this.pingSeen) { this.pingSeen = P[0]; if (Number.isFinite(P[1]) && Number.isFinite(P[2])) { m.hud.ping(P[1], P[2], this.name, this.color); m.ctl.mark(P[1], P[2], 2); } }
+    if (this.held && !ls.pausedMe) { this.held = false; this.sh.resumed(); }
+    const here = ls.here;
+    if (!here && !this.lostAt) { this.lostAt = Date.now(); this.wire!.set({ m: { id: this.id, free: 1 - this.me, lost: true, n: myName() } }); }
+    if (here && this.lostAt) { this.lostAt = 0; this.wire!.set({ m: { id: this.id, free: 1 - this.me, lost: false, n: myName() } }); }
+    m?.hud.mateState(here && (m.s.wait < 1));
+    if (m?.over) { this.show('', null); return; }
+    const t = ls.transfer;
+    if (t >= 0) { this.show('prenos', () => { const f = h('span', 'fill'), b = h('div', 'box b-wait', h('h2', '', 'Srovnávám hru'), h('p', 'sub', 'Oba teď dostávají stejnou kopii bojiště.'), h('span', 'meter big', f)); this.live = () => { f.style.transform = `scaleX(${Math.max(0.03, ls.transfer).toFixed(3)})`; }; return b; }); return; }
+    if (!m) { this.show('hledam', () => h('div', 'box b-wait', h('h2', '', 'Vracím tě do hry'), h('p', 'sub', this.name + ' ti posílá kopii bojiště.'), h('div', 'row', btn('plain', () => { this.sh.click(); this.leave(); this.sh.menu(); }, 'Zrušit')))); return; }
+    if (ls.paused && here) {
+      const mine = ls.pausedMe;
+      if (mine && !ls.pausedHim) { this.show('', null); return; }
+      this.show('pauza', () => h('div', 'box b-wait', h('h2', '', this.name + ' zastavil hru'), h('div', 'row', btn('go', () => { this.sh.click(); ls.pause(false); }, h('span', '', 'Pokračovat')))));
+      return;
+    }
+    if (!here || m.s.wait > 1.6) {
+      const long = !here && Date.now() - this.lostAt > 6000;
+      this.show(here ? 'ceka' : long ? 'pryc2' : 'pryc', () => {
+        const s = h('p', 'sub'), t0 = Date.now() - m.s.wait * 1000;
+        this.live = () => put(s, here ? 'Spojení je pomalé, hra za chvíli naskočí.' : 'Vypadl ze hry před ' + num((Date.now() - (this.lostAt || t0)) / 1000) + ' s. Když si ji znovu otevře, vrátí se přesně sem.');
+        return h('div', 'box b-wait', h('h2', '', 'Čekám na hráče ' + this.name), s, long && h('div', 'row', btn('go', () => { this.sh.click(); this.alone(); }, h('span', '', 'Hrát dál sám')), btn('plain', () => { this.sh.click(); this.autosave(); this.leave(); this.sh.menu(); }, 'Uložit a odejít')));
+      });
+      return;
+    }
+    this.show('', null);
+  }
+  private live: (() => void) | null = null;
+  private show(k: string, f: (() => HTMLElement) | null): void {
+    if (this.veilKey !== k) { this.veilKey = k; this.live = null; this.sh.veil(f ? h('div', 'over soft', f()) : null); }
+    this.live?.();
+  }
+  /** The computer takes over for the partner. */
+  private alone(): void {
+    const m = this.sh.match!, w = m.s.w, q = w.players[1 - this.me];
+    if (q?.alive) { q.kind = 'ai'; q.ai = newAi(w, q, 1, 0); }
+    this.leave();
+    m.s.src = new Solo(this.me);
+    this.sh.veil(null);
+  }
+  private held = false;
+  pause(on: boolean): void { this.held = on; this.ls?.pause(on); }
+  /** End of the two-player session, for whatever reason. */
+  leave(): void {
+    this.ls?.close();
+    this.ls = null;
+    this.room?.close();
+    this.room = null;
+    this.id = '';
+    this.at = 0;
+    this.lostAt = 0;
+    this.veilKey = '';
+    this.wire?.set({ m: null, go: null, j: null, g: null, P: null, at: null });
+  }
+  get active(): boolean { return this.ls !== null; }
+  get ping(): number { return this.ls?.ping ?? 0; }
+
+  /* ───────────── Saved two-player match ───────────── */
+
+  autosave(): void {
+    const m = this.sh.match;
+    if (!m || !this.ls || m.over || m.s.w.tick < TPS * 30) return;
+    const w = m.s.w, hd = { t: Date.now(), name: this.name, sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    void pack(saveWorld(w)).then(z => store.set(KEY, JSON.stringify({ ...hd, me: this.me, z })));
+  }
+  dropSave(): void { store.del(KEY); }
+  private saved(): { name: string; sub: string; me: number; z: string } | null { try { return JSON.parse(store.get(KEY) ?? 'null') as { name: string; sub: string; me: number; z: string } | null; } catch { return null; } }
+  private async resume(mate: Peer): Promise<void> {
+    const s = this.saved();
+    if (!s) return;
+    const w = loadWorld(await unpack(s.z)), id = Math.random().toString(36).slice(2, 10);
+    // My old seat stays mine, whoever starts now.
+    this.wire!.set({ go: { id, h: this.myId(), g: mate.id, cfg: null, seat: 1 - s.me }, g: null });
+    this.done.add(id);
+    void this.enter(id, s.me, mate.id, w, clean(mate.bag.n), true);
+  }
+
+  /* ───────────── The "Ve dvou" screen ───────────── */
+
+  screen(root: HTMLElement, back: () => void): () => void {
+    this.at = Date.now();
+    const body = h('div', 'body'), foot = h('footer'), s = h('section', 'sheet', h('header', '', btn('back', () => { this.sh.click(); back(); }, icon('zpet'), h('span', '', 'Zpět')), h('h2', '', 'Ve dvou')), body, foot);
+    root.append(s);
+    let key = '';
+    const paint = (force = false): void => {
+      const o = this.others().sort((a, b) => Number(b.bag.at ?? 0) - Number(a.bag.at ?? 0)), mate = o.find(p => Number(p.bag.at) > 0) ?? null, near = o[0] ?? null;
+      const host = !!mate && (this.at < Number(mate.bag.at) || (this.at === Number(mate.bag.at) && this.myId() < mate.id)), g = mate?.bag.g as Partial<DuoSetup> | undefined;
+      const k = !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near?.id ?? '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
+      if (host && mate) this.wire!.set({ g: { ...this.q } });
+      if (k === key && !force) return;
+      key = k;
+      body.replaceChildren(); foot.replaceChildren();
+      foot.hidden = false;
+      if (k === 'spojuji') { body.append(h('p', 'lead', 'Spojuji se…')); foot.hidden = true; return; }
+      if (k === 'nejde') { body.append(h('p', 'lead', 'Tady se spojit nejde.'), h('p', 'txt', 'Hra ve dvou běží jen na stránce otevřené přes claude.ai, když jsou oba hráči přihlášení. Otevři ji ze svého účtu a zkus to znovu.')); foot.hidden = true; return; }
+      if (!mate) { this.alonePage(body, near); foot.hidden = true; return; }
+      if (host) this.hostPage(body, foot, mate, () => paint(true));
+      else this.guestPage(body, foot, mate, g);
+    };
+    this.gone = false;
+    this.draw = paint;
+    paint();
+    void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: myName(), c: S.color }); paint(true); });
+    return () => { this.draw = null; if (!this.ls) { this.at = 0; this.wire?.set({ at: null, g: null, go: null }); } };
+  }
+  private gone = false;
+
+  private alonePage(body: HTMLElement, near: Peer | null): void {
+    if (near) { body.append(h('p', 'lead', clean(near.bag.n) + ' má hru otevřenou.'), h('p', 'txt', 'Ať v nabídce klepne na Ve dvou, a můžete začít.')); return; }
+    const inv = btn('go', () => this.sh.click(), icon('dva'), h('span', '', 'Pozvat kamaráda')), tag = document.createElement('claude-share');
+    tag.hidden = true;
+    tag.append(inv);
+    body.append(h('p', 'lead', 'Čeká se na spoluhráče.'), h('ol', 'steps',
+      h('li', '', h('b', '', 'Pozvi ho.'), ' Tlačítkem pod návodem nebo přes Share u stránky, stačí jeho e-mail k účtu Claude.'),
+      h('li', '', h('b', '', 'Ať si hru otevře'), ' z pozvánky na telefonu nebo počítači a klepne na Ve dvou.'),
+      h('li', '', h('b', '', 'Objeví se tady sám.'), ' Pak vybereš hru a začnete.')), tag,
+    h('p', 'txt dim', 'Vyzkoušet si to můžeš i sám: otevři hru zároveň na iPhonu a na MacBooku.'));
+  }
+  private who(p: Peer): HTMLElement { const d = h('span', 'dot'); d.style.background = css(COLORS[Number(p.bag.c)]?.hex ?? 0xd8322a); return h('p', 'lead', d, clean(p.bag.n) + ' je tady.'); }
+
+  private hostPage(body: HTMLElement, foot: HTMLElement, mate: Peer, again: () => void): void {
+    const q = this.q, surv = q.kind === 'preziti', form = h('div', 'form'), sv = this.saved(), send = (): void => this.wire!.set({ g: { ...q } });
+    const D = surv ? SURV : DIFFS;
+    form.append(mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv), h('div', 'opts', this.who(mate),
+      seg('Jak budete hrát', (Object.keys(NAMES) as Kind[]).map(k => ({ v: k, name: NAMES[k] })), () => q.kind, v => { q.kind = v; send(); again(); }, v => v === 'spolu' ? 'Vy dva proti dvěma počítačovým soupeřům.' : v === 'preziti' ? 'Společná pevnost proti vlnám, každý má své Velitelství.' : 'Jeden na jednoho.'),
+      q.kind !== 'proti' && seg('Obtížnost', D.map((d, i) => ({ v: i, name: d.name })), () => q.diff, v => { q.diff = v; send(); }, v => D[v].desc),
+      seg('Zásoby kovu na začátku', [{ v: 500, name: '500' }, { v: 900, name: '900' }, { v: 2500, name: '2\u00a0500' }, { v: 8000, name: '8\u00a0000' }], () => q.metal, v => { q.metal = v; send(); }),
+      !surv && seg('Velikost armád', [{ v: 0, name: 'Menší' }, { v: 1, name: 'Velké' }, { v: 2, name: 'Obří' }], () => q.army, v => { q.army = v; send(); }),
+      toggle('Mlha války', 'Vidíte jen tam, kde máte stroje nebo stavby.', () => q.fog, v => { q.fog = v; send(); }),
+    ));
+    form.addEventListener('pointerup', () => setTimeout(send, 60));
+    body.append(form);
+    if (sv) foot.append(btn('plain', () => { this.sh.click(); void this.resume(mate); }, 'Pokračovat v rozehrané hře (' + sv.sub + ')'));
+    else foot.append(h('span', 'f-note', clean(mate.bag.n) + ' vidí, co vybíráš.'));
+    foot.append(btn('go', () => { this.sh.click(); this.host(mate); }, h('span', '', 'Začít hru')));
+  }
+  private guestPage(body: HTMLElement, foot: HTMLElement, mate: Peer, g: Partial<DuoSetup> | undefined): void {
+    body.append(this.who(mate));
+    if (g && typeof g.seed === 'number' && typeof g.biome === 'number' && BIOME_NAMES[g.biome]) {
+      const q: DuoSetup = { ...this.q, ...g, kind: g.kind && NAMES[g.kind] ? g.kind : 'spolu' }, surv = q.kind === 'preziti', row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
+      const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, true);
+      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')),
+        seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); }, v => COLORS[v].name, 'colors'))));
+    } else body.append(h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'));
+    foot.hidden = true;
+    void flag;
+  }
+}

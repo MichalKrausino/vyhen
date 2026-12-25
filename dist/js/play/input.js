@@ -341,6 +341,10 @@ export class Input {
             case 'rozkaz':
                 c.finishOrder(X, Y, false, R);
                 return;
+            case 'signal':
+                c.signal(g.x, g.y);
+                c.mode = { k: 'nic' };
+                return;
             case 'ramecek':
                 c.mode = { k: 'nic' };
                 break;
@@ -403,6 +407,12 @@ export class Input {
             case 'rozkaz':
                 c.finishOrder(X, Y, q, R);
                 return;
+            case 'signal': {
+                const g = this.ray(x, y);
+                c.signal(g.x, g.y);
+                c.mode = { k: 'nic' };
+                return;
+            }
             case 'paprsek': return;
             case 'ramecek':
                 c.mode = { k: 'nic' };

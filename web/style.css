@@ -286,3 +286,9 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 }
 @media (min-width:1000px) and (min-height:560px){.plates{left:48px;bottom:48px;width:330px} .plate b{font-size:25px} .plate.main b{font-size:32px} .plate.main{min-height:80px} .body{padding:22px} .form{grid-template-columns:330px 1fr;gap:20px 36px}}
 @media (hover:hover){.plate:not(.main):hover,.back:hover,.plain:hover,.dice:hover,.a-tabs button:not(.on):hover,.a-it:not(.on):hover,.seg button:not(.on):hover{background:var(--plech-3)} .plate.main:hover,.go:not(:disabled):hover{background:var(--zar-2)} .pick:hover{background:var(--plech-2)}}
+
+/* ── Two players ── */
+.lead{display:flex;align-items:center;font-size:var(--t5);font-weight:600;line-height:1.2} .txt.dim{color:var(--smalt-2)} .steps{display:grid;gap:10px;margin:18px 0 20px;padding-left:22px;font-size:17px;line-height:1.35;max-width:52ch} .steps li::marker{color:var(--zar-2);font-weight:700} .lead+.txt{margin-top:8px;max-width:52ch} .body>.lead+.form{margin-top:16px} .go .ic{display:inline-block;vertical-align:-3px;margin-right:9px} claude-share{display:block;margin-bottom:18px} claude-share[hidden]{display:none!important}
+.mate{display:flex;align-items:center;gap:7px;height:36px;padding:0 11px;font-size:var(--t3)} .mate .dot{margin:0} .mate.off b{color:var(--signal-2)}
+.over.soft{background:rgb(14 11 9/.4)} .b-wait{width:min(420px,100%)}
+.sheet>.body>.t-g{border:0}

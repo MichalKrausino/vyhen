@@ -125,14 +125,17 @@ export class Screens {
         this.root.append(h('h1', 'sr', 'Výheň'), list);
         const fill = (sv) => {
             list.replaceChildren();
-            const first = !S.guided && !sv;
+            const wt = sh.waiting(), first = !S.guided && !sv && !wt;
+            this.seen = (sh.mate() ?? '') + '|' + (wt?.name ?? '');
+            if (wt)
+                item('Vrátit se do hry', wt.name + ' na tebe čeká', wt.go, true);
             if (sv)
-                item('Pokračovat', sv.title + ', ' + sv.sub, () => sh.resume(), true);
+                item('Pokračovat', sv.title + ', ' + sv.sub, () => sh.resume(), !wt);
             if (first)
                 item('První bitva', 'S průvodcem, asi deset minut', () => sh.start(guideCfg(), true), true);
-            item('Rychlá bitva', 'Proti počítači', () => this.open('bitva'), !sv && !first);
+            item('Rychlá bitva', 'Proti počítači', () => this.open('bitva'), !sv && !first && !wt);
             item('Přežití', S.best.preziti ? 'Nejlepší výsledek: vlna ' + S.best.preziti : 'Braň pevnost proti vlnám', () => this.open('preziti'));
-            item('Ve dvou', 'S kamarádem, spolu i proti sobě', () => this.open('dva'));
+            item('Ve dvou', sh.mate() ? sh.mate() + ' je teď tady' : 'S kamarádem, spolu i proti sobě', () => this.open('dva'));
             const small = h('div', 'small');
             for (const [n, ic, to] of [['Arzenál', 'tank', 'arzenal'], ['Ovládání', 'prst', 'napoveda'], ['Nastavení', 'nastaveni', 'nastaveni']])
                 small.append(btn('plate s', () => { sh.click(); this.open(to); }, icon(ic), h('b', '', n)));
@@ -142,10 +145,18 @@ export class Screens {
                 list.append(ex);
             this.layout();
         };
+        let last = null;
         fill(null);
-        void sh.saved().then(v => { if (v && this.now === 'titul')
+        void sh.saved().then(v => { last = v; if (v && this.now === 'titul' && list.isConnected)
             fill(v); });
+        this.again = () => { if ((sh.mate() ?? '') + '|' + (sh.waiting()?.name ?? '') !== this.seen)
+            fill(last); };
     }
+    seen = '';
+    again = () => { };
+    /** Somebody came or left: update the title only when it says something new. */
+    refresh() { if (this.now === 'titul' && this.root.isConnected)
+        this.again(); }
     /* ───────────── Match set-up ───────────── */
     setup(surv) {
         const k = surv ? 'preziti' : 'bitva', q = { ...BASE, ...S.last[k], seed: roll() };
@@ -226,7 +237,7 @@ export class Screens {
     }
 }
 /** Landscape, size and a real preview of the generated map. */
-export function mapPick(q, slots, fixed) {
+export function mapPick(q, slots, fixed, look = false) {
     const cv = h('canvas', 'pv'), info = h('p', 'pv-i'), box = h('div', 'mapbox');
     let job = 0;
     const draw = () => {
@@ -263,6 +274,11 @@ export function mapPick(q, slots, fixed) {
         }, 30);
     };
     const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n })), () => q.biome, v => { q.biome = v; draw(); }, v => ['Rudá poušť s řekami strusky.', 'Popel, sopky a hodně strusky. Úzké cesty.', 'Otevřené pláně a voda, jezdí i lodě.', 'Led, útesy a zálivy, jezdí i lodě.'][v], 'two');
+    if (look) {
+        box.append(h('div', 'pv-w', cv), info);
+        draw();
+        return box;
+    }
     box.append(h('div', 'pv-w', cv, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), info, names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
     /* The number of players changes the map as well. */
     queueMicrotask(() => box.parentElement?.addEventListener('mapa', draw));

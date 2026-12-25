@@ -99,7 +99,7 @@ export interface Wreck { id: number; x: number; y: number; z: number; dir: numbe
 
 export const enum EK {
   Shot = 1, Tracer, Beam, Arc, Rail, Flame, Boom, Death, Built, Made, Morph, Tech, Under, ShieldHit, ShieldDown, Launch, Nuke,
-  Deform, Level, Wave, Note, Place, Rank, Power, Crush, Eat, Weld, Intercept, Over, Quake, SunOn, Salvage, Hot,
+  Deform, Level, Wave, Note, Place, Rank, Power, Crush, Eat, Weld, Intercept, Over, Quake, SunOn, Salvage, Hot, Gift,
 }
 export interface Ev {
   k: EK;
@@ -163,7 +163,7 @@ export interface Dome { e: Ent | null; x: number; y: number; z: number; r: numbe
 export type Cmd = number[];
 export const enum C {
   Move = 1, AMove, Patrol, Attack, Stop, Hold, Build, Produce, Rally, Morph, Repair, Reclaim, Sell, Power, Card, Super, Tech,
-  Repeat, Guard, Wall, GiveUp, Cancel, NextWave,
+  Repeat, Guard, Wall, GiveUp, Cancel, NextWave, Gift,
 }
 
 const GS = 2;
@@ -945,6 +945,11 @@ export class World {
       case C.Power: usePower(this, p, c[1], c[2] / 8, c[3] / 8); break;
       case C.Super: useSuper(this, p, c[1], c[2] / 8, c[3] / 8); break;
       case C.NextWave: if (this.horde) callWave(this, this.horde, p); break;
+      case C.Gift: {
+        const q = this.players[c[1]], a = Math.min(Math.max(0, c[2]), Math.floor(p.metal));
+        if (q && q !== p && q.team === p.team && q.alive && a > 0) { p.metal -= a; q.metal += a; this.emit(EK.Gift, 0, 0, 0, a, pi, 0, q.id); }
+        break;
+      }
       case C.GiveUp: this.defeat(p); break;
     }
   }
