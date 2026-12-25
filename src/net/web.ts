@@ -131,6 +131,18 @@ export class WebWire implements Wire {
   /** Lines that are open right now. */
   get direct(): boolean { for (const f of this.far.values()) if (f.line?.open) return true; return false; }
 
+  /** Send what changed: directly wherever a line is open, over the message service otherwise. */
+  private out(now: number, all: boolean): void {
+    if (this.dirty || now - this.sentDc > 400) {
+      let any = false, t = '';
+      for (const f of this.far.values()) if (f.line?.open && f.line.dc.bufferedAmount < 60000) { t ||= JSON.stringify({ b: this.bag }); try { f.line.dc.send(t); any = true; } catch { /* closing */ } }
+      if (any) this.sentDc = now;
+      if (all) this.dirty = false;
+    }
+    // Over the message service: often while it carries the game, rarely otherwise.
+    const busy = 'L' in this.bag || 'S' in this.bag;
+    if (this.joined && (all ? now - this.sentWs > 12000 : (this.dirty && now - this.sentWs > (busy ? 75 : 250)) || now - this.sentWs > 2500)) { this.sentWs = now; if (!all) this.dirty = false; this.cast({ i: this.id, b: this.bag }); }
+  }
   private tick(): void {
     const now = Date.now();
     let all = this.far.size > 0;
@@ -141,19 +153,15 @@ export class WebWire implements Wire {
       // The side with the smaller name calls; it tries again when a line breaks.
       if (this.joined && this.id < i && typeof RTCPeerConnection !== 'undefined' && (!f.line || f.line.broken) && now >= f.next && f.n < 40) { f.next = now + 6000 + f.n * 2500; void this.make(i, f, f.n + 1).offer().catch(() => {}); }
     }
-    if (this.dirty || now - this.sentDc > 400) {
-      let any = false, t = '';
-      for (const f of this.far.values()) if (f.line?.open && f.line.dc.bufferedAmount < 60000) { t ||= JSON.stringify({ b: this.bag }); try { f.line.dc.send(t); any = true; } catch { /* closing */ } }
-      if (any) this.sentDc = now;
-      if (all) this.dirty = false;
-    }
-    // Over the message service: often while it carries the game, rarely otherwise.
-    const busy = 'L' in this.bag || 'S' in this.bag;
-    if (this.joined && (all ? now - this.sentWs > 12000 : (this.dirty && now - this.sentWs > (busy ? 75 : 250)) || now - this.sentWs > 2500)) { this.sentWs = now; if (!all) this.dirty = false; this.cast({ i: this.id, b: this.bag }); }
+    this.out(now, all);
     if (now - this.beat > 25000) { this.beat = now; this.raw('heartbeat', {}, 'phoenix'); }
   }
 
-  set(p: Bag): void { const b = { ...this.bag }; for (const k in p) if (p[k] === null) delete b[k]; else b[k] = p[k]; this.bag = b; this.dirty = true; }
+  set(p: Bag): void { const b = { ...this.bag }; for (const k in p) if (p[k] === null) delete b[k]; else b[k] = p[k]; this.bag = b; this.dirty = true;
+    // At once when there was no message lately: timers of a covered window tick only once a second.
+    const now = Date.now();
+    if (now - Math.max(this.sentDc, this.sentWs) > 28 && this.far.size) this.out(now, [...this.far.values()].every(f => f.line?.open));
+  }
   peers(): Peer[] { return [{ id: this.id, bag: this.bag, me: true, own: false, at: 0 }, ...[...this.far].map(([id, f]) => ({ id, bag: f.bag, me: false, own: false, at: f.at }))]; }
   on(f: () => void): () => void { this.fs.add(f); return () => { this.fs.delete(f); }; }
   connected(): boolean { return this.joined || this.direct; }
