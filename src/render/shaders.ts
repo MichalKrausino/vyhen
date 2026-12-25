@@ -287,7 +287,7 @@ void main(){
   vec3 an=abs(n); vec3 op=vO.xyz+seed*3.7; vec2 u=an.y>.6?op.xz:an.x>.6?op.zy:op.xy, uo=an.y>.6?vO.xz:an.x>.6?vO.zy:vO.xy;
   // Paint lies on the decks, the flanks show the steel underneath: shapes stay readable from above.
   float side=1.-smoothstep(.3,.66,abs(n.y)), deck=smoothstep(.25,.8,n.y), full=step(.5,vC.a);
-  float tl=dot(tc,vec3(.3,.59,.11)); tc=mix(vec3(tl),tc,.96)*mix(.74,1.1,deck);
+  float tl=dot(tc,vec3(.3,.59,.11)); tc=mix(vec3(tl),tc,.96)*mix(.72,1.02,deck);
   vec4 pl=texture(uDet,vec3(uo*.3+vec2(.13,.41),4.)); float pk=step(.04,max(vC.a,metal*.4))*(1.-step(.01,em));
   // Here and there a bare replacement plate.
   float bare=smoothstep(.83,.86,pl.w)*full;
@@ -301,6 +301,9 @@ void main(){
   c=mix(c,vec3(.33,.19,.115),smoothstep(.56,.8,g2.a*.7+g.a*.3+low*.42)*.5*(1.-em)*step(.05,vC.a+metal));
   // Scratches to the bare metal gather around edges and gaps.
   float chip=smoothstep(.7,.78,g.a*.52+g2.b*.32+(1.-smoothstep(.2,.55,pl.z))*.3)*vC.a*.8; c=mix(c,vec3(.6,.58,.54),chip*.75); metal=mix(metal,.9,chip); rough=mix(rough*(.86+.24*pl.w),.35,chip*.6);
+  if(fl==7){ // Cast concrete: slabs, cracks, water stains down the walls.
+    vec4 cs=texture(uDet,vec3(uo*.24+.07,6.)); float run=texture(uDet,vec3(uo.x*.31+seed,uo.y*.035,1.)).a; c*=(.42+.72*cs.b)*(.8+.32*cs.a)*(1.+((cs.x-.5)*.7+(.5-cs.y)*1.1)*1.1)*mix(1.,.62+.6*smoothstep(.35,.62,run),side*.8); }
+  if(fl==8){ vec2 b=uo*vec2(3.1,6.6); b.x+=.5*mod(floor(b.y),2.); vec2 bi=floor(b), bf=fract(b), fw=fwidth(b); float far=smoothstep(.3,.8,max(fw.x,fw.y)), mo=smoothstep(.03,.1,min(bf.x,1.-bf.x)*2.)*smoothstep(.06,.18,min(bf.y,1.-bf.y)), z=fract(sin(dot(bi,vec2(12.9898,78.233)))*43758.5453); c*=mix(mix(.55,1.,mo)*(.74+.5*z),.9,far)*(.8+.35*g.b); }
   if(fl==1){ float s=fract((vO.x*(vO.y>.17?-1.:1.)+fH.y)*5.5); c*=.45+.9*smoothstep(.12,.3,s)*smoothstep(1.,.82,s); }
   if(fl==2){ float s=step(.5,fract((vO.x+vO.y+vO.z)*4.6)); c=mix(vec3(.09,.085,.08),vec3(.86,.6,.1),s)*(.75+.3*g.b); em=0.; }
   if(fl==6){ metal=1.; rough=.12; }

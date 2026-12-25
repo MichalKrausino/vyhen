@@ -3,7 +3,7 @@
 
 /** Material: sRGB colour, team paint amount, roughness, metalness, glow, pattern flag. */
 export interface Mat { c: number; team: number; r: number; m: number; e: number; f: number }
-export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass }
+export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick }
 const mat = (c: number, r: number, m: number, team = 0, e = 0, f = 0): Mat => ({ c, team, r, m, e, f });
 
 export const M = {
@@ -23,9 +23,9 @@ export const M = {
   track: mat(0x2a2624, 0.8, 0.5, 0, 0, Fl.Track),
   rubber: mat(0x1f1d1c, 0.95, 0),
   hazard: mat(0xd6a01e, 0.6, 0.2, 0, 0, Fl.Hazard),
-  concrete: mat(0x8d857a, 0.95, 0),
-  concreteDark: mat(0x5f5952, 0.95, 0),
-  brick: mat(0x7e4634, 0.95, 0),
+  concrete: mat(0x857e75, 0.95, 0, 0, 0, Fl.Stone),
+  concreteDark: mat(0x565250, 0.95, 0, 0, 0, Fl.Stone),
+  brick: mat(0x7c4430, 0.95, 0, 0, 0, Fl.Brick),
   fire: mat(0xff7a1e, 0.9, 0, 0, 1, Fl.Fire),
   hot: mat(0xff5a14, 0.9, 0, 0, 0.7, Fl.Fire),
   lamp: mat(0xffd9a0, 0.4, 0, 0, 0.9),
@@ -116,7 +116,7 @@ export class Mesh {
     this.p.push(v[0], v[1], v[2]);
     this.nrm.push(n[0], n[1], n[2]);
     // Bevels show worn, brighter metal and lose some paint.
-    const k = 1 + wear * 0.55, w = wear * 34;
+    const soft = c.f >= Fl.Stone || c.m < 0.01 ? 0.3 : 1, k = 1 + wear * 0.55 * soft, w = wear * 34 * soft;
     this.col.push(Math.min(255, ((c.c >> 16) & 255) * k + w), Math.min(255, ((c.c >> 8) & 255) * k + w), Math.min(255, (c.c & 255) * k + w), c.team * 255 * (1 - wear * 0.45));
     this.mt.push(c.r * 255 * (1 - wear * 0.3), Math.min(1, c.m + wear * 0.35) * 255, c.e * 255, c.f);
     return i;
