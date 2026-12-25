@@ -2,7 +2,7 @@ import { pack, saveWorld, unpack } from '../sim/save.js';
 import { decode, encode } from './codec.js';
 /** Ticks in one turn. */
 export const TURN = 2;
-const MAXQ = 1500, WINDOW = 2900, PIECE = 2400;
+const MAXQ = 1500, WINDOW = 2900, PIECE = 3000;
 export class Lockstep {
     wire;
     me;
@@ -32,7 +32,7 @@ export class Lockstep {
     rate = 1;
     low = 0;
     high = 0;
-    /** Outgoing copy of the world. */
+    /** Outgoing copy of the world: pieces go round until the partner has them all. */
     out = null;
     wantSync = false;
     inn = null;
@@ -97,6 +97,7 @@ export class Lockstep {
         if (!this.started)
             return null;
         if (this.out || this.inn || this.pausedMe || this.pausedHim) {
+            this.piece();
             this.flush();
             return null;
         }
@@ -149,8 +150,10 @@ export class Lockstep {
         if (!force && t - this.sentAt < 30)
             return;
         const q = [];
-        for (let i = this.ack + 1; i <= this.pub; i++)
-            q.push(this.mine.get(i) ?? '');
+        // During a transfer the old turns no longer matter and the room is needed.
+        if (!this.out && !this.inn)
+            for (let i = this.ack + 1; i <= this.pub; i++)
+                q.push(this.mine.get(i) ?? '');
         const m = { e: this.epoch, t: this.ack + 1, q, a: this.got, h: this.lastHash, m: this.got - this.exec, z: this.pausedMe ? 1 : 0, u: this.unpause };
         const s = JSON.stringify(m);
         if (s === this.lastSent && t - this.sentAt < 400)
@@ -163,27 +166,34 @@ export class Lockstep {
     resync(mate = this.mate) { this.mate = mate; this.wantSync = true; this.his.clear(); }
     sendWorld(w) {
         const e = this.epoch + 1, turn = w.tick / TURN;
-        this.out = { e, parts: [], i: 0 };
+        this.out = { e, parts: [], i: -1, ok: new Set(), at: -1e9 };
+        this.flush(true);
         this.hk.state();
         const s = saveWorld(w);
         void pack(s).then(z => {
             const p = [];
             for (let i = 0; i < z.length; i += PIECE)
                 p.push(z.slice(i, i + PIECE));
-            this.out = { e, parts: p, i: 0 };
+            this.out = { e, parts: p, i: -1, ok: new Set(), at: -1e9 };
             this.skip = { e, t: turn, s };
             this.piece();
         });
     }
     piece() {
         const o = this.out;
-        if (!o || !o.parts.length)
+        if (!o || !o.parts.length || this.now() - o.at < 45)
             return;
+        o.at = this.now();
+        for (let k = 0; k < o.parts.length; k++) {
+            o.i = (o.i + 1) % o.parts.length;
+            if (!o.ok.has(o.i))
+                break;
+        }
         const m = { e: o.e, n: o.parts.length, i: o.i, d: o.parts[o.i] };
         this.wire.set({ S: m });
     }
     /** Progress of a transfer 0..1, or -1. */
-    get transfer() { return this.out ? (this.out.parts.length ? this.out.i / this.out.parts.length : 0) : this.inn ? this.inn.parts.length / this.inn.n : -1; }
+    get transfer() { return this.out ? (this.out.parts.length ? this.out.ok.size / this.out.parts.length : 0) : this.inn ? this.inn.c / this.inn.n : -1; }
     /* ───────────── Listening ───────────── */
     hear() {
         const p = this.wire.peers().find(q => q.id === this.mate);
@@ -195,7 +205,7 @@ export class Lockstep {
         if (S && typeof S.d === 'string' && S.e > this.epoch)
             this.receive(S);
         if (A && this.out && A[0] === this.out.e && this.out.parts.length) {
-            if (A[1] < 0) {
+            if (A[1] === -1) {
                 // The copy is in place on the other side: both go on from the same turn.
                 // The sender loads the same copy too, so that not even a cached path can differ.
                 const k = this.skip;
@@ -205,10 +215,14 @@ export class Lockstep {
                 this.reset(k.e, k.t);
                 this.hk.state();
             }
-            else if (A[1] > this.out.i && A[1] < this.out.parts.length) {
-                this.out.i = A[1];
+            else if (typeof A[1] === 'string') {
+                const o = this.out, n = o.ok.size;
+                for (let i = 0; i < o.parts.length; i++)
+                    if (A[1][i] === '1')
+                        o.ok.add(i);
                 this.piece();
-                this.hk.state();
+                if (o.ok.size !== n)
+                    this.hk.state();
             }
         }
         if (!L || !Array.isArray(L.q))
@@ -269,12 +283,19 @@ export class Lockstep {
     }
     receive(S) {
         if (!this.inn || this.inn.e !== S.e)
-            this.inn = { e: S.e, n: S.n, parts: [] };
+            this.inn = { e: S.e, n: S.n, parts: [], c: 0 };
         const n = this.inn;
-        if (S.i === n.parts.length)
-            n.parts.push(S.d);
-        if (n.parts.length < n.n) {
-            this.wire.set({ A: [S.e, n.parts.length] });
+        if (!(S.i >= 0 && S.i < n.n))
+            return;
+        if (n.parts[S.i] === undefined) {
+            n.parts[S.i] = S.d;
+            n.c++;
+        }
+        if (n.c < n.n) {
+            let s = '';
+            for (let i = 0; i < n.n; i++)
+                s += n.parts[i] === undefined ? '0' : '1';
+            this.wire.set({ A: [S.e, s] });
             this.hk.state();
             return;
         }

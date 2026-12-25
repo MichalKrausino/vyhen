@@ -8,7 +8,7 @@ import type { Bag, Wire } from './wire.js';
 
 /** Ticks in one turn. */
 export const TURN = 2;
-const MAXQ = 1500, WINDOW = 2900, PIECE = 2400;
+const MAXQ = 1500, WINDOW = 2900, PIECE = 3000;
 
 interface LMsg { e: number; t: number; q: string[]; a: number; h: [number, number] | null; m: number; z: number; u: number }
 interface SMsg { e: number; n: number; i: number; d: string }
@@ -42,10 +42,10 @@ export class Lockstep implements Source {
   /** Slightly slower for whoever runs ahead, so that both wait equally little. */
   rate = 1;
   private low = 0; private high = 0;
-  /** Outgoing copy of the world. */
-  private out: { e: number; parts: string[]; i: number } | null = null;
+  /** Outgoing copy of the world: pieces go round until the partner has them all. */
+  private out: { e: number; parts: string[]; i: number; ok: Set<number>; at: number } | null = null;
   private wantSync = false;
-  private inn: { e: number; n: number; parts: string[] } | null = null;
+  private inn: { e: number; n: number; parts: string[]; c: number } | null = null;
   private skip: { e: number; t: number; s: string } | null = null;
   pausedMe = false; pausedHim = false;
   private unpause = 0;
@@ -94,7 +94,7 @@ export class Lockstep implements Source {
     this.exec = n;
     if (this.wantSync) { this.wantSync = false; this.sendWorld(w); }
     if (!this.started) return null;
-    if (this.out || this.inn || this.pausedMe || this.pausedHim) { this.flush(); return null; }
+    if (this.out || this.inn || this.pausedMe || this.pausedHim) { this.piece(); this.flush(); return null; }
     this.fill(n);
     this.flush();
     const his = this.his.get(n), mine = this.mine.get(n);
@@ -134,7 +134,8 @@ export class Lockstep implements Source {
     const t = this.now();
     if (!force && t - this.sentAt < 30) return;
     const q: string[] = [];
-    for (let i = this.ack + 1; i <= this.pub; i++) q.push(this.mine.get(i) ?? '');
+    // During a transfer the old turns no longer matter and the room is needed.
+    if (!this.out && !this.inn) for (let i = this.ack + 1; i <= this.pub; i++) q.push(this.mine.get(i) ?? '');
     const m: LMsg = { e: this.epoch, t: this.ack + 1, q, a: this.got, h: this.lastHash, m: this.got - this.exec, z: this.pausedMe ? 1 : 0, u: this.unpause };
     const s = JSON.stringify(m);
     if (s === this.lastSent && t - this.sentAt < 400) return;
@@ -147,35 +148,38 @@ export class Lockstep implements Source {
   resync(mate = this.mate): void { this.mate = mate; this.wantSync = true; this.his.clear(); }
   private sendWorld(w: World): void {
     const e = this.epoch + 1, turn = w.tick / TURN;
-    this.out = { e, parts: [], i: 0 };
+    this.out = { e, parts: [], i: -1, ok: new Set(), at: -1e9 };
+    this.flush(true);
     this.hk.state();
     const s = saveWorld(w);
     void pack(s).then(z => {
       const p: string[] = [];
       for (let i = 0; i < z.length; i += PIECE) p.push(z.slice(i, i + PIECE));
-      this.out = { e, parts: p, i: 0 };
+      this.out = { e, parts: p, i: -1, ok: new Set(), at: -1e9 };
       this.skip = { e, t: turn, s };
       this.piece();
     });
   }
   private piece(): void {
     const o = this.out;
-    if (!o || !o.parts.length) return;
+    if (!o || !o.parts.length || this.now() - o.at < 45) return;
+    o.at = this.now();
+    for (let k = 0; k < o.parts.length; k++) { o.i = (o.i + 1) % o.parts.length; if (!o.ok.has(o.i)) break; }
     const m: SMsg = { e: o.e, n: o.parts.length, i: o.i, d: o.parts[o.i] };
     this.wire.set({ S: m as unknown as Bag });
   }
   /** Progress of a transfer 0..1, or -1. */
-  get transfer(): number { return this.out ? (this.out.parts.length ? this.out.i / this.out.parts.length : 0) : this.inn ? this.inn.parts.length / this.inn.n : -1; }
+  get transfer(): number { return this.out ? (this.out.parts.length ? this.out.ok.size / this.out.parts.length : 0) : this.inn ? this.inn.c / this.inn.n : -1; }
 
   /* ───────────── Listening ───────────── */
 
   private hear(): void {
     const p = this.wire.peers().find(q => q.id === this.mate);
     if (!p) { this.hk.state(); return; }
-    const L = p.bag.L as LMsg | undefined, S = p.bag.S as SMsg | undefined, A = p.bag.A as [number, number] | undefined;
+    const L = p.bag.L as LMsg | undefined, S = p.bag.S as SMsg | undefined, A = p.bag.A as [number, number | string] | undefined;
     if (S && typeof S.d === 'string' && S.e > this.epoch) this.receive(S);
     if (A && this.out && A[0] === this.out.e && this.out.parts.length) {
-      if (A[1] < 0) {
+      if (A[1] === -1) {
         // The copy is in place on the other side: both go on from the same turn.
         // The sender loads the same copy too, so that not even a cached path can differ.
         const k = this.skip!;
@@ -184,7 +188,7 @@ export class Lockstep implements Source {
         this.hk.world(k.s);
         this.reset(k.e, k.t);
         this.hk.state();
-      } else if (A[1] > this.out.i && A[1] < this.out.parts.length) { this.out.i = A[1]; this.piece(); this.hk.state(); }
+      } else if (typeof A[1] === 'string') { const o = this.out, n = o.ok.size; for (let i = 0; i < o.parts.length; i++) if (A[1][i] === '1') o.ok.add(i); this.piece(); if (o.ok.size !== n) this.hk.state(); }
     }
     if (!L || !Array.isArray(L.q)) return;
     const z = this.pausedHim;
@@ -209,10 +213,11 @@ export class Lockstep implements Source {
     else { this.low = Math.max(0, this.low - 1); if (this.margin >= 3) { if (++this.high > 160 && this.delay > 3) { this.delay--; this.high = 0; } } else this.high = 0; }
   }
   private receive(S: SMsg): void {
-    if (!this.inn || this.inn.e !== S.e) this.inn = { e: S.e, n: S.n, parts: [] };
+    if (!this.inn || this.inn.e !== S.e) this.inn = { e: S.e, n: S.n, parts: [], c: 0 };
     const n = this.inn;
-    if (S.i === n.parts.length) n.parts.push(S.d);
-    if (n.parts.length < n.n) { this.wire.set({ A: [S.e, n.parts.length] }); this.hk.state(); return; }
+    if (!(S.i >= 0 && S.i < n.n)) return;
+    if (n.parts[S.i] === undefined) { n.parts[S.i] = S.d; n.c++; }
+    if (n.c < n.n) { let s = ''; for (let i = 0; i < n.n; i++) s += n.parts[i] === undefined ? '0' : '1'; this.wire.set({ A: [S.e, s] }); this.hk.state(); return; }
     if (this.loading === S.e) return;
     this.loading = S.e;
     void unpack(n.parts.join('')).then(s => {
