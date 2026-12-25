@@ -39,8 +39,8 @@ export const KOLOS = WAVES.length - 1;
 const BREAK = 62;
 /** Survival by difficulty: size of waves, seconds before the first one, extra pause, how much later heavy kinds and more gates come, and when machines start to harden. */
 export const EASE: readonly { size: number; first: number; gap: number; late: number; hard: number }[] = [
-  { size: 0.44, first: 260, gap: 40, late: 2, hard: 32 },
-  { size: 0.76, first: 190, gap: 22, late: 1.5, hard: 26 },
+  { size: 0.5, first: 260, gap: 40, late: 2, hard: 32 },
+  { size: 0.82, first: 190, gap: 22, late: 1.5, hard: 26 },
   { size: 1.05, first: 145, gap: 12, late: 1.2, hard: 23 },
   { size: 1.5, first: 115, gap: 2, late: 1, hard: 20 },
   { size: 2.2, first: 110, gap: 0, late: 1, hard: 18 },

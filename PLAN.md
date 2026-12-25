@@ -77,3 +77,11 @@ Rozhodl v dotaznících: hlavní směr + v půlce bitvy druhý do poloviny strom
 - Roj: bez elektřiny; dělnice stavbu jen zasadí a ta roste sama; staví jen na vosku kolem svých staveb, vosk hojí a zrychluje; všechno se líhne ve snůškách; požírá vraky. Přejdou k němu Blecha, Pavouk, Kudlanka, Úl.
 - Krystaly: štít na všem, dobíjí se mimo boj; stavby jen v poli obelisku; krystal na žíle roste a časem vynáší víc; stroje se zhmotní u obelisku nejblíž srazu; vznášejí se nad vodou i struskou.
 - Rez: vydělává z vraků; padlé stroje vstávají v jeho barvách; koroze; levné a rozpadlé.
+
+## Stav fáze 1 (hotovo 25. 12. 23:30)
+- UI: záložka Vývoj + celý strom + výběr směru v `src/ui/tree.ts` (karta `pk`, `pathPick`, `treePanel`), otevírání směrů mezi bitvami `S.dirs`/`S.fresh` (App.over, App.start), arzenál „Směry“, průvodce má kroky Zvol směr a Vyvíjej dál.
+- Dění na mapě kreslí `src/render/happen.ts` (modely laborator, bedna, padak, meteorit; bouře = `STORM_FS` + `Renderer.gloom/haze`), zvuky hrom, svist, radio, jadro, vitr.
+- Žár: od 20. minuty `World.heat` zesiluje poškození staveb o 1/8 za minutu, takže bitva vždycky skončí. Lehčí soupeři navíc po čase ztrácejí dech (`SKILL.tire`).
+- Povýšení dává už jen schopnosti na tlačítku (7 karet, 4 povýšení), trvalé bonusy jsou ve stromu.
+- Měření: `test/liga.mjs` (směr proti směru, `log=3` ukáže složení armád), `test/novice.mjs`, obrazovky `test/vyvoj.mjs`, `deni.mjs`, `smery.mjs`, `labs_ok.mjs`, WebKit `STEPS=./wk_vyvoj.mjs node test/wk.mjs 1000 1000`.
+- Dlouhá měření pouštět z kopie: `sh tools/snap.sh jmeno`, pak `/tmp/snap-jmeno/test/…`.

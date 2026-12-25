@@ -1,0 +1,16 @@
+// Development panels, storm and laboratory in WebKit on both phone shapes.
+export default async ({ js, shot, wait, call, S }) => {
+  await js(async () => { vyhen.hold = true; vyhen.calm = () => 0; window.step = (n = 1, dt = .05) => { const v = vyhen; v.hold = false; for (let i = 0; i < n; i++) { const r = v.r.render; if (i < n - 1) v.r.render = function () { this.clear(); this.beams.n = this.over.n = this.ground.n = 0; }; v.last = performance.now() - dt * 1000; v.frame(performance.now()); v.r.render = r; } v.hold = true; }; step(1);
+    window.look = s => { step(2); const b = document.querySelector(s), o = []; if (!b) return 'není ' + s; const r = b.getBoundingClientRect(); o.push([r.x, r.y, r.width, r.height].map(Math.round).join(',') + ' obsah ' + b.scrollHeight + '/' + b.clientHeight); for (const e of b.querySelectorAll('button,b,span,p')) { const q = e.getBoundingClientRect(); if (q.width && (q.right > innerWidth + 1 || q.left < -1)) o.push('mimo ' + e.className); if (e.tagName === 'B' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow === 'hidden') o.push('uříznuto ' + e.textContent); } return o.slice(0, 8); }; });
+  for (const [n, w, h] of [['land', 844, 390], ['port', 390, 844]]) {
+    await call('POST', S + '/window/rect', { width: w, height: h }); await wait(400);
+    const g = await js(async () => [innerWidth, innerHeight]); await call('POST', S + '/window/rect', { width: w + (w - g[0]), height: h + (h - g[1]) }); await wait(400);
+    await js(async () => { vyhen.size(); vyhen.menu(); const s = await import('/dist/js/ui/screens.js'), { KEY } = await import('/dist/js/sim/defs.js'); vyhen.start({ ...s.battle({ biome: 0, shape: 0, size: 112, seed: 5, sides: '1v1', diff: 0, style: 0, metal: 9000, army: 1, fog: true, events: true }) });
+      const W = vyhen.match.s.w, p = vyhen.match.s.p; let a = null; for (let r = 5; r < 14 && !a; r++) for (let k = 0; k < 24 && !a; k++) { const x = Math.round(p.sx + Math.cos(k) * r) - 2, y = Math.round(p.sy + Math.sin(k) * r) - 2; if (!W.canPlace(KEY.dilna, x, y, p.id)) a = W.place(KEY.dilna, p.id, x, y, 1); } W.offer(p); step(20); vyhen.path(); step(20); });
+    await wait(400); console.log(n, 'směr', JSON.stringify(await js(async () => look('.b-dir')))); await shot(`wkv-${n}-smer`);
+    await js(async () => { document.querySelector('.dir').click(); step(20); }); await wait(300); console.log(n, 'pás', JSON.stringify(await js(async () => look('.strip')))); await shot(`wkv-${n}-pas`);
+    await js(async () => { vyhen.tree(); step(10); document.querySelector('.tree .pk[data-f=ted]').click(); step(3); }); await wait(400); console.log(n, 'strom', JSON.stringify(await js(async () => look('.b-tree')))); await shot(`wkv-${n}-strom`);
+    await js(async () => { document.querySelector('.tr-b .go').click(); const W = vyhen.match.s.w, L = W.life; step(5); vyhen.match.rig.jump(L.labs[0].x, L.labs[0].y, 30, true); vyhen.sc.open = true; for (let i = 0; i < 60; i++) { L.now = null; L.last = 0; L.next = W.tick; W.step([]); if (L.now && L.now.k === 1) break; } for (let i = 0; i < 190; i++) W.step([]); step(40); }); await wait(300); await shot(`wkv-${n}-boure`); console.log(n, 'bouře', await js(async () => [vyhen.sc.show.gloom.toFixed(2), vyhen.r.gl.getError()]));
+    await js(async () => { vyhen.menu(); });
+  }
+};
