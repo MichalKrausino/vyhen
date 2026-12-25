@@ -16,9 +16,8 @@ export const WAVES = [
 ];
 const BOSS = ['svarog', 'triglav', 'perun', 'vodnik', 'radegast'];
 const BREAK = 62;
-/** 1.17 to the power of n without Math.pow, which differs between engines. */
-const grow = (n) => { let v = 1; for (let i = 0; i < n; i++)
-    v *= 1.17; return v; };
+/** Metal value of a wave. Grows with what a decent economy can put up in the same time. */
+const grow = (n) => 130 * n + 30 * n * n + 1.7 * n * n * n;
 export function newHorde(w, pid) {
     const h = { pid, wave: 0, next: 110 * TPS, queue: [], kind: 0, gates: [0], best: 0, scale: [0.7, 1, 1.35, 1.8][w.cfg.diff] ?? 1, cleared: 0 };
     plan(w, h);
@@ -75,7 +74,7 @@ export function hordeTick(w, h) {
 }
 function launch(w, h, me) {
     const n = h.wave, humans = w.players.filter(p => p.kind !== 'horde' && p.alive).length;
-    let budget = 290 * grow(n) * h.scale * (humans > 1 ? 1.75 : 1);
+    let budget = grow(n) * h.scale * (humans > 1 ? 1.75 : 1);
     // Late waves also harden.
     if (n > 24) {
         me.m = baseMods();

@@ -13,10 +13,11 @@ import { BIOME_NAMES } from './sim/map.js';
 import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import type { SaveHead } from './net/cloud.js';
 import { C, MatchCfg, World } from './sim/world.js';
-import { btn, clock, h, icon } from './ui/dom.js';
+import { drawAppIcon } from './ui/appicon.js';
+import { btn, clock, h } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, Shell, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
-import { S, onSettings, save } from './ui/settings.js';
+import { S, onSettings, save, store } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
 
 
@@ -46,9 +47,9 @@ class App implements Shell {
     this.link();
     addEventListener('resize', () => this.size());
     addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.autosave(); if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
-    addEventListener('pagehide', () => this.autosave());
+    addEventListener('pagehide', () => this.saveNow());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
     this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; this.autosave(); });
     this.cv.addEventListener('webglcontextrestored', () => this.restore());
@@ -66,6 +67,8 @@ class App implements Shell {
     });
     this.pair.onChange = () => { if (!this.match) this.screens.refresh(); };
     void this.pair.connect();
+    void this.desktop();
+    this.hot();
     void this.cloud.profile().then(() => { if (!this.match && this.screens.now === 'titul') this.screens.open('titul'); });
     onSettings(() => void this.cloud.keep());
   }
@@ -141,7 +144,26 @@ class App implements Shell {
     this.snd.scene('titul');
     this.snd.muffle(false);
   }
-  extras(): HTMLElement | null { return null; }
+  /** Offer the Mac app where Claude can install one. */
+  private inst: { request(): Promise<string>; open?(): Promise<string> } | null = null;
+  private instState = '';
+  private async desktop(): Promise<void> {
+    interface Desk { install?: { state(): Promise<string>; request(): Promise<string>; open?(): Promise<string> }; app?: { dock?: { setIcon(p: string): Promise<unknown> } }; window?: { setOptions(o: Record<string, unknown>): Promise<unknown> } }
+    const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, d = c ? ((await c.use('desktop').catch(() => null)) as Desk | null) : null;
+    if (!d) return;
+    // Inside the installed app: its own icon and a sensible window.
+    if (d.app?.dock) { void d.app.dock.setIcon(drawAppIcon()).catch(() => {}); void d.window?.setOptions({ titleBarStyle: 'default', backgroundColor: '#120f0d', width: 1440, height: 900, minWidth: 760, minHeight: 480 }).catch(() => {}); return; }
+    const s = await d.install?.state().catch(() => 'unavailable');
+    if (!d.install || (s !== 'available' && s !== 'installed')) return;
+    this.inst = d.install; this.instState = s;
+    if (!this.match && this.screens.now === 'titul') this.screens.open('titul');
+  }
+  extras(): HTMLElement | null {
+    const i = this.inst;
+    if (!i || (this.instState === 'installed' && !i.open)) return null;
+    const open = this.instState === 'installed';
+    return btn('link inst', () => { this.click(); void (open ? i.open!() : i.request()).then(r => { if (r === 'installed') { this.instState = 'installed'; this.screens.open('titul'); } }).catch(() => {}); }, open ? 'Otevřít v aplikaci na Macu' : 'Nainstalovat jako aplikaci na Mac');
+  }
   duo(root: HTMLElement, back: () => void): () => void {
     return this.pair.screen(root, back);
   }
@@ -257,6 +279,21 @@ class App implements Shell {
     const d = await this.cloud.load();
     this.found = d;
     return d ? { title: d.title, sub: d.sub } : null;
+  }
+  /** The page is about to go: write an uncompressed copy without waiting for anything. */
+  private saveNow(): void {
+    const m = this.match;
+    if (!m || m.over || !m.s.src.solo || m.s.w.tick < TPS * 20) return;
+    store.set('vyhen.hra', JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
+  }
+  /** A new version of the page replaces this one while it is open: come back to the same battle. */
+  private hot(): void {
+    interface Hot { snapshot(f: () => unknown): void; ready?(f: (d: { hra?: number } | undefined) => void): void; data?: { hra?: number } }
+    const q = (window as unknown as { claude?: { hot?: Hot } }).claude?.hot;
+    if (!q) return;
+    q.snapshot(() => { const on = !!this.match && this.match.s.src.solo && !this.match.over; this.saveNow(); return { hra: on ? 1 : 0 }; });
+    const back = (d: { hra?: number } | undefined): void => { if (d?.hra) void this.saved().then(s => { if (s && !this.match) this.resume(); }); };
+    if (q.ready) q.ready(back); else back(q.data);
   }
   resume(): void {
     const d = this.found;

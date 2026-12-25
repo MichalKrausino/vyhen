@@ -188,6 +188,7 @@ button.nw{min-height:40px} .nw .jump{opacity:.75}
   .bar{flex-wrap:wrap} .head{flex:1 1 150px} .acts{flex:1 0 auto;justify-content:space-between} .tabs{flex:1} .tab{flex:1;min-width:0}
   .act{flex:1;min-width:50px;padding:0 3px} .switch{flex:2} .act.slim{flex:none} .dock[data-k=stroje] .tabs{flex:4}
   .note{flex-basis:100%;order:3;max-width:none}
+  .pickme{position:fixed;left:var(--sl);top:calc(var(--st) + 42px);height:30px;padding:0 11px 0 8px;font-size:var(--t2)} .pickme::after{content:'';position:absolute;inset:-7px 0} .nw{max-width:256px}
 }
 @media (max-height:340px){:root{--mini:84px;--tap:44px} .bar{min-height:52px}}
 
@@ -277,7 +278,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
   .a-side{width:auto;right:max(10px,env(safe-area-inset-right));bottom:auto} .a-tabs{grid-template-columns:repeat(4,1fr)} .a-tabs button{font-size:14px} .a-list{display:flex;overflow-x:auto;overflow-y:hidden;gap:4px} .a-it{flex:none;background:var(--plech-2)} .a-it span{display:none}
   .a-info{left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));width:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));max-height:44%}
   .picks{grid-template-columns:1fr} .pick{min-height:0;grid-template:auto auto auto/44px 1fr;column-gap:14px;row-gap:4px;padding:12px} .p-ic{grid-row:1/4} .pick b{font-size:19px}
-  .b-end h2{font-size:32px}
+  .b-end h2{font-size:32px} .b-end th:nth-child(5),.b-end td:nth-child(5){display:none}
 }
 @media (max-height:430px){
   .plates{width:min(320px,40vw);gap:6px} .plate{min-height:46px;padding:5px 14px 6px} .plate b{font-size:19px} .plate.main{min-height:54px} .plate.main b{font-size:23px} .plate.s{min-height:46px;grid-auto-flow:column;padding:4px 8px;gap:6px} .plate.s .ic{width:15px;height:15px} .small{gap:6px}
@@ -286,6 +287,8 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 }
 @media (min-width:1000px) and (min-height:560px){.plates{left:48px;bottom:48px;width:330px} .plate b{font-size:25px} .plate.main b{font-size:32px} .plate.main{min-height:80px} .body{padding:22px} .form{grid-template-columns:330px 1fr;gap:20px 36px}}
 @media (hover:hover){.plate:not(.main):hover,.back:hover,.plain:hover,.dice:hover,.a-tabs button:not(.on):hover,.a-it:not(.on):hover,.seg button:not(.on):hover{background:var(--plech-3)} .plate.main:hover,.go:not(:disabled):hover{background:var(--zar-2)} .pick:hover{background:var(--plech-2)}}
+
+.inst{flex:none;align-self:flex-start;color:var(--smalt);background:rgb(20 26 22/.72);border-radius:var(--r2)}
 
 /* ── Two players ── */
 .lead{display:flex;align-items:center;font-size:var(--t5);font-weight:600;line-height:1.2} .txt.dim{color:var(--smalt-2)} .steps{display:grid;gap:10px;margin:18px 0 20px;padding-left:22px;font-size:17px;line-height:1.35;max-width:52ch} .steps li::marker{color:var(--zar-2);font-weight:700} .lead+.txt{margin-top:8px;max-width:52ch} .body>.lead+.form{margin-top:16px} .go .ic{display:inline-block;vertical-align:-3px;margin-right:9px} claude-share{display:block;margin-bottom:18px} claude-share[hidden]{display:none!important}

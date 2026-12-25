@@ -12,6 +12,8 @@ export class Fx {
     /** Screen shake requests are scaled by distance to the view. */
     shake = 0;
     shakeOn = true;
+    /** Softer flashes for people who asked their system for less motion. */
+    calm = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion:reduce)').matches;
     white = 0;
     chunkMeshes = [];
     /** 0..1, fewer particles when many things explode. */
@@ -216,9 +218,9 @@ export class Fx {
         const q = this.r;
         this.load = Math.max(0, this.load - dt * 0.9);
         this.shake = Math.max(0, this.shake - dt * (0.6 + this.shake * 1.6));
-        this.white = Math.max(0, this.white - dt * (this.white > 0.6 ? 0.8 : 0.45));
+        this.white = Math.max(0, this.white - dt * (this.white > 0.6 ? 1.5 : 0.7));
         this.cam.shake = this.shakeOn ? this.shake : 0;
-        q.white = Math.min(1, this.white * this.white * 1.1);
+        q.white = Math.min(this.calm ? 0.25 : 0.88, this.white * this.white * 1.1);
         for (let i = 0; i < this.later.length; i++)
             if (this.later[i].t <= q.time) {
                 const f = this.later[i].f;

@@ -12,10 +12,11 @@ import { TPS } from './sim/defs.js';
 import { BIOME_NAMES } from './sim/map.js';
 import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import { World } from './sim/world.js';
+import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
-import { S, onSettings, save } from './ui/settings.js';
+import { S, onSettings, save, store } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
 class App {
     cv = document.getElementById('hra');
@@ -49,6 +50,7 @@ class App {
         addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
         document.addEventListener('visibilitychange', () => { if (document.hidden) {
             this.snd.sleep();
+            this.saveNow();
             this.autosave();
             if (this.match?.s.src.solo && !this.panel)
                 this.pause();
@@ -57,7 +59,7 @@ class App {
             this.snd.resume(); });
         for (const n of ['pointerup', 'touchend', 'keydown'])
             document.addEventListener(n, () => this.snd.wake(), { passive: true });
-        addEventListener('pagehide', () => this.autosave());
+        addEventListener('pagehide', () => this.saveNow());
         addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented)
             this.screens.back(); });
         this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; this.autosave(); });
@@ -79,6 +81,8 @@ class App {
         this.pair.onChange = () => { if (!this.match)
             this.screens.refresh(); };
         void this.pair.connect();
+        void this.desktop();
+        this.hot();
         void this.cloud.profile().then(() => { if (!this.match && this.screens.now === 'titul')
             this.screens.open('titul'); });
         onSettings(() => void this.cloud.keep());
@@ -190,7 +194,37 @@ class App {
         this.snd.scene('titul');
         this.snd.muffle(false);
     }
-    extras() { return null; }
+    /** Offer the Mac app where Claude can install one. */
+    inst = null;
+    instState = '';
+    async desktop() {
+        const c = window.claude, d = c ? (await c.use('desktop').catch(() => null)) : null;
+        if (!d)
+            return;
+        // Inside the installed app: its own icon and a sensible window.
+        if (d.app?.dock) {
+            void d.app.dock.setIcon(drawAppIcon()).catch(() => { });
+            void d.window?.setOptions({ titleBarStyle: 'default', backgroundColor: '#120f0d', width: 1440, height: 900, minWidth: 760, minHeight: 480 }).catch(() => { });
+            return;
+        }
+        const s = await d.install?.state().catch(() => 'unavailable');
+        if (!d.install || (s !== 'available' && s !== 'installed'))
+            return;
+        this.inst = d.install;
+        this.instState = s;
+        if (!this.match && this.screens.now === 'titul')
+            this.screens.open('titul');
+    }
+    extras() {
+        const i = this.inst;
+        if (!i || (this.instState === 'installed' && !i.open))
+            return null;
+        const open = this.instState === 'installed';
+        return btn('link inst', () => { this.click(); void (open ? i.open() : i.request()).then(r => { if (r === 'installed') {
+            this.instState = 'installed';
+            this.screens.open('titul');
+        } }).catch(() => { }); }, open ? 'Otevřít v aplikaci na Macu' : 'Nainstalovat jako aplikaci na Mac');
+    }
     duo(root, back) {
         return this.pair.screen(root, back);
     }
@@ -349,6 +383,27 @@ class App {
         const d = await this.cloud.load();
         this.found = d;
         return d ? { title: d.title, sub: d.sub } : null;
+    }
+    /** The page is about to go: write an uncompressed copy without waiting for anything. */
+    saveNow() {
+        const m = this.match;
+        if (!m || m.over || !m.s.src.solo || m.s.w.tick < TPS * 20)
+            return;
+        store.set('vyhen.hra', JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
+    }
+    /** A new version of the page replaces this one while it is open: come back to the same battle. */
+    hot() {
+        const q = window.claude?.hot;
+        if (!q)
+            return;
+        q.snapshot(() => { const on = !!this.match && this.match.s.src.solo && !this.match.over; this.saveNow(); return { hra: on ? 1 : 0 }; });
+        const back = (d) => { if (d?.hra)
+            void this.saved().then(s => { if (s && !this.match)
+                this.resume(); }); };
+        if (q.ready)
+            q.ready(back);
+        else
+            back(q.data);
     }
     resume() {
         const d = this.found;

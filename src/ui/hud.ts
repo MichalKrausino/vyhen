@@ -149,7 +149,7 @@ export class Hud {
     c.clean();
     this.wide = innerWidth >= 1000 && innerHeight >= 560;
     put(this.kV, num(p.metal));
-    put(this.kI, '+' + num1(Math.round(p.inc * 10) / 10));
+    put(this.kI, '+' + (p.inc < 20 ? num1(Math.round(p.inc * 10) / 10) : num(p.inc)));
     flag(this.kov, 'bad', p.metal < 5 && p.spend > p.inc * 0.8 && p.spend > 1);
     put(this.pV, num(p.dem) + '/' + num(p.sup));
     this.pF.style.transform = `scaleX(${Math.min(1, p.dem / Math.max(1, p.sup)).toFixed(3)})`;
@@ -190,7 +190,7 @@ export class Hud {
     if (pos) { this.alert = pos; this.mini.ping(pos.x, pos.y, k === 'zle' || k === 'pozor' ? '#ff5a3c' : '#ffe2ad'); }
     this.newsE.append(go);
     this.list.push({ el: go, t: now, key, x: pos?.x ?? 0, y: pos?.y ?? 0 });
-    const most = innerHeight < 480 ? 2 : 3;
+    const most = innerHeight < 480 || innerWidth < 700 ? 2 : 3;
     while (this.list.length > most) this.list.shift()!.el.remove();
   }
   jumpAlert(): void { if (this.alert) this.rig.jump(this.alert.x, this.alert.y); }
