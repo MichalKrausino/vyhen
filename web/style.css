@@ -184,6 +184,7 @@ button.nw{min-height:40px} .nw .jump{opacity:.75}
   .top{flex-wrap:wrap} .side{margin-left:0;flex-basis:100%;justify-content:flex-end} .stock{flex:1;justify-content:space-between} .res{padding:0 6px}
   .side>*{height:30px} .mid{top:calc(var(--st) + 82px);width:calc(100% - var(--sl) - var(--sr))}
   .left,.rcol{top:calc(var(--st) + 132px)} .left{max-height:none}
+  :has(>.mid>.wave:not([hidden]))>:is(.left,.rcol){top:calc(var(--st) + 150px)} :has(>.mid>.boss:not([hidden]))>:is(.left,.rcol){top:calc(var(--st) + 196px)}
   .foot{flex-direction:column;align-items:flex-start} .dock{align-self:stretch;justify-items:stretch}
   .bar{flex-wrap:wrap} .head{flex:1 1 150px} .acts{flex:1 0 auto;justify-content:space-between} .tabs{flex:1} .tab{flex:1;min-width:0}
   .act{flex:1;min-width:50px;padding:0 3px} .switch{flex:2} .act.slim{flex:none} .dock[data-k=stroje] .tabs{flex:4}

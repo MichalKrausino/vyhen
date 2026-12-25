@@ -236,10 +236,11 @@ export class Screens {
         this.off = () => { clearTimeout(t); };
     }
 }
-/** Landscape, size and a real preview of the generated map. */
-export function mapPick(q, slots, fixed, look = false) {
+export function mapPick(q, slots, fixed, two) {
+    const mine = two?.me ?? 0, look = !!two && !two.pick;
     const cv = h('canvas', 'pv'), info = h('p', 'pv-i'), box = h('div', 'mapbox');
     let job = 0;
+    box.addEventListener('barva', () => draw());
     const draw = () => {
         clearTimeout(job);
         flag(cv, 'busy', true);
@@ -252,7 +253,7 @@ export function mapPick(q, slots, fixed, look = false) {
             for (const o of m.ores)
                 g.fillRect(o.x * 2 - 2, o.y * 2 - 2, 4, 4);
             const R = m.w * 0.052, sp = fixed ? m.spawns.slice(0, 1).map(() => ({ x: m.w / 2, y: m.h / 2 })) : m.spawns;
-            sp.forEach((s, i) => { const me = i === 0; g.beginPath(); g.arc(s.x * 2, s.y * 2, R * 1.5, 0, 7); g.fillStyle = me ? css(COLORS[S.color].hex) : '#2b1f1a'; g.fill(); g.lineWidth = R * 0.4; g.strokeStyle = '#f3ebd8'; g.stroke(); if (me) {
+            sp.forEach((s, i) => { const me = fixed || i === mine, mate = !me && i === two?.mate; g.beginPath(); g.arc(s.x * 2, s.y * 2, R * 1.5, 0, 7); g.fillStyle = me ? css(COLORS[two ? two.mine() : S.color].hex) : mate ? css(COLORS[two.color()]?.hex ?? 0xd8322a) : '#2b1f1a'; g.fill(); g.lineWidth = R * 0.4; g.strokeStyle = '#f3ebd8'; g.stroke(); if (me) {
                 g.fillStyle = '#f3ebd8';
                 g.font = `700 ${R * 1.9}px "Barlow Condensed",sans-serif`;
                 g.textAlign = 'center';

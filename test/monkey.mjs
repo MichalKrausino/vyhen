@@ -1,0 +1,20 @@
+// A restless player: the computer plays our side while buttons get pressed at random. Looks for errors, not for victory.
+export default async ({ open, snap }) => {
+  for (const [d, q] of [['land', { biome: 2, size: 112, seed: 11, sides: '1v1', diff: 2, style: 3, metal: 2500, army: 1, fog: true }], ['mac', { biome: 3, size: 144, seed: 4, sides: 'ffa', diff: 1, style: -1, metal: 900, army: 0, fog: true }], ['port', { surv: 1, biome: 0, size: 128, seed: 7, diff: 0, metal: 900, army: 1, fog: true }]]) {
+    const p = await open(d); const r = await p.evaluate(async q => {
+      const s = await import('./js/ui/screens.js'), { newAi } = await import('./js/sim/ai.js'), out = []; vyhen.start(q.surv ? s.survival(q) : s.battle(q)); const M = vyhen.match, W = M.s.w, me = M.s.p; me.ai = newAi(W, me, 2, 0); let seed = 7; const R = n => (seed = (seed * 1103515245 + 12345) % 2147483648, Math.floor(seed / 4096) % n), err = []; addEventListener('error', e => err.push(e.message));
+      const E = M.sc.events; let acts = 0;
+      for (let i = 0; i < 20 * 60 * 14 && W.winner < 0; i++) {
+        M.sc.events = i % 40 < 3 ? E : () => {}; W.step(M.s.src.take(W)); for (const f of M.s.hooks) f(W);
+        if (i % 40 === 0) { try {
+          const own = W.ents.filter(e => e.owner === 0); const k = R(16);
+          if (k < 5 && own.length) { const e = own[R(own.length)]; M.ctl.choose([e]); if (R(2)) M.rig.jump(e.x, e.y, 18 + R(60)); }
+          else if (k === 5) M.ctl.army(); else if (k === 6) M.ctl.clear(); else if (k === 7) M.ctl.nextIdle();
+          else if (k < 13) { const b = [...M.hud.root.querySelectorAll('button')].filter(b => b.offsetParent && !b.closest('.top') && !b.classList.contains('sell')); if (b.length) { b[R(b.length)].click(); acts++; } }
+          else if (k === 13) { const c = M.cam; M.ctl.smart(R(c.w), R(c.h), false, 'postup', 10); } else if (k === 14) { M.ctl.moveBuild(M.cam.x, M.cam.z); if (M.ctl.mode.k === 'stavba') { M.ctl.mode.set = true; M.ctl.confirmBuild(!!R(2)); } } else if (me.pick > 0 && me.offer.length) vyhen.pick(), document.querySelector('.pick')?.click();
+        } catch (e) { err.push(e.message + ' ' + e.stack.split('\n')[1]); } if (vyhen.panel) vyhen.closePanel(); step(1); }
+      }
+      M.sc.events = E; step(4); return { winner: W.winner, min: (W.tick / 1200).toFixed(1), ents: W.ents.length, acts, alive: me.alive, err: [...new Set(err)].slice(0, 6), nodes: document.querySelectorAll('*').length, vis: M.sc.vis.size, wave: W.horde?.wave };
+    }, q); console.log(d, JSON.stringify(r)); await snap(p, 'x-' + d); await p.close();
+  }
+};

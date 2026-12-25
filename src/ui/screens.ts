@@ -214,9 +214,12 @@ export class Screens {
 }
 
 /** Landscape, size and a real preview of the generated map. */
-export function mapPick(q: Setup, slots: () => number, fixed: boolean, look = false): HTMLElement {
+export interface Seats { me: number; mate: number; mine: () => number; color: () => number; pick?: boolean }
+export function mapPick(q: Setup, slots: () => number, fixed: boolean, two?: Seats): HTMLElement {
+  const mine = two?.me ?? 0, look = !!two && !two.pick;
   const cv = h('canvas', 'pv'), info = h('p', 'pv-i'), box = h('div', 'mapbox');
   let job = 0;
+  box.addEventListener('barva', () => draw());
   const draw = (): void => {
     clearTimeout(job);
     flag(cv, 'busy', true);
@@ -227,7 +230,7 @@ export function mapPick(q: Setup, slots: () => number, fixed: boolean, look = fa
       g.fillStyle = '#ffe2ad';
       for (const o of m.ores) g.fillRect(o.x * 2 - 2, o.y * 2 - 2, 4, 4);
       const R = m.w * 0.052, sp = fixed ? m.spawns.slice(0, 1).map(() => ({ x: m.w / 2, y: m.h / 2 })) : m.spawns;
-      sp.forEach((s, i) => { const me = i === 0; g.beginPath(); g.arc(s.x * 2, s.y * 2, R * 1.5, 0, 7); g.fillStyle = me ? css(COLORS[S.color].hex) : '#2b1f1a'; g.fill(); g.lineWidth = R * 0.4; g.strokeStyle = '#f3ebd8'; g.stroke(); if (me) { g.fillStyle = '#f3ebd8'; g.font = `700 ${R * 1.9}px "Barlow Condensed",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TY', s.x * 2, s.y * 2 + R * 0.1); } });
+      sp.forEach((s, i) => { const me = fixed || i === mine, mate = !me && i === two?.mate; g.beginPath(); g.arc(s.x * 2, s.y * 2, R * 1.5, 0, 7); g.fillStyle = me ? css(COLORS[two ? two.mine() : S.color].hex) : mate ? css(COLORS[two!.color()]?.hex ?? 0xd8322a) : '#2b1f1a'; g.fill(); g.lineWidth = R * 0.4; g.strokeStyle = '#f3ebd8'; g.stroke(); if (me) { g.fillStyle = '#f3ebd8'; g.font = `700 ${R * 1.9}px "Barlow Condensed",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TY', s.x * 2, s.y * 2 + R * 0.1); } });
       if (fixed) for (const s of m.gates) { g.beginPath(); g.arc(s.x * 2, s.y * 2, R * 0.9, 0, 7); g.fillStyle = '#e2482e'; g.fill(); g.lineWidth = R * 0.35; g.strokeStyle = '#f3ebd8'; g.stroke(); }
       put(info, plural(m.ores.length, 'žíla', 'žíly', 'žil') + (m.vents.length ? ', ' + plural(m.vents.length, 'průduch', 'průduchy', 'průduchů') : '') + (fixed ? ', vlny přijdou z červených míst' : ''));
       flag(cv, 'busy', false);

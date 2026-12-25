@@ -13,6 +13,8 @@ import { battle, mapPick, myName, roll, survival } from '../ui/screens.js';
 import { Solo } from '../play/session.js';
 import { Lockstep } from './lockstep.js';
 import { LocalWire, RoomWire } from './wire.js';
+/** The guest's colour gives way when both picked the same one. */
+const tint = (host, guest) => Number.isInteger(guest) && guest >= 0 && guest < 9 && guest !== host ? guest : host === 1 ? 0 : 1;
 const KEY = 'vyhen.dva';
 const NAMES = { spolu: 'Spolu proti počítači', preziti: 'Spolu přežít', proti: 'Proti sobě' };
 const clean = (v) => String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 18) || 'Spoluhráč';
@@ -130,7 +132,7 @@ export class Duo {
         this.state();
     }
     host(mate) {
-        const q = this.q, id = Math.random().toString(36).slice(2, 10), mine = S.color, his = Number(mate.bag.c), hc = Number.isInteger(his) && his >= 0 && his < 9 && his !== mine ? his : mine === 1 ? 0 : 1;
+        const q = this.q, id = Math.random().toString(36).slice(2, 10), hc = tint(S.color, Number(mate.bag.c));
         S.last.dva = { ...q };
         save();
         const cfg = this.cfg(q, clean(mate.bag.n), hc);
@@ -309,9 +311,13 @@ export class Duo {
             const k = !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near?.id ?? '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
             if (host && mate)
                 this.wire.set({ g: { ...this.q } });
-            if (k === key && !force)
+            if (k === key && !force) {
+                if (mate)
+                    this.tints?.(Number(mate.bag.c));
                 return;
+            }
             key = k;
+            this.tints = null;
             body.replaceChildren();
             foot.replaceChildren();
             foot.hidden = false;
@@ -350,16 +356,24 @@ export class Duo {
             body.append(h('p', 'lead', clean(near.bag.n) + ' má hru otevřenou.'), h('p', 'txt', 'Ať v nabídce klepne na Ve dvou, a můžete začít.'));
             return;
         }
-        const inv = btn('go', () => this.sh.click(), icon('dva'), h('span', '', 'Pozvat kamaráda')), tag = document.createElement('claude-share');
-        tag.hidden = true;
+        const inv = btn('go', () => this.sh.click(), icon('dva'), h('span', '', 'Pozvat kamaráda')), tag = document.createElement('claude-share'), no = h('p', 'txt dim', 'Pozvat hráče může jen majitel hry, na stránce hry v Claude přes Sdílet.');
+        tag.hidden = no.hidden = true;
         tag.append(inv);
-        body.append(h('p', 'lead', 'Čeká se na spoluhráče.'), h('ol', 'steps', h('li', '', h('b', '', 'Pozvi ho.'), ' Tlačítkem pod návodem nebo přes Share u stránky, stačí jeho e-mail k účtu Claude.'), h('li', '', h('b', '', 'Ať si hru otevře'), ' z pozvánky na telefonu nebo počítači a klepne na Ve dvou.'), h('li', '', h('b', '', 'Objeví se tady sám.'), ' Pak vybereš hru a začnete.')), tag, h('p', 'txt dim', 'Vyzkoušet si to můžeš i sám: otevři hru zároveň na iPhonu a na MacBooku.'));
+        /* The button shows up by itself once this viewer may invite. */
+        setTimeout(() => { no.hidden = !tag.hidden; new MutationObserver(() => { no.hidden = !tag.hidden; }).observe(tag, { attributes: true, attributeFilter: ['hidden'] }); }, 4000);
+        body.append(h('p', 'lead', 'Čeká se na spoluhráče.'), h('ol', 'steps', h('li', '', h('b', '', 'Pozvi ho.'), ' Stačí jeho e-mail k účtu Claude.'), h('li', '', h('b', '', 'Ať si hru otevře'), ' z pozvánky na telefonu nebo počítači a klepne na Ve dvou.'), h('li', '', h('b', '', 'Objeví se tady sám.'), ' Pak vybereš hru a začnete.')), tag, no, h('p', 'txt dim', 'Vyzkoušet si to můžeš i sám: otevři hru zároveň na iPhonu a na MacBooku.'));
     }
-    who(p) { const d = h('span', 'dot'); d.style.background = css(COLORS[Number(p.bag.c)]?.hex ?? 0xd8322a); return h('p', 'lead', d, clean(p.bag.n) + ' je tady.'); }
+    /** Someone picked another colour: only the dot and the map change. */
+    tints = null;
+    who(p, color) { const d = h('span', 'dot'); d.style.background = css(COLORS[color]?.hex ?? 0xd8322a); return h('p', 'lead', d, clean(p.bag.n) + ' je tady.'); }
     hostPage(body, foot, mate, again) {
         const q = this.q, surv = q.kind === 'preziti', form = h('div', 'form'), sv = this.saved(), send = () => this.wire.set({ g: { ...q } });
         const D = surv ? SURV : DIFFS;
-        form.append(mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv), h('div', 'opts', this.who(mate), seg('Jak budete hrát', Object.keys(NAMES).map(k => ({ v: k, name: NAMES[k] })), () => q.kind, v => { q.kind = v; send(); again(); }, v => v === 'spolu' ? 'Vy dva proti dvěma počítačovým soupeřům.' : v === 'preziti' ? 'Společná pevnost proti vlnám, každý má své Velitelství.' : 'Jeden na jednoho.'), q.kind !== 'proti' && seg('Obtížnost', D.map((d, i) => ({ v: i, name: d.name })), () => q.diff, v => { q.diff = v; send(); }, v => D[v].desc), seg('Zásoby kovu na začátku', [{ v: 500, name: '500' }, { v: 900, name: '900' }, { v: 2500, name: '2\u00a0500' }, { v: 8000, name: '8\u00a0000' }], () => q.metal, v => { q.metal = v; send(); }), !surv && seg('Velikost armád', [{ v: 0, name: 'Menší' }, { v: 1, name: 'Velké' }, { v: 2, name: 'Obří' }], () => q.army, v => { q.army = v; send(); }), toggle('Mlha války', 'Vidíte jen tam, kde máte stroje nebo stavby.', () => q.fog, v => { q.fog = v; send(); })));
+        let hc = tint(S.color, Number(mate.bag.c));
+        const map = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 0, mate: surv ? -1 : 1, mine: () => S.color, color: () => hc, pick: true }), who = this.who(mate, hc);
+        this.tints = c => { const n = tint(S.color, c); if (n === hc)
+            return; hc = n; who.firstChild.style.background = css(COLORS[n].hex); map.dispatchEvent(new Event('barva')); };
+        form.append(map, h('div', 'opts', who, seg('Jak budete hrát', Object.keys(NAMES).map(k => ({ v: k, name: NAMES[k] })), () => q.kind, v => { q.kind = v; send(); again(); }, v => v === 'spolu' ? 'Vy dva proti dvěma počítačovým soupeřům.' : v === 'preziti' ? 'Společná pevnost proti vlnám, každý má své Velitelství.' : 'Jeden na jednoho.'), q.kind !== 'proti' && seg('Obtížnost', D.map((d, i) => ({ v: i, name: d.name })), () => q.diff, v => { q.diff = v; send(); }, v => D[v].desc), seg('Zásoby kovu na začátku', [{ v: 500, name: '500' }, { v: 900, name: '900' }, { v: 2500, name: '2\u00a0500' }, { v: 8000, name: '8\u00a0000' }], () => q.metal, v => { q.metal = v; send(); }), !surv && seg('Velikost armád', [{ v: 0, name: 'Menší' }, { v: 1, name: 'Velké' }, { v: 2, name: 'Obří' }], () => q.army, v => { q.army = v; send(); }), toggle('Mlha války', 'Vidíte jen tam, kde máte stroje nebo stavby.', () => q.fog, v => { q.fog = v; send(); })));
         form.addEventListener('pointerup', () => setTimeout(send, 60));
         body.append(form);
         if (sv)
@@ -369,11 +383,15 @@ export class Duo {
         foot.append(btn('go', () => { this.sh.click(); this.host(mate); }, h('span', '', 'Začít hru')));
     }
     guestPage(body, foot, mate, g) {
-        body.append(this.who(mate));
+        let hc = Number(mate.bag.c);
+        const who = this.who(mate, hc);
+        body.append(who);
         if (g && typeof g.seed === 'number' && typeof g.biome === 'number' && BIOME_NAMES[g.biome]) {
             const q = { ...this.q, ...g, kind: g.kind && NAMES[g.kind] ? g.kind : 'spolu' }, surv = q.kind === 'preziti', row = (a, b) => h('div', 'tr', h('span', '', a), h('b', '', b));
-            const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, true);
-            body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')), seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire.set({ c: v }); }, v => COLORS[v].name, 'colors'))));
+            const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 1, mate: surv ? -1 : 0, mine: () => tint(hc, S.color), color: () => hc });
+            this.tints = c => { if (c === hc || !COLORS[c])
+                return; hc = c; who.firstChild.style.background = css(COLORS[c].hex); mp.dispatchEvent(new Event('barva')); };
+            body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')), seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${clean(mate.bag.n)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
         }
         else
             body.append(h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'));
