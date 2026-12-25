@@ -9,7 +9,9 @@ const mat = (c: number, r: number, m: number, team = 0, e = 0, f = 0): Mat => ({
 export const M = {
   /** Team coloured plates. */
   paint: mat(0xb8b2a4, 0.55, 0.25, 1),
-  paintDark: mat(0x6e6a62, 0.6, 0.25, 0.75),
+  paintDark: mat(0x4a4744, 0.5, 0.5, 0.34),
+  /** Bone-white markings and trims. */
+  trim: mat(0xd2cab6, 0.6, 0.1),
   /** Neutral plates and structure. */
   steel: mat(0x5d5a56, 0.5, 0.75),
   dark: mat(0x2e2c2b, 0.62, 0.6),

@@ -49,7 +49,7 @@ vec3 points(vec3 p, vec3 n){ vec3 s=vec3(0); for(int i=0;i<8;i++){ if(i>=uLN) br
 export const QUAD_VS = `${HEAD}
 out vec2 vU; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vU=p; gl_Position=vec4(p*2.-1.,0,1); }`;
 
-/** Tileable detail layers: 0 sand, 1 gravel, 2 rock, 3 crust. xy = normal, z = height, w = variation. */
+/** Tileable detail layers: 0 sand, 1 gravel, 2 rock, 3 crust, 4 armour plates. xy = normal, z = height, w = variation. */
 export const DETAIL_FS = `${HEAD}
 in vec2 vU; out vec4 o; uniform int uL;
 float h1(vec2 p){ p=fract(p*vec2(.1031,.1030)+.137); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y*3.71); }
@@ -57,7 +57,19 @@ vec2 h2(vec2 p){ return vec2(h1(p+3.1),h1(p+17.7)); }
 float vn(vec2 p,float w){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); i=mod(i,w); vec2 j=mod(i+1.,w); return mix(mix(h1(i),h1(vec2(j.x,i.y)),f.x),mix(h1(vec2(i.x,j.y)),h1(j),f.x),f.y); }
 float fb(vec2 u,float w,int n){ float a=.5,s=0.,k=0.; for(int i=0;i<n;i++){ s+=a*vn(u*w+float(i)*3.,w); k+=a; w*=2.; a*=.5; } return s/k; }
 vec3 vo(vec2 u,float w){ vec2 p=u*w,i=floor(p),f=fract(p); float a=9.,b=9.,c=0.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),q=mod(i+g,w),r=g+h2(q)-f; float d=dot(r,r); if(d<a){b=a;a=d;c=h1(q+5.);} else if(d<b) b=d; } return vec3(sqrt(a),sqrt(b),c); }
+float tone=0.;
+/** Welded armour: plates of many sizes, gaps, rivets, vents and hatches. */
+float plates(vec2 u){ vec2 a=vec2(0),b=vec2(1); float s=0.;
+  for(int i=0;i<8;i++){ vec2 d=b-a; s=h1(a*37.1+b*91.7+float(i)*1.3); if((i>2&&s<.27)||min(d.x,d.y)<.085) break; float k=.26+.48*h1(a*53.+b*17.+3.); bool x=d.x*(.75+.5*h1(a*11.+b*7.))>d.y; if(x){ float m=mix(a.x,b.x,k); if(u.x<m) b.x=m; else a.x=m; } else { float m=mix(a.y,b.y,k); if(u.y<m) b.y=m; else a.y=m; } }
+  vec2 c=(a+b)*.5, e=(b-a)*.5, l=u-c, q=e-abs(l); float ed=min(q.x,q.y), z=h1(a*71.3+b*13.9), y=h1(b*31.7+a*5.3), h=.56+.12*(z-.5); tone=z;
+  h-=.46*smoothstep(.0052,.0014,ed); h+=.09*smoothstep(.0052,.0085,ed)*smoothstep(.016,.0085,ed);
+  float mn=min(e.x,e.y);
+  if(y>.4&&mn>.03){ float g=(fract((q.x<q.y?u.y:u.x)/.028)-.5)*.028, r=length(vec2(ed-.0125,g)); h+=.2*smoothstep(.0052,.003,r); }
+  if(y>.8&&mn>.034){ vec2 v=abs(l)/e; if(v.x<.6&&v.y<.56){ float t=abs(fract((e.x>e.y?u.x:u.y)/.0165)-.5); h-=.34*smoothstep(.2,.34,t); } }
+  else if(y>.62&&mn>.05){ float r=e.x>e.y*1.5||e.y>e.x*1.5?max(abs(l.x)/e.x,abs(l.y)/e.y)*mn:length(l); h-=.3*smoothstep(.0045,.0015,abs(r-mn*.52)); h+=.07*step(r,mn*.52); }
+  return h; }
 float H(vec2 u){
+  if(uL==4) return plates(u);
   if(uL==0){ float w=fb(u,4.,3); float r=sin((u.y*16.+u.x*4.+w*2.2)*6.2832)*.5+.5; vec3 v=vo(u,34.); float p=smoothstep(.34,.1,v.x)*step(.72,v.z); return .34*fb(u,8.,6)+.18*r*smoothstep(.35,.65,fb(u+.3,3.,2))+.4*p+.22*w; }
   if(uL==1){ vec2 w=.035*vec2(fb(u,20.,3)-.5,fb(u+.5,20.,3)-.5); vec3 a=vo(u+w,11.),b=vo(u+w+.37,27.),c=vo(u+w*.6+.7,52.); float n=fb(u,9.,6);
     float s1=step(.62,a.z)*smoothstep(.42,.24,a.x)*(.5+.5*a.z), s2=step(.45,b.z)*smoothstep(.44,.2,b.x)*(.3+.4*b.z), s3=smoothstep(.45,.15,c.x)*.22*c.z; return max(max(s1*.8,s2*.7),s3)+.4*n; }
@@ -66,7 +78,7 @@ float H(vec2 u){
   float c1=smoothstep(.0,.13,a.y-a.x+(n-.5)*.16), c2=smoothstep(.0,.1,b.y-b.x+(n-.5)*.2);
   return .3*c1+.13*c2*step(.45,b.z)+.13*step(b.z,.45)+.42*n+.12*a.z;
 }
-void main(){ float e=1./512.; float c=H(vU),x=H(vU+vec2(e,0)),y=H(vU+vec2(0,e)); float k=uL==0?7.:uL==1?6.:uL==2?9.:7.; vec2 n=vec2(c-x,c-y)*k; n=n/sqrt(1.+dot(n,n)); o=vec4(n*.5+.5,c,fb(vU+.21,3.,6)); }`;
+void main(){ float e=1./512.; float c=H(vU),x=H(vU+vec2(e,0)),y=H(vU+vec2(0,e)); float k=uL==0?7.:uL==1?6.:uL==2?9.:uL==4?3.5:7.; vec2 n=vec2(c-x,c-y)*k; n=n/sqrt(1.+dot(n,n)); if(uL==4){ H(vU); o=vec4(n*.5+.5,c,tone); return; } o=vec4(n*.5+.5,c,fb(vU+.21,3.,6)); }`;
 
 /** Bake map-space material weights: r rock, g gravel, b crust, a ambient occlusion. */
 export const MACRO_FS = `${HEAD}
@@ -242,15 +254,22 @@ void main(){
   float rough=fM.x, metal=fM.y, em=fM.z, seed=fS.w;
   vec3 c=vC.rgb, tc=uTeam[tm];
   vec3 an=abs(n); vec3 op=vO.xyz+seed*3.7; vec2 u=an.y>.6?op.xz:an.x>.6?op.zy:op.xy, uo=an.y>.6?vO.xz:an.x>.6?vO.zy:vO.xy;
-  // Welded panels: seams and slightly different shades of paint.
-  vec2 pc=uo*2.3+vec2(0.,step(1.,mod(floor(uo.x*2.3),2.))*.5), pf=abs(fract(pc)-.5); float seam=smoothstep(.485,.5,max(pf.x,pf.y))*step(.04,max(vC.a,metal*.4)), pn=fract(sin(dot(floor(pc),vec2(12.7,78.2)))*437.5);
-  float tl=dot(tc,vec3(.3,.59,.11)); tc=mix(vec3(tl),tc,.86);
-  c=mix(c,tc*(.34+.68*dot(c,vec3(.333))),vC.a)*(.88+.2*pn); c*=1.-seam*.5;
+  // Paint lies on the decks, the flanks show the steel underneath: shapes stay readable from above.
+  float side=1.-smoothstep(.3,.66,abs(n.y)), deck=smoothstep(.25,.8,n.y), full=step(.5,vC.a);
+  float tl=dot(tc,vec3(.3,.59,.11)); tc=mix(vec3(tl),tc,.96)*mix(.74,1.1,deck);
+  vec4 pl=texture(uDet,vec3(uo*.3+vec2(.13,.41),4.)); float pk=step(.04,max(vC.a,metal*.4))*(1.-step(.01,em));
+  // Here and there a bare replacement plate.
+  float bare=smoothstep(.83,.86,pl.w)*full;
+  c=mix(c,vec3(.41,.39,.37),max(side*.6*full,bare*.75));
+  c=mix(c,tc*(.36+.66*dot(c,vec3(.333))),vC.a*(1.-.58*side*full)*(1.-.8*bare));
+  // Welded plates with gaps, rivets, vents and hatches; light falls on them from one side.
+    c*=mix(1.,(.84+.3*pl.w)*(.5+.5*smoothstep(.12,.5,pl.z))*(1.+((pl.x-.5)*.7+(.5-pl.y)*1.1)*1.5),pk);
   vec4 g=texture(uDet,vec3(u*.42,2.)), g2=texture(uDet,vec3(u*.13+.31,1.));
-  float dirt=smoothstep(.4,.95,g.a*.62+g2.a*.5), low=smoothstep(.5,0.,vO.y)*.35;
-  c*=mix(1.,.58,clamp(dirt*.75+low*.6,0.,1.)*(1.-em));
-  c=mix(c,vec3(.33,.19,.115),smoothstep(.52,.76,g2.a*.7+g.a*.3+low*.45)*.55*(1.-em)*step(.05,vC.a+metal));
-  float chip=smoothstep(.6,.66,g.a*.55+g2.b*.3+g2.a*.2)*vC.a*.85; c=mix(c,vec3(.52,.5,.47),chip*.7); metal=mix(metal,.9,chip); rough=mix(rough,.35,chip*.6);
+  float dirt=smoothstep(.42,.95,g.a*.62+g2.a*.5), low=smoothstep(.42,0.,vO.y)*.42;
+  c*=mix(1.,.62,clamp(dirt*.6+low*.7,0.,1.)*(1.-em));
+  c=mix(c,vec3(.33,.19,.115),smoothstep(.56,.8,g2.a*.7+g.a*.3+low*.42)*.5*(1.-em)*step(.05,vC.a+metal));
+  // Scratches to the bare metal gather around edges and gaps.
+  float chip=smoothstep(.7,.78,g.a*.52+g2.b*.32+(1.-smoothstep(.2,.55,pl.z))*.3)*vC.a*.8; c=mix(c,vec3(.6,.58,.54),chip*.75); metal=mix(metal,.9,chip); rough=mix(rough*(.86+.24*pl.w),.35,chip*.6);
   if(fl==1){ float s=fract((vO.x*(vO.y>.17?-1.:1.)+fH.y)*5.5); c*=.45+.9*smoothstep(.12,.3,s)*smoothstep(1.,.82,s); }
   if(fl==2){ float s=step(.5,fract((vO.x+vO.y+vO.z)*4.6)); c=mix(vec3(.09,.085,.08),vec3(.86,.6,.1),s)*(.75+.3*g.b); em=0.; }
   if(fl==6){ metal=1.; rough=.12; }
@@ -263,6 +282,8 @@ void main(){
   vec3 S=uSunC*nl*sh*vF.z;
   vec3 rf=reflect(-v,n); vec3 env=mix(uGndC*.55,mix(uFogC*.85,uSkyC*1.9,smoothstep(0.,.7,rf.y)),smoothstep(-.25,.2,rf.y));
   vec3 e=dif*(S+mix(uGndC,uSkyC,n.y*.5+.5)*ao+vL)+min(ggx(nh,max(rough,.16)),24.)*F*S*.25+env*(f0+(1.-rough)*.12*pow(1.-nv,3.))*ao*(1.-rough*.62);
+  // A cool rim keeps machines apart from the ground and from each other.
+  e+=(uSkyC*.9+uSunC*.05)*pow(1.-nv,2.6)*(.35+.65*deck)*ao*.62;
   float fli=1.;
   if(fl==3) fli=.72+.28*sin(uTime*7.+seed*40.+vO.x*5.)*sin(uTime*11.3+vO.z*7.);
   if(fl==4) fli=.35+.65*step(.32,fract(seed*7.3+floor(vO.x*2.1)*.37+floor(vO.z*2.3)*.61));
