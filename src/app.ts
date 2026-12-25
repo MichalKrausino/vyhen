@@ -94,7 +94,14 @@ class App implements Shell {
     this.graphics();
     if (this.match) this.mount(this.match.s, true); else this.menu();
   }
+  /** An iPhone held sideways whose page reaches under the notch, but is not told about it because it runs inside another page. */
+  private notch(): void {
+    const long = Math.max(screen.width, screen.height), on = /iPhone/.test(navigator.userAgent) && innerWidth > innerHeight && long >= 780 && innerWidth >= long - 1, o = (window as unknown as { orientation?: number }).orientation, st = document.documentElement.style;
+    st.setProperty('--nl', on ? (o === -90 ? '20px' : '50px') : '0px');
+    st.setProperty('--nr', on ? (o === 90 ? '20px' : '50px') : '0px');
+  }
   private size(): void {
+    this.notch();
     const w = this.cv.clientWidth || innerWidth, hh = this.cv.clientHeight || innerHeight;
     this.dpr = Math.min(2, devicePixelRatio || 1);
     const W = Math.round(w * this.dpr), H = Math.round(hh * this.dpr);
