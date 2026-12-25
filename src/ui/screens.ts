@@ -338,6 +338,21 @@ export function overlay(cls: string, title: string, ...k: Kid[]): HTMLElement {
   return o;
 }
 
+/** What a big update brought. `stale`: a battle from the older version is gone. */
+export function news(stale: boolean, close: () => void): HTMLElement {
+  const li = (a: string, b: string): HTMLElement => h('li', '', h('b', '', a), ' ' + b);
+  const go = btn('go', close, h('span', '', 'Jdeme na to'));
+  const touch = matchMedia('(pointer:coarse)').matches;
+  if (!touch) go.dataset.first = '1';
+  return overlay('b-news', 'Nová verze hry', h('ul', 'tips',
+    li('Lehčí soupeři.', 'Přibyla obtížnost Klidná a všechny ostatní jsou o kus mírnější.'),
+    li('Nové stroje.', 'Dvanáct strojů a tři kolosové: Baba Jaga, Veles a Stribog.'),
+    li('Nové krajiny.', 'Šachta, město, mokřady a pobřeží, k tomu šest druhů map.'),
+    li('Nový výběr.', touch ? 'Podrž prst a přejeď přes stroje, nebo je zakroužkuj.' : 'Obrázky nad panelem nechají ve skupině jen stroje, které chceš.'),
+    li('Obrana sama od sebe.', 'Stroje bez rozkazu jedou bránit základnu.')),
+    stale && h('p', 'sub', 'Rozehranou bitvu ze starší verze už bohužel nejde dohrát.'), h('div', 'row', go));
+}
+
 /** Choice of a commander card. */
 export function cardPick(offer: readonly number[], left: number, take: (id: number) => void, later: () => void): HTMLElement {
   const row = h('div', 'picks', ...offer.map(id => {

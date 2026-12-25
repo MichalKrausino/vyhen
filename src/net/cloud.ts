@@ -7,7 +7,7 @@ interface Doc { get(): Promise<Snap>; set(v: Record<string, unknown>): Promise<v
 interface Db { doc(p: string): Doc }
 const KEY = 'vyhen.hra';
 /** `h`: strength of the players so far, for the closing chart. */
-export interface SaveHead { t: number; title: string; sub: string; me: number; h?: Sample[] }
+export interface SaveHead { /** Version of the game rules, missing in the oldest saves. */ v?: number; t: number; title: string; sub: string; me: number; h?: Sample[] }
 
 export class Cloud {
   private db: Db | null = null;

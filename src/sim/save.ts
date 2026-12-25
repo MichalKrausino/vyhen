@@ -5,7 +5,8 @@ import { makeMap } from './map.js';
 import { harden } from './survival.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
-const V = 2;
+/** Grows whenever an older battle could not be played on. */
+export const V = 2;
 const r5 = (v: number): number => v;
 
 /** Entity fields that hold plain numbers or booleans. */

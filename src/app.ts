@@ -12,13 +12,13 @@ import { Renderer } from './render/renderer.js';
 import { Scene } from './render/scene.js';
 import { TPS } from './sim/defs.js';
 import { BIOME_NAMES } from './sim/map.js';
-import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
+import { V as RULES, loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import type { SaveHead } from './net/cloud.js';
 import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h, icon, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
-import { Screens, Shell, cardPick, endPanel, help, overlay, restep, settings } from './ui/screens.js';
+import { Screens, Shell, cardPick, endPanel, help, news, overlay, restep, settings } from './ui/screens.js';
 import { DIFFS } from './ui/texts.js';
 import { S, onSettings, save, store } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
@@ -72,12 +72,19 @@ class App implements Shell {
     this.menu();
     if (invited) this.screens.open('dva');
     const g = homeGuide(false, () => this.closePanel());
-    if (g) this.show(g);
+    if (g) this.show(g); else if (!invited) this.news();
     serve(() => !this.match && !this.panel && this.screens.now === 'titul');
     this.last = performance.now();
     const loop = (t: number): void => { this.raf = requestAnimationFrame(loop); this.frame(t); };
     this.raf = requestAnimationFrame(loop);
     document.getElementById('boot')?.remove();
+  }
+  /** Once after a big update, for those who have played before. */
+  private news(): void {
+    const k = 'vyhen.novinky', now = '2', before = store.get('vyhen.nastaveni') !== null;
+    if (store.get(k) === now) return;
+    store.set(k, now);
+    if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }));
   }
   private link(): void {
     const app = this;
@@ -381,7 +388,7 @@ class App implements Shell {
 
   private head(w: World, me: number): SaveHead {
     const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
-    return { t: Date.now(), me, h: this.match?.s.hist, title: surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    return { v: RULES, t: Date.now(), me, h: this.match?.s.hist, title: surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
   }
   private writing: Promise<void> = Promise.resolve();
   /** `asked`: the player wants to leave, so even a battle that has just begun is kept. */
@@ -393,13 +400,19 @@ class App implements Shell {
     this.writing = pack(s).then(z => { if (!m.over) this.cloud.put(JSON.stringify({ ...hd, z })); }).catch(() => { /* the plain copy stays */ });
   }
   /** What this browser knows at once, before the account answers. */
+  /** A battle from an older version cannot be played on. */
+  private stale = false;
+  private fits(d: (SaveHead & { z: string }) | null): (SaveHead & { z: string }) | null {
+    if (d && d.v !== RULES) { this.stale = true; return null; }
+    return d;
+  }
   savedHere(): { title: string; sub: string } | null {
-    const d = this.found = this.cloud.here();
+    const d = this.found = this.fits(this.cloud.here());
     return d ? { title: d.title, sub: d.sub } : null;
   }
   async saved(): Promise<{ title: string; sub: string } | null> {
     await this.writing;
-    const d = await this.cloud.load();
+    const d = this.fits(await this.cloud.load());
     this.found = d;
     return d ? { title: d.title, sub: d.sub } : null;
   }
