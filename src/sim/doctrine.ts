@@ -2,6 +2,7 @@
 import { atan2, cos, dist, sin } from '../core/math.js';
 import { KEY, Nav, Proj, Dmg, TPS } from './defs.js';
 import type { Shot } from './combat.js';
+import { RACES } from './tree.js';
 import { EK, Player, World } from './world.js';
 
 export interface Mods {
@@ -20,10 +21,12 @@ export interface Mods {
   /** How far everybody sees. */
   eye: number;
   vets: boolean; regen: boolean;
+  /** The Swarm: metal and healing from wrecks, strength and reach of the wax, how long acid stays, machines that stand still hide in the ground. */
+  glut: number; wax: number; reach: number; pool: number; hide: boolean;
 }
 export const baseMods = (): Mods => ({
-  dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, hpN: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
-  power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, eye: 1, vets: false, regen: false,
+  dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, hpN: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
+  power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, eye: 1, vets: false, regen: false, glut: 1, wax: 1, reach: 1, pool: 1, hide: false,
 });
 
 export interface Card { id: number; key: string; name: string; desc: string; cd: number; r: number }
@@ -48,7 +51,7 @@ export function offerCards(w: World, p: Player): void {
 }
 
 export interface Zone {
-  k: 'palba' | 'vysadek' | 'emp' | 'opravy' | 'druzice' | 'stit' | 'nalet' | 'krtek';
+  k: 'palba' | 'vysadek' | 'emp' | 'opravy' | 'druzice' | 'stit' | 'nalet' | 'krtek' | 'mrak';
   x: number; y: number; r: number;
   t: number; t0: number;
   owner: number; team: number;
@@ -102,7 +105,7 @@ export function powersTick(w: World): void {
     } else if (z.k === 'opravy' && z.t % 5 === 0) {
       for (const e of w.around(z.x, z.y, z.r + 2.5)) if (e.team === z.team && e.build >= 1 && w.edge(e, z.x, z.y) <= z.r) e.hp = Math.min(e.hpm, e.hp + (e.hpm * 0.45) / 40);
     } else if (z.k === 'vysadek' && z.t === 0) {
-      const list = z.n >= 5 ? ['golem', 'kovadlina', 'kovadlina', 'ostnac'] : z.n >= 3 ? ['kovadlina', 'kovadlina', 'kladivo', 'kladivo', 'dikobraz'] : ['kladivo', 'kladivo', 'kladivo', 'kladivo', 'dikobraz'];
+      const list = RACES[w.players[z.owner].race].drop[z.n >= 4 ? 2 : z.n >= 3 ? 1 : 0];
       list.forEach((k, i) => {
         const a = (i / list.length) * 6.283, q = w.nav.nearest(z.x + cos(a) * 2.2, z.y + sin(a) * 2.2, KEY[k].nav, z.team, 6);
         if (!q) return;

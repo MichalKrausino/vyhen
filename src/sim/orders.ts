@@ -2,6 +2,7 @@
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { DEFS, Dmg, KEY, Nav, Proj, Site, TPS, Tgt, WeaponDef } from './defs.js';
 import { acquire, canHit, rangeOf, wet } from './combat.js';
+import { RACES } from './tree.js';
 import { EK, Ent, Note, OT, World } from './world.js';
 
 const REACH = 1.7;
@@ -15,6 +16,8 @@ const EYES: WeaponDef = {
 };
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air;
+/** Buildings of some races only have to be planted, nobody works on them. */
+const grows = (e: Ent): boolean => e.build < 1 && RACES[e.def.race].way === 'roste';
 
 export function think(w: World, e: Ent): void {
   e.mv = 0;
@@ -81,7 +84,7 @@ export function think(w: World, e: Ent): void {
     case OT.Build: construct(w, e, o.k, o.x, o.y); break;
     case OT.Repair: {
       const t = w.byId[o.id];
-      if (!t || t.dead || (t.build >= 1 && t.hp >= t.hpm - 0.5)) { next(e); break; }
+      if (!t || t.dead || (t.build >= 1 && t.hp >= t.hpm - 0.5) || grows(t)) { next(e); break; }
       work(w, e, t);
       break;
     }
@@ -336,7 +339,7 @@ function idle(w: World, e: Ent): void {
 function construct(w: World, e: Ent, k: number, x: number, y: number): void {
   const d = DEFS[k], id = w.nav.occ[y * w.nav.w + x], b = id ? w.byId[id] : undefined;
   if (b && b.def.id === k && b.team === e.team && b.bx === x && b.by === y) {
-    if (b.build >= 1) { next(e); return; }
+    if (b.build >= 1 || grows(b)) { next(e); return; }
     work(w, e, b);
     return;
   }
@@ -351,7 +354,7 @@ function construct(w: World, e: Ent, k: number, x: number, y: number): void {
   }
   const why = w.canPlace(d, x, y, e.owner);
   if (why) {
-    if (!d.wall) w.note(e.owner, Note.NoSpace, x + d.w / 2, y + d.h / 2);
+    if (!d.wall) w.note(e.owner, why === 5 ? Note.NoTurf : Note.NoSpace, x + d.w / 2, y + d.h / 2);
     next(e);
     return;
   }
@@ -426,7 +429,7 @@ function autoWork(w: World, e: Ent): void {
   }
   if ((w.tick + e.id) % 14 === 0) {
     const cur = e.auto ? w.byId[e.auto] : undefined;
-    if (!cur || cur.dead || (cur.build >= 1 && cur.hp >= cur.hpm - 0.5)) {
+    if (!cur || cur.dead || grows(cur) || (cur.build >= 1 && cur.hp >= cur.hpm - 0.5)) {
       e.auto = 0;
       let bs = 0;
       for (const o of w.around(e.x, e.y, 15)) {
@@ -434,7 +437,7 @@ function autoWork(w: World, e: Ent): void {
         if (!o.def.b && w.tick - o.hit < 60) continue;
         const g = w.edge(o, e.x, e.y);
         let v = 0;
-        if (o.build < 1) v = g < 14 ? 3 : 0;
+        if (o.build < 1) v = g < 14 && !grows(o) ? 3 : 0;
         else if (o.hp < o.hpm * 0.97) v = g < 11 ? 1 + (o.def.b ? 0.6 : 0.2) + (1 - o.hp / o.hpm) : 0;
         if (v > 0) { v /= 3 + g; if (v > bs) { bs = v; e.auto = o.id; } }
       }

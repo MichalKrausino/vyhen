@@ -38,6 +38,21 @@ add('letskola', 'Letecká akademie', 'Letadla mají o 18 % silnější zbraně i
 add('forsaz', 'Přídavné spalování', 'Letadla létají o 22 % rychleji, takže útočí častěji.', [], m => { m.spdA *= 1.22; });
 add('pozorovatelny', 'Letecký průzkum', 'Odemkne Radar. Letadla i stroje vidí o čtvrtinu dál.', ['radar'], m => { m.eye *= 1.25; });
 add('lodocel', 'Lodní ocel', 'Lodě a vznášedla vydrží o 25 % víc.', [], m => { m.hpN *= 1.25; });
+/* The Swarm */
+add('chitin', 'Dvojitý chitin', 'Pozemní druhy vydrží o 18 % víc.', [], m => { m.hpV *= 1.18; });
+add('kusadla', 'Ostrá kusadla', 'Kousnutí, klepeta i rohy zraní o 24 % víc.', [], m => { m.dmg[Dmg.Bite] *= 1.24; });
+add('leptadlo', 'Hustší žíravina', 'Kyselina zraní o 18 % víc a louže vydrží dvakrát déle.', [], m => { m.dmg[Dmg.Acid] *= 1.18; m.pool *= 2; });
+add('feromony', 'Feromony', 'Pozemní druhy běhají o 18 % rychleji.', [], m => { m.spd *= 1.18; });
+add('hojivost', 'Hojivá krev', 'Všechno, co zrovna nebojuje, se samo hojí.', [], m => { m.regen = true; });
+add('zravost', 'Žravost', 'Z vraků má Roj dvojnásobek kovu a zahojí se o ně dvakrát víc.', [], m => { m.glut *= 2; });
+add('zlatyvosk', 'Zlatý vosk', 'Vosk sahá o třetinu dál, hojí dvakrát rychleji a stavby vydrží o 20 % víc.', [], m => { m.reach *= 1.33; m.wax *= 2; m.hpB *= 1.2; });
+add('koreny', 'Hluboké kořeny', 'Sosáky dávají o 30 % víc kovu.', [], m => { m.ore *= 1.3; });
+add('plodnost', 'Plodnost', 'Všechno se líhne o 40 % rychleji.', [], m => { m.prod *= 1.4; });
+add('instinkt', 'Instinkt', 'Nové druhy se líhnou zkušené: víc zraní a víc vydrží.', [], m => { m.vets = true; });
+add('krovky', 'Tvrdé krovky', 'Létající druhy mají o 18 % silnější ostny i tělo.', [], m => { m.hpA *= 1.18; m.dmgA *= 1.18; });
+add('povetru', 'Po větru', 'Létající druhy letí o 22 % rychleji, takže útočí častěji.', [], m => { m.spdA *= 1.22; });
+add('ostny', 'Dlouhé ostny', 'Věže a minomety dostřelí o 14 % dál.', [], m => { m.rT *= 1.14; m.rA *= 1.14; });
+add('nory', 'Nory', 'Kdo z pozemních druhů stojí, zahrabe se. Soupeř ho uvidí, až když na něj skoro šlápne.', [], m => { m.hide = true; });
 
 export const PERKS: readonly Perk[] = perks;
 export const PERK: Readonly<Record<string, Perk>> = Object.fromEntries(perks.map(p => [p.key, p]));
@@ -88,29 +103,87 @@ path(0, 'more', 'Moře', 'Kdo má vodu, má i pobřeží', 'Lodě jsou silné, d
   open: ['lodenice', 'stika', 'rejnok'], text: 'Odemkne Loděnici, hlídkový člun Štika a vznášedlo Rejnok. Co jezdí po vodě, vydrží o 15 % víc.', mod: m => { m.hpN *= 1.15; },
 }, [['jeseter', 'uhor'], ['lodocel', 'dalka2', 'nabijece'], ['sumec', 'hrom'], ['vodnik', 'radegast']], true);
 
+path(1, 'krunyr', 'Krunýř', 'Těžcí brouci v první řadě', 'Nejodolnější druhy Roje. Co se dostane až k nepříteli, to ho rozdrtí.', 'Musí na dosah. Letadla a děla je střílejí cestou.', {
+  open: ['rohac'], text: 'Hned se ti líhnou Roháči a pozemní druhy vydrží o 8 % víc.', mod: m => { m.hpV *= 1.08; },
+}, [['stir', 'stonozka', 'hrobarik'], ['chitin', 'kusadla', 'hojivost', 'feromony'], ['nosorozik', 'skarab'], ['san', 'kralovna']]);
+path(1, 'hejno', 'Hejno', 'Zavalit je počtem', 'Nejlevnější armáda ze všech. Mrtvé nahradíš dřív, než je soupeř spočítá.', 'Plameny, blesky a granáty ho kosí po desítkách.', {
+  open: ['larva'], text: 'Odemkne Larvy, které se líhnou po šesti, a všechno se líhne o 15 % rychleji.', mod: m => { m.prod *= 1.15; },
+}, [['klistek', 'stonozka', 'hrobarik'], ['plodnost', 'zravost', 'feromony', 'instinkt'], ['skarab', 'nosorozik'], ['kralovna', 'san', 'rojnice']]);
+path(1, 'kridla', 'Křídla', 'Útok ze vzduchu', 'Letci obletí hory, vodu i zdi a zmizí dřív, než přijede pomoc.', 'Dobrá protiletadlová obrana je srazí po desítkách.', {
+  open: ['kridelna', 'vosa', 'komar'], text: 'Odemkne Křídelnu, Vosy a Komáry. Létající druhy vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
+}, [['svetluska', 'ovad'], ['krovky', 'povetru', 'plodnost'], ['mura', 'trubec'], ['martinac', 'kralovna']]);
+path(1, 'jed', 'Jed', 'Leptat z dálky', 'Kyselina prožere pancíř i zdi a louže drží soupeře od těla.', 'Střelci moc nevydrží a potřebují krytí.', {
+  open: ['prskavec'], text: 'Odemkne Prskavce a kyselina zraní o 10 % víc.', mod: m => { m.dmg[Dmg.Acid] *= 1.1; },
+}, [['stir', 'sklipkan', 'klistek'], ['leptadlo', 'ostny', 'sirna'], ['skarab', 'mura'], ['martinac', 'san', 'rojnice']]);
+path(1, 'podzemi', 'Podzemí', 'Vyrazit tam, kde je nikdo nečeká', 'Podhrabou se pod útesy a čekají schovaní v zemi. Soupeř si není jistý ničím.', 'V otevřené bitvě na velké armády nestačí.', {
+  open: ['krtonozka', 'pavucinec'], text: 'Odemkne Krtonožku, která projde skálou, a Pavučinec. Vosk sahá o pětinu dál.', mod: m => { m.reach *= 1.2; },
+}, [['klistek', 'sklipkan', 'stonozka'], ['nory', 'zlatyvosk', 'koreny'], ['nosorozik', 'skarab'], ['san', 'rojnice']]);
+
 export const PATHS: readonly Path[] = paths;
 export const PATH: Readonly<Record<string, Path>> = Object.fromEntries(paths.map(p => [p.key, p]));
 
 /* ───────────── Races ───────────── */
 
+/** Which building or machine plays which part. Lists go from the smallest to the largest; an empty one does not exist for the race. */
+export interface Cast {
+  mine: readonly string[]; land: readonly string[]; air: readonly string[]; sea: readonly string[];
+  plant: string; geo: string; fusion: string; melt: string; office: string; hall: string; node: string;
+  /** Small gun, cannon, anti-aircraft, and what else defends. */
+  mg: readonly string[]; gun: readonly string[]; flak: readonly string[]; shield: string; mend: string; radar: string; arty: string; arc: string; anti: string; walls: readonly string[];
+  supers: readonly string[]; scout: readonly string[];
+}
+/** Words that differ from race to race. */
+export interface Say {
+  /** Mines in the accusative. */
+  mines: string;
+  /** How a giant comes out, before its name. */
+  born: string;
+  /** Button that finds an idle worker, and what to do when there is none. */
+  worker: string; noWorker: string;
+  /** Tab with machines, their plural forms, and how to get the first ones. */
+  kinds: string; unit: readonly [string, string, string]; make: string;
+  ranks: readonly [string, string, string];
+  /** Why a building cannot stand outside of its ground. */
+  turf: string;
+}
 export interface Race {
   id: number;
   key: string;
   name: string;
   motto: string;
-  desc: string;
-  hq: string; worker: string; mine: string; plant: string; factory: string;
+  /** What is different about it, in three short points. */
+  points: readonly string[];
+  hq: string; worker: string; mine: string; factory: string;
+  /** Needs electricity. */
+  power: boolean;
+  /** How buildings come up: builders weld them together, or a worker only plants them and they grow by themselves. */
+  way: 'stavi' | 'roste';
+  /** Buildings stand only on ground covered by `Def.reach`; mines are the exception. */
+  turf: boolean;
+  cast: Cast;
   /** Opened by the level of the base, from the first one on. */
   base: readonly (readonly string[])[];
   /** Buildings that rebuild themselves for free: from, to, at which level of the base. */
   grow: Readonly<Record<string, { to: string; at: number }>>;
   /** Directions a newcomer starts with; the others open one by one after battles. */
   start: readonly string[];
+  /** Machines that the power "Výsadek" sends, for low, middle and high ranks. */
+  drop: readonly (readonly string[])[];
+  /** Machines that may sit in a supply crate, by how long the match runs. */
+  loot: readonly (readonly string[])[];
+  say: Say;
 }
 export const RACES: readonly Race[] = [
   {
-    id: 0, key: 'hut', name: 'Huť', motto: 'Lidé oceli a ohně', desc: 'Tanky, děla a pevnosti. Stavitelé staví ručně, doly těží, elektrárny pohánějí všechno ostatní.',
-    hq: 'velitelstvi', worker: 'mravenec', mine: 'dul', plant: 'parni', factory: 'dilna',
+    id: 0, key: 'hut', name: 'Huť', motto: 'Lidé oceli a ohně',
+    points: ['Tanky, děla a silné věže na každou situaci.', 'Stavitelé staví ručně, a když jich přijde víc, jde to rychleji.', 'Všechno pohání elektřina. Bez ní výroba i štíty stojí.'],
+    hq: 'velitelstvi', worker: 'mravenec', mine: 'dul', factory: 'dilna', power: true, way: 'stavi', turf: false,
+    cast: {
+      mine: ['dul', 'dul2', 'dul3'], land: ['dilna', 'strojirna', 'zbrojovka'], air: ['letiste', 'letecka'], sea: ['lodenice', 'pristav'],
+      plant: 'parni', geo: 'geo', fusion: 'fuze', melt: 'tavirna', office: 'kancelar', hall: 'kolosarna', node: '',
+      mg: ['kulomet', 'rotak', 'plamen'], gun: ['delo', 'dvojdelo', 'prurazna'], flak: ['flak', 'raketova'], shield: 'kopule', mend: 'opravna', radar: 'radar', arty: 'balvan', arc: 'bleskojem', anti: 'destnik', walls: ['zed', 'brana', 'opravna'],
+      supers: ['morana', 'slunovrat', 'krtek'], scout: ['cvrcek', 'vazka'],
+    },
     base: [
       ['mravenec', 'cvrcek', 'kladivo', 'dikobraz', 'dul', 'parni', 'dilna', 'kulomet', 'delo', 'flak'],
       ['kancelar', 'geo', 'zed', 'brana', 'opravna'],
@@ -123,6 +196,41 @@ export const RACES: readonly Race[] = [
       dul: { to: 'dul2', at: 3 }, dul2: { to: 'dul3', at: 5 },
     },
     start: ['ocel', 'prumysl', 'nebe'],
+    drop: [['kladivo', 'kladivo', 'kladivo', 'kladivo', 'dikobraz'], ['kovadlina', 'kovadlina', 'kladivo', 'kladivo', 'dikobraz'], ['golem', 'kovadlina', 'kovadlina', 'ostnac']],
+    loot: [['rosomak', 'salamandr', 'kobra', 'namraza', 'perlik', 'prubojnik', 'ostnac', 'kovadlina'], ['golem', 'kudlanka', 'hrom', 'ul', 'pavouk', 'kovadlina', 'kobra'], ['buldok', 'golem', 'hrom', 'ul', 'pavouk', 'kudlanka']],
+    say: {
+      mines: 'doly', born: 'Z kolosárny vyjíždí', worker: 'Stavitel', noWorker: 'Nemáš žádného stavitele. Vyrob ho ve Velitelství.',
+      kinds: 'Stroje', unit: ['stroj', 'stroje', 'strojů'], make: 'Bojové stroje vyrábí Dílna. Postav ji v záložce Výroba.', ranks: ['Zkušená posádka', 'Veteráni', 'Elita'], turf: '',
+    },
+  },
+  {
+    id: 1, key: 'roj', name: 'Roj', motto: 'Živé stroje z rohoviny a vosku',
+    points: ['Líhne se po několika kusech, je levný, rychlý a kouše zblízka.', 'Stavby jen zasadíš a rostou samy, ale jen na vosku kolem základny.', 'Žádná elektřina. Vraky žere a hojí se jimi.'],
+    hq: 'hnizdo', worker: 'delnice', mine: 'sosak', factory: 'lihen', power: false, way: 'roste', turf: true,
+    cast: {
+      mine: ['sosak', 'sosak2', 'sosak3'], land: ['lihen', 'lihen2', 'lihen3'], air: ['kridelna', 'kridelna2'], sea: [],
+      plant: '', geo: '', fusion: '', melt: '', office: 'komnata', hall: 'kolebka', node: 'voskovka',
+      mg: ['zihadlo', 'zihadlo2'], gun: ['plivnik', 'plivnik2'], flak: ['bodlak', 'bodlak2'], shield: '', mend: '', radar: '', arty: 'sirna', arc: 'pavucinec', anti: '', walls: ['trni'],
+      supers: ['rojnice'], scout: ['saranc', 'vosa'],
+    },
+    base: [
+      ['delnice', 'saranc', 'skvor', 'knezice', 'sosak', 'voskovka', 'lihen', 'zihadlo', 'plivnik', 'bodlak'],
+      ['komnata', 'trni'],
+      [],
+      [],
+      [],
+    ],
+    grow: {
+      lihen: { to: 'lihen2', at: 2 }, lihen2: { to: 'lihen3', at: 4 }, kridelna: { to: 'kridelna2', at: 3 }, sosak: { to: 'sosak2', at: 3 }, sosak2: { to: 'sosak3', at: 5 },
+      zihadlo: { to: 'zihadlo2', at: 3 }, plivnik: { to: 'plivnik2', at: 3 }, bodlak: { to: 'bodlak2', at: 3 },
+    },
+    start: ['krunyr', 'hejno', 'kridla'],
+    drop: [['skvor', 'skvor', 'skvor', 'skvor', 'knezice', 'knezice'], ['rohac', 'rohac', 'skvor', 'skvor', 'knezice'], ['nosorozik', 'rohac', 'rohac']],
+    loot: [['stir', 'stonozka', 'sklipkan', 'rohac', 'krtonozka', 'hrobarik'], ['nosorozik', 'skarab', 'stir', 'rohac', 'stonozka'], ['nosorozik', 'skarab']],
+    say: {
+      mines: 'sosáky', born: 'Z Kolébky se vylíhl kolos', worker: 'Dělnice', noWorker: 'Nemáš žádnou dělnici. Vylíhne se v Hnízdě.',
+      kinds: 'Druhy', unit: ['tvor', 'tvorové', 'tvorů'], make: 'Bojovníky líhne Líheň. Zasaď ji v záložce Výroba.', ranks: ['Zkušený', 'Veterán', 'Elita'], turf: 'Tady není vosk. Rozšíří ho Voskovka.',
+    },
   },
 ];
 
@@ -197,10 +305,10 @@ export function refreshTree(w: World, p: Player): void {
   const on = (k: string): void => { p.open[KEY[k].id] = 1; }, R = RACES[p.race];
   for (let i = 0; i < p.stage && i < R.base.length; i++) R.base[i].forEach(on);
   // A fortress against waves needs walls from the start.
-  if (w.cfg.mode === 'preziti' && p.race === 0) ['zed', 'brana', 'opravna'].forEach(on);
+  if (w.cfg.mode === 'preziti') R.cast.walls.forEach(on);
   let big = false;
   for (const i of p.perks) for (const k of PERKS[i].open) { on(k); if (KEY[k].giant) big = true; }
-  if (big && KEY.kolosarna) on('kolosarna');
+  if (big) on(R.cast.hall);
 }
 
 /** The step in work: where, what, how much it costs. */
@@ -211,4 +319,4 @@ export function devOf(p: Player): { perk: Perk; cost: number; time: number } | n
   return { perk: PERKS[(p.devW ? p.tree2 : p.tree)[row - 1][p.devA]], ...COSTS[p.devW][row] };
 }
 /** Speed of development: the office and laboratories held on the map. */
-export const devRate = (w: World, p: Player): number => (1 + (p.has('kancelar') ? LAB_BOOST : 0) + w.labsOf(p.team) * 0.35) * p.wit;
+export const devRate = (w: World, p: Player): number => (1 + (p.has(RACES[p.race].cast.office) ? LAB_BOOST : 0) + w.labsOf(p.team) * 0.35) * p.wit;

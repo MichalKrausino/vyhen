@@ -3,7 +3,7 @@ import type { Camera } from '../render/camera.js';
 import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, Nav, Site } from '../sim/defs.js';
 import { CARDS } from '../sim/doctrine.js';
-import { NUKE_R, QUAKE_R, SUN_R } from '../sim/supers.js';
+import { CLOUD_R, NUKE_R, QUAKE_R, SUN_R } from '../sim/supers.js';
 import { PATHS, PERKS, RACES } from '../sim/tree.js';
 import { C, Ent, OT, wallLine } from '../sim/world.js';
 import { S } from '../ui/settings.js';
@@ -23,7 +23,7 @@ export type Mode =
 export interface Mark { x: number; y: number; t: number; k: number }
 
 const NIC: Mode = { k: 'nic' };
-export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R };
+export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R, rojnice: CLOUD_R };
 
 export class Control {
   readonly sel = new Set<number>();
@@ -201,7 +201,7 @@ export class Control {
   nextIdle(): void {
     let a = this.idleBuilders();
     if (!a.length) a = this.w.ents.filter(e => this.mine(e) && e.def.bp > 0 && !e.def.b);
-    if (!a.length) { this.say('Nemáš žádného stavitele. Vyrob ho ve Velitelství.'); this.beep('chyba'); return; }
+    if (!a.length) { this.say(RACES[this.s.p.race].say.noWorker); this.beep('chyba'); return; }
     const e = a[this.idleAt++ % a.length];
     this.choose([e]);
     this.rig.jump(e.x, e.y);
@@ -322,7 +322,7 @@ export class Control {
   startBuild(d: Def, now: { x: number; y: number } | null = null): void {
     const why = this.locked(d);
     if (why) { this.say(why); this.beep('chyba'); return; }
-    if (!this.w.ents.some(e => this.mine(e) && e.def.bp > 0 && !e.def.b)) { this.say('Nemáš žádného stavitele. Vyrob ho ve Velitelství.'); this.beep('chyba'); return; }
+    if (!this.w.ents.some(e => this.mine(e) && e.def.bp > 0 && !e.def.b)) { this.say(RACES[this.s.p.race].say.noWorker); this.beep('chyba'); return; }
     this.mode = { k: 'stavba', def: d, x: 0, y: 0, set: false, x0: 0, y0: 0, line: false, why: 0 };
     this.beep('klik');
     if (now) { this.moveBuild(now.x, now.y); this.mode.set = true; }
@@ -361,12 +361,12 @@ export class Control {
     }
     return 0;
   }
-  readonly WHY = ['', 'Tady je terén moc strmý nebo mokrý.', 'Stojí jen na žíle nebo průduchu.', 'Místo je obsazené.', 'Sem ještě nevidíš.'];
+  readonly WHY = ['', 'Tady je terén moc strmý nebo mokrý.', 'Stojí jen na žíle nebo průduchu.', 'Místo je obsazené.', 'Sem ještě nevidíš.', 'Tady není vosk. Rozšíří ho Voskovka.'];
   whyText(m: Mode): string {
     if (m.k !== 'stavba' || !m.why) return '';
     if (m.why === 1 && m.def.site === Site.Water) return this.w.slag ? 'Na strusce lodě nejezdí.' : 'Musí stát na vodě u břehu.';
     if (m.why === 2) return m.def.site === Site.Vent ? 'Stojí jen na horkém průduchu.' : 'Stojí jen na rudné žíle.';
-    return this.WHY[m.why];
+    return m.why === 5 ? RACES[this.s.p.race].say.turf : this.WHY[m.why];
   }
 
   /** Builders for a job: the selected ones, otherwise the closest free one. */

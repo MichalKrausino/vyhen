@@ -1,5 +1,5 @@
 // Vision per team. High ground hides from units below, radars and aircraft see over it.
-import { Nav } from './defs.js';
+import { Nav, TPS } from './defs.js';
 import type { Ent, World } from './world.js';
 
 const SPAN: number[][] = [];
@@ -13,11 +13,14 @@ for (let r = 0; r <= 40; r++) {
   SPAN.push(a);
 }
 
+/** Can it hide at all? Some always, others only when they stand still on the ground and have learned to dig in. */
+const sly = (w: World, e: Ent): boolean => e.def.stealth > 0 || (w.players[e.owner].m.hide && !e.def.b && e.def.nav !== Nav.Air && !e.def.giant && e.spd < 0.05 && w.tick - e.born > 5 * TPS);
+
 /** Mines and submarines: seen only from close by, by scouts and radars, or for a moment after they fire or get hit. */
 function found(w: World, e: Ent, team: number, spies: readonly Ent[]): boolean {
   if (w.tick - e.hit < 40 || (e.wp[0] && w.tick - e.wp[0].last < 50)) return true;
   for (const o of spies) if (o.team === team && (o.x - e.x) * (o.x - e.x) + (o.y - e.y) * (o.y - e.y) < o.def.sniff * o.def.sniff) return true;
-  const r = e.def.stealth;
+  const r = e.def.stealth || 2.6;
   for (const o of w.around(e.x, e.y, r + 2)) if (o.team === team && !o.dead && o.build >= 1 && w.edge(o, e.x, e.y) < r) return true;
   return false;
 }
@@ -49,9 +52,9 @@ export class Fog {
   update(w: World, tick: number): void {
     if (!this.on) {
       const spies = w.ents.filter(o => o.def.sniff && !o.dead && o.build >= 1);
-      for (const e of w.ents) if (!e.def.stealth) { e.seen = 255; e.known = 255; }
+      for (const e of w.ents) if (!sly(w, e)) { e.seen = 255; e.known = 255; }
       for (let t = tick % 4; t < this.vis.length; t += 4) if (w.players.some(p => p.team === t)) {
-        for (const e of w.ents) if (e.def.stealth) { if (e.team === t || found(w, e, t, spies)) e.seen |= 1 << t; else e.seen &= ~(1 << t); }
+        for (const e of w.ents) if (sly(w, e)) { if (e.team === t || found(w, e, t, spies)) e.seen |= 1 << t; else e.seen &= ~(1 << t); }
       }
       return;
     }
@@ -72,7 +75,7 @@ export class Fog {
         if (e.team === t) { e.seen |= bit; continue; }
         let v = vis[Math.floor(e.y) * W + Math.floor(e.x)];
         if (!v && e.def.b && e.def.w > 1) v = vis[e.by * W + e.bx] | vis[e.by * W + e.bx + e.def.w - 1] | vis[(e.by + e.def.h - 1) * W + e.bx] | vis[(e.by + e.def.h - 1) * W + e.bx + e.def.w - 1];
-        if (v && e.def.stealth && !found(w, e, t, spies)) v = 0;
+        if (v && sly(w, e) && !found(w, e, t, spies)) v = 0;
         if (v) { e.seen |= bit; e.known |= bit; } else e.seen &= ~bit;
       }
     }

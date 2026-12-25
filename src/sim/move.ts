@@ -102,6 +102,7 @@ function step(w: World, e: Ent, dx: number, dy: number): boolean {
 function drive(w: World, e: Ent): void {
   const d = e.def, { nav } = w, p = w.players[e.owner], air = d.nav === Nav.Air;
   let max = d.speed * (air ? p.m.spdA * w.wind : p.m.spd);
+  if (!air && p.turf && w.home(e)) max *= 1.2;
   if (e.cap > 0 && e.cap < max) max = e.cap;
   if (e.cold > 0) max *= d.giant ? 0.6 : 0.5;
   let dx = 0, dy = 0, want = 0;

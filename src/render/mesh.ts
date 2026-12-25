@@ -3,7 +3,7 @@
 
 /** Material: sRGB colour, team paint amount, roughness, metalness, glow, pattern flag. */
 export interface Mat { c: number; team: number; r: number; m: number; e: number; f: number }
-export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick }
+export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick, Horn, Wax, Gem, Junk }
 const mat = (c: number, r: number, m: number, team = 0, e = 0, f = 0): Mat => ({ c, team, r, m, e, f });
 
 export const M = {
@@ -47,6 +47,20 @@ export const M = {
   salt: mat(0xe4ddcd, 0.35, 0.1),
   patina: mat(0x4f8f7e, 0.75, 0.3),
   bone: mat(0xa9a08c, 0.8, 0.2),
+  /* The Swarm: horn soaked with the colour of its owner, dark shell, flesh, wax, light from inside */
+  krunyr: mat(0xc4bcae, 0.32, 0.12, 1, 0, Fl.Horn),
+  krovka: mat(0xc4bcae, 0.26, 0.42, 1, 0, Fl.Horn),
+  chitin: mat(0x40302a, 0.36, 0.12, 0, 0, Fl.Horn),
+  rohovina: mat(0x8a6a48, 0.42, 0.08, 0, 0, Fl.Horn),
+  slonovina: mat(0xd8c8a2, 0.38, 0.05, 0, 0, Fl.Horn),
+  maso: mat(0x8c4a38, 0.42, 0.02, 0, 0, Fl.Horn),
+  bricho: mat(0xb98a4a, 0.3, 0.02, 0.18, 0, Fl.Horn),
+  vosk: mat(0xd99a34, 0.4, 0.02, 0, 0, Fl.Wax),
+  voskT: mat(0x9a6424, 0.55, 0.02, 0, 0, Fl.Wax),
+  jantar: mat(0xffb234, 0.3, 0, 0, 0.62),
+  jed: mat(0xb8f032, 0.3, 0, 0, 0.7),
+  oko: mat(0xd6ff4a, 0.2, 0, 0, 0.95),
+  blana: mat(0xdcd2bc, 0.35, 0.02, 0.24, 0, Fl.Horn),
 } as const;
 
 export interface Geo { v: ArrayBuffer; n: number; idx: Uint32Array }
@@ -274,6 +288,131 @@ export class Mesh {
     for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const k = (i + 1) % n; this.ix.push(idx[j][i], idx[j + 1][i], idx[j + 1][k], idx[j][i], idx[j + 1][k], idx[j][k]); }
     this.aabb(0, o.full ? 0 : (r * sy) / 2, 0, r * 0.75, (r * sy) / (o.full ? 1.2 : 2), r * 0.75);
     return this.pop();
+  }
+
+  /**
+   * Smooth skin over a grid of rings, seen from outside counter-clockwise. Normals come from the shape itself.
+   * With two materials the stripes between rings alternate.
+   */
+  private skin(P: V3[][], caps: boolean, band?: readonly [Mat, Mat]): void {
+    const m = P.length, n = P[0].length, Q = P.map(R => R.map(v => this.xf(v))), sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const mid = Q.map(R => { const c: V3 = [0, 0, 0]; for (const v of R) { c[0] += v[0] / n; c[1] += v[1] / n; c[2] += v[2] / n; } return c; });
+    const N = Q.map((R, i) => R.map((v, j) => {
+      const a = sub(Q[Math.min(m - 1, i + 1)][j], Q[Math.max(0, i - 1)][j]), b = sub(R[(j + 1) % n], R[(j + n - 1) % n]), out = sub(v, mid[i]);
+      let x = a[1] * b[2] - a[2] * b[1], y = a[2] * b[0] - a[0] * b[2], z = a[0] * b[1] - a[1] * b[0], l = Math.hypot(x, y, z);
+      if (l < 1e-7) { // A ring closed to a point: along the axis.
+        const e = sub(mid[i], mid[i > 0 ? i - 1 : 1]), q = Math.hypot(...e) || 1;
+        return [e[0] / q, e[1] / q, e[2] / q] as V3;
+      }
+      const s = x * out[0] + y * out[1] + z * out[2] < 0 ? -1 : 1;
+      x *= s / l; y *= s / l; z *= s / l; l = 1;
+      return [x, y, z] as V3;
+    }));
+    // Which way round do the faces go?
+    const k = Math.floor(m / 2), t = sub(Q[k][0], Q[k - 1][0]), u = sub(Q[k][1], Q[k][0]), o = N[k][0];
+    const flip = (t[1] * u[2] - t[2] * u[1]) * o[0] + (t[2] * u[0] - t[0] * u[2]) * o[1] + (t[0] * u[1] - t[1] * u[0]) * o[2] < 0;
+    const was = this.cur;
+    let A: number[] = [];
+    for (let i = 0; i + 1 < m; i++) {
+      if (band) this.cur = band[i % 2];
+      if (band || !i) A = Q[i].map((v, j) => this.vert(v, N[i][j], 0));
+      const B = Q[i + 1].map((v, j) => this.vert(v, N[i + 1][j], 0));
+      for (let j = 0; j < n; j++) { const q = (j + 1) % n; if (flip) this.ix.push(A[j], A[q], B[q], A[j], B[q], B[j]); else this.ix.push(A[j], B[q], A[q], A[j], B[j], B[q]); }
+      A = B;
+    }
+    if (caps) { this.face(flip ? [...Q[0]].reverse() : Q[0]); this.face(flip ? Q[m - 1] : [...Q[m - 1]].reverse()); }
+    this.cur = was;
+  }
+
+  /** Body of an animal: cross-sections along X given as x, height of the axis, half height, half width. `under` flattens the belly. */
+  loft(q: readonly (readonly [number, number, number, number])[], o: { seg?: number; under?: number; band?: readonly [Mat, Mat]; caps?: boolean; ridge?: number; grow?: number } = {}): this {
+    const big = Math.max(...q.map(v => Math.max(v[2], v[3])));
+    if (this.tiny(big * 2, Math.abs(q[q.length - 1][0] - q[0][0]))) return this;
+    const n = this.lod === 2 ? 7 : this.lod ? Math.min(o.seg ?? 12, 10) : o.seg ?? 14, un = o.under ?? 1;
+    // Between the given sections the shape runs smoothly.
+    const more = this.lod === 0 ? 2 : 1, S: [number, number, number, number][] = [];
+    if (o.band || more === 1) S.push(...q.map(v => [...v] as [number, number, number, number]));
+    else for (let i = 0; i + 1 < q.length; i++) for (let k = 0; k < more; k++) {
+      const t = k / more, a = q[Math.max(0, i - 1)], b = q[i], c = q[i + 1], d = q[Math.min(q.length - 1, i + 2)];
+      S.push([0, 1, 2, 3].map(j => Math.max(j > 1 ? 0 : -99, 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t))) as [number, number, number, number]);
+      if (i === q.length - 2 && k === more - 1) S.push([...c] as [number, number, number, number]);
+    }
+    this.skin(S.map(v => Array.from({ length: n }, (_, j) => {
+      const a = (j / n) * Math.PI * 2 + Math.PI / n, c = Math.cos(a), s = Math.sin(a), rr = o.ridge ? 1 + o.ridge * (j % 2 ? 1 : -1) : 1;
+      return [v[0], v[1] + s * v[2] * (s < 0 ? un : 1) * rr, c * v[3] * rr] as V3;
+    })), o.caps ?? false, o.band);
+    for (let i = 0; i + 1 < q.length; i++) { const a = q[i], b = q[i + 1]; if (Math.abs(b[0] - a[0]) > 0.01) this.aabb((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0, Math.abs(b[0] - a[0]) / 2, (a[2] + b[2]) * 0.42, (a[3] + b[3]) * 0.42); }
+    return this;
+  }
+
+  /** Limb, horn or tail through points in space, thickness given at every point. */
+  limb(q: readonly V3[], r: readonly number[], o: { seg?: number; band?: readonly [Mat, Mat]; caps?: boolean } = {}): this {
+    let len = 0;
+    for (let i = 1; i < q.length; i++) len += Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1], q[i][2] - q[i - 1][2]);
+    if (this.tiny(Math.max(...r) * 2, len)) return this;
+    const n = this.lod === 2 ? 4 : this.lod ? Math.min(o.seg ?? 7, 6) : o.seg ?? 8;
+    let ux = 0, uy = 1, uz = 0;
+    this.skin(q.map((p, i) => {
+      const a = q[Math.max(0, i - 1)], b = q[Math.min(q.length - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2];
+      const l = Math.hypot(tx, ty, tz) || 1;
+      tx /= l; ty /= l; tz /= l;
+      // Carry the ring along without twisting it.
+      let d = ux * tx + uy * ty + uz * tz;
+      if (Math.abs(d) > 0.97) { ux = ty; uy = tz; uz = tx; d = ux * tx + uy * ty + uz * tz; }
+      ux -= tx * d; uy -= ty * d; uz -= tz * d;
+      const m = Math.hypot(ux, uy, uz) || 1;
+      ux /= m; uy /= m; uz /= m;
+      const vx = ty * uz - tz * uy, vy = tz * ux - tx * uz, vz = tx * uy - ty * ux;
+      return Array.from({ length: n }, (_, j) => { const w = (j / n) * Math.PI * 2, c = Math.cos(w) * r[i], s = Math.sin(w) * r[i]; return [p[0] + ux * c + vx * s, p[1] + uy * c + vy * s, p[2] + uz * c + vz * s] as V3; });
+    }), o.caps ?? false, o.band);
+    for (let i = 1; i < q.length; i++) { const a = q[i - 1], b = q[i], w = (r[i] + r[i - 1]) / 2; if (w > 0.03) this.aabb((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, Math.abs(b[0] - a[0]) / 2 + w * 0.7, Math.abs(b[1] - a[1]) / 2 + w * 0.7, Math.abs(b[2] - a[2]) / 2 + w * 0.7); }
+    return this;
+  }
+
+  /** Ellipsoid with its own three half axes. */
+  blob(x: number, y: number, z: number, rx: number, ry = rx, rz = rx, seg?: number): this {
+    const n = this.lod === 2 ? 4 : this.lod ? 5 : 8;
+    return this.push().move(x, y, z).loft(Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI - Math.PI / 2, c = Math.max(0, Math.cos(a)); return [Math.sin(a) * rx, 0, c * ry, c * rz] as const; }), { seg: seg ?? (Math.max(ry, rz) < 0.12 ? 8 : 14), band: undefined }).pop();
+  }
+
+  /** Thin sheet given by its outline in the plane of the ground (x, z), seen from both sides. `rise` lifts it towards the tip. */
+  sheet(q: readonly (readonly [number, number])[], y: number, rise = 0, thick = 0.012): this {
+    const w = Math.max(...q.map(v => Math.abs(v[1]))) || 1, up = q.map(v => this.xf([v[0], y + thick + rise * Math.abs(v[1]) / w, v[1]])), dn = q.map(v => this.xf([v[0], y + rise * Math.abs(v[1]) / w, v[1]]));
+    let a = 0;
+    for (let i = 0; i < q.length; i++) { const b = q[(i + 1) % q.length]; a += q[i][0] * b[1] - b[0] * q[i][1]; }
+    const cw = a > 0;
+    this.face(cw ? [...up].reverse() : up);
+    this.face(cw ? dn : [...dn].reverse());
+    return this;
+  }
+
+  /** Gem: a prism of n sides with pointed ends, standing along Y. `tip` is the share of the upper point, `root` of the lower one. */
+  gem(x: number, y: number, z: number, r: number, h: number, o: { n?: number; tip?: number; root?: number; wide?: number; turn?: number; thin?: number } = {}): this {
+    if (this.tiny(r * 2, h)) return this;
+    const n = this.lod === 2 ? Math.min(4, o.n ?? 6) : o.n ?? 6, tip = o.tip ?? 0.32, root = o.root ?? 0, wd = o.wide ?? 1.12, th = o.thin ?? 1, ring = (rr: number, yy: number): V3[] => Array.from({ length: n }, (_, i) => { const a = ((i + (o.turn ?? 0)) / n) * Math.PI * 2; return [x + Math.cos(a) * rr, y + yy, z + Math.sin(a) * rr * th] as V3; });
+    const A = ring(root > 0 ? r * wd : r, h * root), B = ring(r * (root > 0 ? 1 : wd), h * (1 - tip)), top: V3 = [x, y + h, z], bot: V3 = [x, y, z];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      this.face([A[i], B[i], B[j], A[j]].map(v => this.xf(v)));
+      this.face([B[i], top, B[j]].map(v => this.xf(v)));
+      if (root > 0) this.face([A[j], bot, A[i]].map(v => this.xf(v)));
+    }
+    this.aabb(x, y + h * 0.5, z, r * 0.7, h * 0.42, r * 0.7 * th);
+    return this;
+  }
+
+  /** Ring lying flat. */
+  tor(x: number, y: number, z: number, R: number, r: number, o: { seg?: number; flat?: number } = {}): this {
+    if (this.tiny(r * 2.4, R * 0.6)) return this;
+    const n = this.lod === 2 ? 8 : this.lod ? 14 : o.seg ?? 24, m = this.lod === 2 ? 3 : 6, fl = o.flat ?? 1, idx: number[][] = [], o0 = this.xf([0, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), row: number[] = [];
+      for (let j = 0; j < m; j++) { const b = (j / m) * Math.PI * 2, cb = Math.cos(b), sb = Math.sin(b), q = this.xf([c * cb, sb, s * cb]), w = [q[0] - o0[0], q[1] - o0[1], q[2] - o0[2]], l = Math.hypot(w[0], w[1], w[2]) || 1; row.push(this.vert(this.xf([x + c * (R + cb * r), y + sb * r * fl, z + s * (R + cb * r)]), [w[0] / l, w[1] / l, w[2] / l], 0)); }
+      idx.push(row);
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const k = (i + 1) % n, q = (j + 1) % m; this.ix.push(idx[i][j], idx[i][q], idx[k][q], idx[i][j], idx[k][q], idx[k][j]); }
+    return this;
   }
 
   /** Gun barrel along +X with a muzzle brake. */

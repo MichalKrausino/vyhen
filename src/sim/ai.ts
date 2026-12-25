@@ -2,7 +2,7 @@
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { Arm, DEFS, DMG_TABLE, Def, KEY, Nav, Site, TPS, Tgt } from './defs.js';
 import { CARDS } from './doctrine.js';
-import { COSTS, PATHS, PERKS, Path, Perk, nextRow } from './tree.js';
+import { COSTS, PATHS, PERKS, Path, Perk, RACES, nextRow } from './tree.js';
 import { C, Ent, OT, Player, World } from './world.js';
 
 export const STYLES: readonly { name: string; desc: string }[] = [
@@ -91,6 +91,8 @@ export interface AiState {
   crates: number[];
   /** Not before this tick another try to put up a dock: an order nobody can reach must not hold up everything else. */
   dockT: number;
+  /** The last building found no room on our own ground. */
+  tight: boolean;
 }
 
 /** Damage per second of a unit type against each armour class, and a rough toughness. */
@@ -110,7 +112,7 @@ export function newAi(w: World, p: Player, diff: number, style: number): AiState
   return {
     diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
     mode: 0, t: 0, tx: 0, ty: 0, need: [3600, 2300, 5200, 3600][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
-    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0,
+    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0, tight: false,
   };
 }
 
@@ -216,7 +218,7 @@ function remember(w: World, p: Player, s: AiState): void {
 /* ───────────── Economy and construction ───────────── */
 
 function build(w: World, p: Player, s: AiState): void {
-  const mine: Ent[] = [], free: Ent[] = [];
+  const mine: Ent[] = [], free: Ent[] = [], R = RACES[p.race], c = R.cast, alone = R.way === 'roste';
   let open = 0, builders = 0;
   const plan = new Uint16Array(DEFS.length);
   for (const e of w.ents) {
@@ -228,22 +230,24 @@ function build(w: World, p: Player, s: AiState): void {
       else for (const o of e.orders) if (o.t === OT.Build && !w.byId[w.nav.occ[o.y * w.map.w + o.x]]) { open++; plan[o.k]++; }
     }
   }
-  const num = (k: string): number => p.all[KEY[k].id] + plan[KEY[k].id];
+  const num = (k: string): number => (k ? p.all[KEY[k].id] + plan[KEY[k].id] : 0), sum = (a: readonly string[]): number => a.reduce((n, k) => n + num(k), 0);
   const T = w.tick / TPS, inc = p.inc / PACE, st = manner(s), K = skill(s);
   const hq = mine.find(e => e.def.hq);
 
   /* Builders */
-  const wantB = Math.min(8, 3 + Math.floor(inc / 22) + (st === 2 ? 1 : 0));
-  if (hq && builders + hq.q.length < wantB && hq.q.length < 2) w.apply(p.id, [C.Produce, KEY.mravenec.id, 1, hq.id]);
+  const wantB = alone ? Math.min(5, 3 + Math.floor(inc / 45)) : Math.min(8, 3 + Math.floor(inc / 22) + (st === 2 ? 1 : 0));
+  if (hq && builders + hq.q.length < wantB && hq.q.length < 2) w.apply(p.id, [C.Produce, KEY[R.worker].id, 1, hq.id]);
   if (!free.length) return;
-  if (open > 1.5 + inc / 24) return;
+  if (open > (alone ? 2.5 : 1.5) + inc / 24) return;
 
-  const land = num('dilna') + num('strojirna') + num('zbrojovka'), air = num('letiste') + num('letecka'), t2 = p.stage >= 2;
-  const lab = p.has('kancelar'), mines = num('dul') + num('dul2') + num('dul3');
-  const spare = p.sup - p.dem;
+  const land = sum(c.land), air = sum(c.air), sea = sum(c.sea), t2 = p.stage >= 2;
+  const lab = p.has(c.office), mines = sum(c.mine), ore = c.mine[0];
+  const spare = R.power ? p.sup - p.dem : 999;
   let coming = 0;
   for (const e of mine) if (e.build < 1 && e.def.power > 0) coming += e.def.power;
-  coming += plan[KEY.parni.id] * 30 + plan[KEY.geo.id] * 130 + plan[KEY.fuze.id] * 420;
+  for (const k of [c.plant, c.geo, c.fusion]) if (k) coming += plan[KEY[k].id] * KEY[k].power;
+  // Where the first line stands; a race that lives on its own ground keeps closer to home.
+  const gx = R.turf ? s.bx + (s.fx - s.bx) * 0.8 : s.fx, gy = R.turf ? s.by + (s.fy - s.by) * 0.8 : s.fy;
 
   const go = (k: string, x: number, y: number): boolean => {
     const d = KEY[k];
@@ -256,13 +260,14 @@ function build(w: World, p: Player, s: AiState): void {
     if (!best) return false;
     w.apply(p.id, [C.Build, 0, d.id, x, y, best.id]);
     // Big sites get helpers.
-    if (d.cost >= 300) for (const e of free) if (e !== best && dist(e.x, e.y, x, y) < 26) w.apply(p.id, [C.Build, 0, d.id, x, y, e.id]);
+    if (!alone && d.cost >= 300) for (const e of free) if (e !== best && dist(e.x, e.y, x, y) < 26) w.apply(p.id, [C.Build, 0, d.id, x, y, e.id]);
     return true;
   };
   const near = (k: string, x: number, y: number, r0: number, r1: number): boolean => {
-    if (!w.allowed(p, KEY[k])) return false;
+    if (!k || !w.allowed(p, KEY[k])) return false;
     const q = spot(w, p, s, KEY[k], x, y, r0, r1);
-    return q !== null && go(k, q[0], q[1]);
+    if (!q) { if (c.node && k !== c.node) s.tight = true; return false; }
+    return go(k, q[0], q[1]);
   };
   const morph = (from: string, to: string, max: number): boolean => {
     const d = KEY[to];
@@ -276,23 +281,25 @@ function build(w: World, p: Player, s: AiState): void {
   /* Power first: a brownout stops everything. */
   const margin = T < 100 ? 0 : Math.min(120, 12 + inc * 0.7);
   if (spare + coming < margin) {
-    if (lab && p.dem > 260 && p.metal > 700 && near('fuze', s.bx, s.by, 7, 17)) return;
-    if (inc > 14) for (let i = 0; i < w.map.vents.length; i++) {
+    if (lab && p.dem > 260 && p.metal > 700 && near(c.fusion, s.bx, s.by, 7, 17)) return;
+    if (c.geo && inc > 14) for (let i = 0; i < w.map.vents.length; i++) {
       const v = w.map.vents[i];
-      if (w.ventUse[i] || dist(v.x, v.y, s.bx, s.by) > 26 || at(s, s.thr, v.x, v.y, 0) > 60 || plan[KEY.geo.id]) continue;
-      if (go('geo', Math.round(v.x - 1.5), Math.round(v.y - 1.5))) return;
+      if (w.ventUse[i] || dist(v.x, v.y, s.bx, s.by) > 26 || at(s, s.thr, v.x, v.y, 0) > 60 || plan[KEY[c.geo].id]) continue;
+      if (go(c.geo, Math.round(v.x - 1.5), Math.round(v.y - 1.5))) return;
     }
-    if (near('parni', s.bx, s.by, 5, 15)) return;
+    if (near(c.plant, s.bx, s.by, 5, 15)) return;
   }
+  /* No room left on our own ground: push its edge further. */
+  if (s.tight && num(c.node) < 3 + T / 75) { s.tight = false; if (frontier(w, p, s, KEY[c.node], mine, go)) return; }
 
   /* Ore */
   const greedy = p.inc > K.rich ? 0 : land > 0 ? K.mines : 2;
-  if (mines < greedy && plan[KEY.dul.id] < (T < 90 ? 3 : 2)) {
+  if (mines < greedy && plan[KEY[ore].id] < (T < 90 ? 3 : 2)) {
     let bi = -1, bv = 1e9;
     for (let i = 0; i < w.map.ores.length; i++) {
       if (w.oreUse[i]) continue;
       const o = w.map.ores[i];
-      if (free.length && w.ents.length && taken(w, p, KEY.dul.id, o.x - 1, o.y - 1)) continue;
+      if (free.length && w.ents.length && taken(w, p, KEY[ore].id, o.x - 1, o.y - 1)) continue;
       let q = 1e9;
       for (const e of mine) q = Math.min(q, dist(e.x, e.y, o.x, o.y));
       const danger = at(s, s.thr, o.x, o.y, 0);
@@ -301,65 +308,83 @@ function build(w: World, p: Player, s: AiState): void {
     }
     if (bi >= 0 && bv < 26 + inc * 0.5 + T * 0.05) {
       const o = w.map.ores[bi];
-      if (go('dul', o.x - 1, o.y - 1)) return;
+      if (go(ore, o.x - 1, o.y - 1)) return;
     }
   }
 
   /* Factories and technology */
-  if (land === 0) { if (near('dilna', s.bx, s.by, 5.5, 13)) return; }
-  if (air === 0 && w.allowed(p, KEY.letiste)) { if (near('letiste', s.bx, s.by, 6, 15)) return; }
-  if (s.naval && w.allowed(p, KEY.lodenice) && num('lodenice') + num('pristav') === 0) { if (dock(w, p, s, go)) return; }
-  if (st === 1 && land < 2 && T > 70 && inc > 14) { if (near('dilna', s.bx, s.by, 6, 15)) return; }
+  if (land === 0) { if (near(c.land[0], s.bx, s.by, 5.5, 13)) return; }
+  if (c.air.length && air === 0 && w.allowed(p, KEY[c.air[0]])) { if (near(c.air[0], s.bx, s.by, 6, 15)) return; }
+  if (c.sea.length && s.naval && w.allowed(p, KEY[c.sea[0]]) && sea === 0) { if (dock(w, p, s, go)) return; }
+  if (st === 1 && land < 2 && T > 70 && inc > 14) { if (near(c.land[0], s.bx, s.by, 6, 15)) return; }
 
   /* Defence */
-  const turrets = num('delo') + num('dvojdelo') + num('prurazna') + num('kulomet') + num('rotak') + num('plamen'), flaks = num('flak') + num('raketova');
+  const turrets = sum(c.gun) + sum(c.mg), flaks = sum(c.flak);
   const wantT = ((st === 2 ? 3 : 1.2) + T / (st === 2 ? 75 : st === 1 ? 260 : 150)) * K.towers;
   if (T > (st === 2 ? 75 : 130) && turrets < wantT && turrets < 22 * K.towers) {
-    const k = turrets % 3 === 1 ? 'kulomet' : 'delo', out = turrets % 4 === 3 ? pickOutpost(w, p, s, mine) : null;
-    if (out ? near(k, out[0], out[1], 2, 5) : near(k, s.fx, s.fy, 0, 6.5)) return;
+    const k = turrets % 3 === 1 ? c.mg[0] : c.gun[0], out = turrets % 4 === 3 ? pickOutpost(w, p, s, mine) : null;
+    if (out ? near(k, out[0], out[1], 2, 5) : near(k, gx, gy, 0, 6.5)) return;
   }
   const airFear = airy(s);
   if (flaks < Math.min(9, (T > (s.style === 1 ? 140 : 170) ? 1 : 0) + airFear * (s.style === 1 ? 12 : 9) + s.comp[Arm.Air] * 0.5)) {
     const m = mine[w.rng.int(mine.length)];
-    if (near('flak', flaks % 2 ? m.x : s.bx, flaks % 2 ? m.y : s.by, 3, 9)) return;
+    if (near(c.flak[0], flaks % 2 ? m.x : s.bx, flaks % 2 ? m.y : s.by, 3, 9)) return;
   }
 
   if (t2) {
-    if (!lab && num('kancelar') === 0 && inc > (st === 2 ? 24 : 30) * Math.min(1, K.rate + 0.1)) { if (near('kancelar', s.bx, s.by, 5, 15)) return; }
-    if (turrets > 2 && inc > 30) {
-      if (morph('delo', w.rng.next() < 0.6 ? 'dvojdelo' : 'prurazna', 9)) return;
-      if (morph('kulomet', w.rng.next() < 0.6 ? 'rotak' : 'plamen', 6)) return;
-      if (s.comp[Arm.Air] > 1 && morph('flak', 'raketova', 5)) return;
+    if (!lab && num(c.office) === 0 && inc > (st === 2 ? 24 : 30) * Math.min(1, K.rate + 0.1)) { if (near(c.office, s.bx, s.by, 5, 15)) return; }
+    if (turrets > 2 && inc > 30 && KEY[c.gun[0]].up.length) {
+      if (morph(c.gun[0], c.gun[w.rng.next() < 0.6 ? 1 : 2], 9)) return;
+      if (morph(c.mg[0], c.mg[w.rng.next() < 0.6 ? 1 : 2], 6)) return;
+      if (s.comp[Arm.Air] > 1 && morph(c.flak[0], c.flak[1], 5)) return;
     }
     if (st === 2 || inc > 38) {
-      if (num('kopule') < (st === 2 ? 3 : 1) + Math.floor(inc / 90) && near('kopule', num('kopule') % 2 ? s.fx : s.bx, num('kopule') % 2 ? s.fy : s.by, 3, 9)) return;
-      if (num('opravna') < 1 + Math.floor(inc / 60) && near('opravna', s.fx, s.fy, 1, 7)) return;
+      if (num(c.shield) < (st === 2 ? 3 : 1) + Math.floor(inc / 90) && near(c.shield, num(c.shield) % 2 ? s.fx : s.bx, num(c.shield) % 2 ? s.fy : s.by, 3, 9)) return;
+      if (num(c.mend) < 1 + Math.floor(inc / 60) && near(c.mend, s.fx, s.fy, 1, 7)) return;
     }
-    if (num('radar') === 0 && inc > 30 && near('radar', s.fx, s.fy, 2, 9)) return;
-    if (st === 2 && inc > 45 && num('balvan') < Math.floor(inc / 40) && near('balvan', s.fx, s.fy, 3, 9)) return;
-    if (inc > 40 && num('bleskojem') < (st === 2 ? 3 : 1) && near('bleskojem', s.fx, s.fy, 1, 6)) return;
+    if (num(c.radar) === 0 && inc > 30 && near(c.radar, s.fx, s.fy, 2, 9)) return;
+    if ((st === 2 || !c.shield) && inc > 45 && num(c.arty) < Math.floor(inc / 40) && near(c.arty, gx, gy, 3, 9)) return;
+    if (inc > 40 && num(c.arc) < (st === 2 ? 3 : 1) && near(c.arc, gx, gy, 1, 6)) return;
   }
-  if (w.allowed(p, KEY.kolosarna) && num('kolosarna') < (inc > 130 ? 2 : 1) && near('kolosarna', s.bx, s.by, 8, 22)) return;
-  if (K.sup) for (const k of ['morana', 'slunovrat', 'krtek']) if (w.allowed(p, KEY[k]) && num(k) < (inc > 160 ? 2 : 1) && near(k, s.bx, s.by, 7, 20)) return;
-  if (s.foeSup && num('destnik') < 2 && near('destnik', s.bx, s.by, 4, 11)) return;
+  if (w.allowed(p, KEY[c.hall]) && num(c.hall) < (inc > 130 ? 2 : 1) && near(c.hall, s.bx, s.by, 8, 22)) return;
+  if (K.sup) for (const k of c.supers) if (w.allowed(p, KEY[k]) && num(k) < (inc > 160 ? 2 : 1) && near(k, s.bx, s.by, 7, 20)) return;
+  if (s.foeSup && c.anti && num(c.anti) < 2 && near(c.anti, s.bx, s.by, 4, 11)) return;
   /* Rich: spend it on what wins late games */
   if (p.metal > 2600 && !K.keep) {
-    if (num('kolosarna') < 3 && near('kolosarna', s.bx, s.by, 8, 24)) return;
-    if (num('kopule') < 5 && near('kopule', w.rng.next() < 0.5 ? s.fx : s.bx, s.by, 3, 12)) return;
-    if (t2 && turrets < 30 && near(w.rng.next() < 0.5 ? 'balvan' : 'bleskojem', s.fx, s.fy, 1, 9)) return;
+    if (num(c.hall) < 3 && near(c.hall, s.bx, s.by, 8, 24)) return;
+    if (num(c.shield) < 5 && near(c.shield, w.rng.next() < 0.5 ? s.fx : s.bx, s.by, 3, 12)) return;
+    if (t2 && turrets < 30 && near(w.rng.next() < 0.5 ? c.arty : c.arc, gx, gy, 1, 9)) return;
   }
   /* More production when metal piles up */
-  const lines = land + air + num('lodenice') + num('pristav');
+  const lines = land + air + sea;
   if ((p.metal > 500 + lines * 120 || inc > lines * 15 + 8) && lines < K.lines) {
-    const wantAir = !w.allowed(p, KEY.letiste) ? 0 : PATHS[p.main]?.key === 'nebe' ? 0.5 : 0.3;
-    if (s.naval && w.allowed(p, KEY.lodenice) && num('lodenice') + num('pristav') < (inc > 90 ? 3 : inc > 40 ? 2 : 1)) { if (dock(w, p, s, go)) return; }
-    if (T > 150 && air < lines * wantAir && near('letiste', s.bx, s.by, 6, 17)) return;
-    if (near('dilna', s.bx, s.by, 6, 18)) return;
+    const wantAir = !c.air.length || !w.allowed(p, KEY[c.air[0]]) ? 0 : p.main >= 0 && PATHS[p.main].root.open.includes(c.air[0]) ? 0.5 : 0.3;
+    if (c.sea.length && s.naval && w.allowed(p, KEY[c.sea[0]]) && sea < (inc > 90 ? 3 : inc > 40 ? 2 : 1)) { if (dock(w, p, s, go)) return; }
+    if (T > 150 && air < lines * wantAir && near(c.air[0], s.bx, s.by, 6, 17)) return;
+    if (near(c.land[0], s.bx, s.by, 6, 18)) return;
   }
   /* No ore left: melt slag */
-  if (p.inc > K.rich || K.keep) return;
-  if (t2 && p.metal > 500 && spare + coming > 60 && inc > 34 && num('tavirna') < 8) { if (near('tavirna', s.bx, s.by, 6, 19)) return; }
-  if (t2 && p.metal > 900 && num('tavirna') < 8 && spare + coming < 60 && near('parni', s.bx, s.by, 6, 19)) return;
+  if (p.inc > K.rich || K.keep || !c.melt) return;
+  if (t2 && p.metal > 500 && spare + coming > 60 && inc > 34 && num(c.melt) < 8) { if (near(c.melt, s.bx, s.by, 6, 19)) return; }
+  if (t2 && p.metal > 900 && num(c.melt) < 8 && spare + coming < 60 && near(c.plant, s.bx, s.by, 6, 19)) return;
+}
+
+/** A place at the edge of our own ground, as far as possible from what already spreads it. */
+function frontier(w: World, p: Player, s: AiState, d: Def, mine: readonly Ent[], go: (k: string, x: number, y: number) => boolean): boolean {
+  let bx = 0, by = 0, bv = -1e9;
+  const src = mine.filter(e => e.def.reach > 5);
+  for (let i = 0; i < 70; i++) {
+    const a = w.rng.next() * 6.283, r = 5 + w.rng.next() * 17, x = Math.round(s.bx + cos(a) * r), y = Math.round(s.by + sin(a) * r);
+    if (w.canPlace(d, x, y, p.id)) continue;
+    let near = 99;
+    for (const e of src) near = Math.min(near, dist(e.x, e.y, x + 0.5, y + 0.5));
+    // Flat dry land around counts, and rather away from the enemy.
+    let room = 0;
+    for (let k = 0; k < 8; k++) if (w.nav.free(x + cos(k * 0.785) * 5, y + sin(k * 0.785) * 5, Nav.Ground, p.team)) room++;
+    const v = near + room * 1.1 + dist(x, y, s.ex, s.ey) * 0.04 + w.rng.next() * 2;
+    if (v > bv) { bv = v; bx = x; by = y; }
+  }
+  return bv > -1e9 && go(d.key, bx, by);
 }
 
 const taken = (w: World, p: Player, k: number, x: number, y: number): boolean =>
@@ -377,7 +402,7 @@ function pickOutpost(w: World, p: Player, s: AiState, mine: Ent[]): [number, num
 function dock(w: World, p: Player, s: AiState, go: (k: string, x: number, y: number) => boolean): boolean {
   if (w.tick < s.dockT) return false;
   s.dockT = w.tick + 45 * TPS;
-  const d = KEY.lodenice, q = w.nav.nearest(s.bx, s.by, Nav.Naval, p.team, 28, 3), f = w.nav.field(s.bx, s.by + 3.2, Nav.Ground, 0, p.team, w.tick);
+  const d = KEY[RACES[p.race].cast.sea[0]], q = w.nav.nearest(s.bx, s.by, Nav.Naval, p.team, 28, 3), f = w.nav.field(s.bx, s.by + 3.2, Nav.Ground, 0, p.team, w.tick);
   if (!q) return false;
   let best: [number, number] | null = null, bd = 1e9;
   for (let i = 0; i < 90; i++) {
@@ -387,7 +412,7 @@ function dock(w: World, p: Player, s: AiState, go: (k: string, x: number, y: num
     const g = w.nav.nearest(x + 2, y + 2, Nav.Ground, p.team, 6), way = g && f ? w.nav.distAt(f, g.x, g.y) : 65535;
     if (way < 60000 && way + (e === 4 ? 60 : 0) < bd) { bd = way + (e === 4 ? 60 : 0); best = [x, y]; }
   }
-  return best !== null && go('lodenice', best[0], best[1]);
+  return best !== null && go(d.key, best[0], best[1]);
 }
 
 /** Random search for a good building site that keeps the road and ramps open. */
@@ -418,7 +443,7 @@ function spot(w: World, p: Player, s: AiState, d: Def, cx: number, cy: number, r
 /* ───────────── Production ───────────── */
 
 function produce(w: World, p: Player, s: AiState): void {
-  const T = w.tick / TPS;
+  const T = w.tick / TPS, R = RACES[p.race], c = R.cast;
   let tot = 0;
   for (let i = 0; i < 5; i++) if (i !== Arm.Build) tot += s.comp[i];
   const frac = [s.comp[0] / tot, s.comp[1] / tot, s.comp[2] / tot, 0, s.comp[4] / tot];
@@ -429,14 +454,14 @@ function produce(w: World, p: Player, s: AiState): void {
     if (e.owner !== p.id) continue;
     if (e.def.b) { if (e.build >= 1 && e.def.builds.length && !e.def.hq) f.push(e); continue; }
     if (e.def.wild || e.mom) continue;
-    if (e.def.bp) { if (e.def.key === 'bagr') bag++; continue; }
+    if (e.def.bp) { if (e.def.key !== R.worker) bag++; continue; }
     have[e.def.key] = (have[e.def.key] ?? 0) + 1;
     if (!armed(e)) { sup++; continue; }
     army += e.def.cost;
     if (DPS[e.def.id][Arm.Air] > 20) aaV += e.def.cost;
     if (e.def.weapons[0].min > 0) arty += e.def.cost;
     if (flies(e)) airV += e.def.cost;
-    if (e.def.key === 'cvrcek') scouts++;
+    if (e.def.key === c.scout[0]) scouts++;
   }
   const K = skill(s);
   // They do not save either, otherwise a beaten army would be back within a minute.
@@ -444,14 +469,14 @@ function produce(w: World, p: Player, s: AiState): void {
   // Easier opponents do not outgrow the player: they wait until he has something to fight with.
   if (K.keep && army > Math.max(K.base * (1.6 + w.tick / TPS / 300), s.foe * K.keep) * breath(w, K)) return;
   // Rich and nearly full: leave room for what is worth it.
-  const big = p.cnt[KEY.kolosarna.id] > 0 && p.metal > 3500, room = p.cap - p.pop - (big ? 24 : 0), pick = p.metal > 5000 && p.pop > p.cap * 0.7;
+  const big = p.cnt[KEY[c.hall].id] > 0 && p.metal > 3500, room = p.cap - p.pop - (big ? 24 : 0), pick = p.metal > 5000 && p.pop > p.cap * 0.7;
   for (const e of f) {
     if (e.q.length >= 2 || (e.morph >= 0 && e.def.up.length > 0)) continue;
     if (e.rx < 0 || dist(e.rx, e.ry, s.fx, s.fy) > 3) w.apply(p.id, [C.Rally, Math.round(s.fx * 8), Math.round(s.fy * 8), e.id]);
-    if (e.def.key === 'kolosarna') {
+    if (e.def.key === c.hall) {
       if (p.metal > 900 && !e.q.length) {
-        const c = e.def.builds.filter(k => k !== 'vodnik' || !w.slag), k = c[w.rng.int(c.length)];
-        w.apply(p.id, [C.Produce, KEY[k].id, 1, e.id]);
+        const a = e.def.builds.filter(k => w.allowed(p, KEY[k]) && (k !== 'vodnik' || !w.slag));
+        if (a.length) w.apply(p.id, [C.Produce, KEY[a[w.rng.int(a.length)]].id, 1, e.id]);
       }
       continue;
     }
@@ -461,32 +486,33 @@ function produce(w: World, p: Player, s: AiState): void {
     let sum = 0;
     const opt: [number, number][] = [];
     for (const k of e.def.builds) {
-      const d = KEY[k];
-      if (!w.allowed(p, d) || d.id === KEY.mravenec.id || d.pop > room) continue;
+      const d = KEY[k], n = have[k] ?? 0, gun = d.weapons[0];
+      if (!w.allowed(p, d) || k === R.worker || d.pop * d.litter > room) continue;
       let v: number;
-      if (d.key === 'bagr') v = bag < 2 && p.inc > 35 ? 1.2 : 0;
-      else if (d.key === 'svarec') v = sup * 700 < army && army > 1600 ? 1.1 : 0;
-      else if (d.key === 'stitonos') v = sup * 900 < army && army > 2600 ? 0.9 : 0;
-      else if (d.key === 'jezek') v = (have.jezek ?? 0) < (s.style === 2 ? 4 : 2) && army > 1800 ? 0.8 : 0;
-      else if (d.key === 'namraza') v = (have.namraza ?? 0) * 1500 < army && army > 2200 ? 1.2 : 0;
-      else if (d.key === 'lisaj') v = (have.lisaj ?? 0) < (s.style === 3 ? 5 : 2) && army > 3000 ? 1 : 0;
-      else if (d.key === 'petarda') v = s.diff > 0 && (have.petarda ?? 0) * d.cost < army * (s.style === 1 ? 0.12 : 0.06) ? 0.9 : 0;
-      else if (d.key === 'uhor') v = w.ents.some(o => o.team !== p.team && o.seen & (1 << p.team) && (o.def.nav === Nav.Naval || o.def.nav === Nav.Hover)) ? 1.1 : 0.12;
+      if (d.bp) v = bag < 2 && p.inc > 35 ? 1.2 : 0;
+      else if (!gun && d.brood && KEY[d.brood.key].speed === 0) v = n < (s.style === 2 ? 4 : 2) && army > 1800 ? 0.8 : 0;
+      else if (!gun && d.shield) v = sup * 900 < army && army > 2600 ? 0.9 : 0;
+      else if (!gun) v = sup * 700 < army && army > 1600 ? 1.1 : 0;
+      else if (gun.emp) v = n < (s.style === 3 ? 5 : 2) && army > 3000 ? 1 : 0;
+      else if (gun.cold) v = n * 1500 < army && army > 2200 ? 1.2 : 0;
+      else if (gun.kami) v = s.diff > 0 && n * d.cost < army * (s.style === 1 ? 0.12 : 0.06) ? 0.9 : 0;
+      else if (gun.sea) v = w.ents.some(o => o.team !== p.team && o.seen & (1 << p.team) && (o.def.nav === Nav.Naval || o.def.nav === Nav.Hover)) ? 1.1 : 0.12;
       else {
         const q = DPS[d.id];
         let o = 0;
         for (let a = 0; a < 5; a++) if (a !== Arm.Build) o += frac[a] * q[a];
         o += q[Arm.Build] * 0.12;
         v = Math.sqrt((o / d.cost) * 5) * Math.sqrt((d.hp / d.cost) * 0.3);
-        if (d.weapons[0].min > 0) v *= arty > army * K.arty ? (K.keep ? 0 : 0.05) : 1.7;
+        if (gun.min > 0) v *= arty > army * K.arty ? (K.keep ? 0 : 0.05) : 1.7;
         // Air only pays off against what cannot shoot back.
         if (d.nav === Nav.Air) v *= airV > army * K.air ? 0 : s.style === 3 ? 1.5 : 1;
-        if (d.key === 'blecha') v *= p.pop > p.cap * 0.55 ? 0.15 : s.style === 1 ? 0.85 : 0.6;
-        if (d.key === 'cvrcek') v = scouts < 2 || (s.style === 1 && T < 300 && scouts < 7) ? v * 1.3 : v * 0.25;
-        if (d.weapons[0].tgt === Tgt.Air) v = aaV < army * ((s.style === 1 ? 0.12 : 0.07) + frac[4] * (s.style === 1 ? 1 : 0.8)) ? 2.6 : 0.03;
+        // Tiny machines eat up the room for the army; whoever chose them as his direction does not mind.
+        if (d.cost < d.pop * 45) v *= p.pop > p.cap * 0.6 ? 0.15 : p.main >= 0 && PATHS[p.main].root.open[0] === k ? 1.1 : s.style === 1 ? 0.85 : 0.6;
+        if (k === c.scout[0]) v = scouts < 2 || (s.style === 1 && T < 300 && scouts < 7) ? v * 1.3 : v * 0.25;
+        if (gun.tgt === Tgt.Air) v = aaV < army * ((s.style === 1 ? 0.12 : 0.07) + frac[4] * (s.style === 1 ? 1 : 0.8)) ? 2.6 : 0.03;
         // Heavier machines as soon as they are affordable.
         v *= 1 + (d.tier - 1) * (p.inc > 45 ? 0.9 : 0.35);
-        if (pick && d.tier < 3 && d.weapons[0].tgt !== Tgt.Air) v *= 0.3;
+        if (pick && d.tier < 3 && gun.tgt !== Tgt.Air) v *= 0.3;
       }
       if (v <= 0) continue;
       v *= v;
@@ -510,7 +536,7 @@ function command(w: World, p: Player, s: AiState): void {
     if (e.owner !== p.id || e.def.b || e.def.bp || e.exit > 0 || e.def.wild) continue;
     // Fleas stay with the giant that made them.
     if (e.mom && w.byId[e.mom]) continue;
-    if (e.def.brood && !e.def.giant) { lay.push(e); continue; }
+    if (e.def.brood && KEY[e.def.brood.key].speed === 0) { lay.push(e); continue; }
     if (s.errand.length && s.errand.includes(e.id)) { if (e.orders.length) continue; s.errand.splice(s.errand.indexOf(e.id), 1); }
     if (s.raid.includes(e.id)) raid.push(e);
     // Slow flying fortresses go with the army, not with the bombers.
@@ -689,7 +715,7 @@ function command(w: World, p: Player, s: AiState): void {
   /* Scouting */
   if (T > s.scoutT) {
     s.scoutT = T + (skill(s).full ? 55 : 110) * TPS;
-    const e = [...land, ...air].find(u => (u.def.key === 'cvrcek' || u.def.key === 'vazka') && !u.orders.length);
+    const e = [...land, ...air].find(u => RACES[p.race].cast.scout.includes(u.def.key) && !u.orders.length);
     const spots = w.map.sites;
     if (e) {
       if (s.scoutI % 2 === 0) send(C.Move, [e], s.ex, s.ey);
@@ -725,11 +751,13 @@ function target(w: World, p: Player, s: AiState, cx: number, cy: number): [numbe
 
 /** What each manner likes: strategist, conqueror, builder, flyer. */
 const TASTE: Readonly<Record<string, readonly number[]>> = {
+  krunyr: [1, 1.5, 1.2, 0.5], hejno: [1, 1.5, 0.8, 0.7], kridla: [1, 1.1, 0.6, 6], jed: [1, 0.8, 1.4, 0.6], podzemi: [0.8, 0.8, 1.4, 0.4],
   ocel: [1, 1.6, 1, 0.5], prumysl: [1.1, 0.9, 1.4, 0.7], nebe: [1, 1.1, 0.6, 6], palba: [1, 0.7, 1.3, 0.6], pevnost: [0.8, 0.3, 1.8, 0.5], more: [0.7, 0.5, 0.5, 0.3],
 };
 const BONUS: Readonly<Record<string, number>> = {
   pancir: 1, tvrdokov: 1, nabijece: 1, polni: 0.8, dalka2: 0.9, baterie: 0.9, zamerovac: 0.6, zelezobeton: 0.7, linky: 1.1, vrtani: 1.2, tavirna: 0.8, sber: 0.8,
   motor: 0.9, veterani: 1, letskola: 1.1, forsaz: 0.8, pozorovatelny: 0.6, lodocel: 1, kopule: 1, bleskojem: 0.9, morana: 0.9, slunovrat: 0.9, krtek: 0.7,
+  chitin: 1, kusadla: 1, leptadlo: 1, feromony: 1, hojivost: 0.8, zravost: 0.9, zlatyvosk: 0.8, koreny: 1.2, plodnost: 1.1, instinkt: 1, krovky: 1.1, povetru: 0.8, ostny: 0.7, nory: 0.6, sirna: 0.9, pavucinec: 0.8, rojnice: 0.9, hrobarik: 1,
 };
 /** Worth of a machine for its price against what this enemy fields. */
 function fits(s: AiState, d: Def): number {
@@ -738,10 +766,12 @@ function fits(s: AiState, d: Def): number {
   for (let a = 0; a < 5; a++) if (a !== Arm.Build) { tot += s.comp[a]; o += s.comp[a] * q[a]; }
   return Math.sqrt((Math.max(o / tot, 1) + q[Arm.Build] * 0.12) / d.cost * 5) * Math.sqrt((d.hp / d.cost) * 0.3);
 }
-const taste = (s: AiState, a: Path): number => (TASTE[a.key]?.[s.style] ?? 1) * (a.key === 'nebe' && airy(s) > 0.3 ? 1.2 : 1);
+/** Does this direction bring aircraft at once? */
+const flying = (a: Path): boolean => a.root.open.some(k => KEY[k].nav === Nav.Air);
+const taste = (s: AiState, a: Path): number => (TASTE[a.key]?.[s.style] ?? 1) * (flying(a) && airy(s) > 0.3 ? 1.2 : 1);
 
 /** A strategist takes on the manners of the direction he has chosen. */
-const settle = (s: AiState, id: number): void => { if (s.style === 0) s.style = PATHS[id].key === 'nebe' ? 3 : PATHS[id].key === 'pevnost' ? 2 : 0; };
+const settle = (s: AiState, id: number): void => { if (s.style === 0) s.style = flying(PATHS[id]) ? 3 : PATHS[id].key === 'pevnost' ? 2 : 0; };
 
 function develop(w: World, p: Player, s: AiState): void {
   const K = skill(s), T = w.tick / TPS;

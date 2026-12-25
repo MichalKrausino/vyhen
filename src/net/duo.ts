@@ -10,6 +10,9 @@ import { seg, toggle } from '../ui/forms.js';
 import { DIFFS, SURV } from '../ui/texts.js';
 import { S, save, store } from '../ui/settings.js';
 import { Setup, battle, mapPick, roll, survival } from '../ui/screens.js';
+import { foePick, raceOk, racePick } from '../ui/races.js';
+import { RACES } from '../sim/tree.js';
+import type { Portraits } from '../ui/portraits.js';
 import { Solo } from '../play/session.js';
 import type { Match } from '../play/match.js';
 import { Lockstep } from './lockstep.js';
@@ -32,6 +35,7 @@ interface InMatch { id: string; free: number; lost: boolean; n: string }
 export interface DuoShell {
   play(w: World, me: number, src: Lockstep | Solo): void;
   readonly match: Match | null;
+  readonly P: Portraits;
   menu(): void;
   click(): void;
   /** Panel over the match, or null to take it away. */
@@ -62,7 +66,7 @@ export class Duo {
   onChange: () => void = () => {};
 
   constructor(readonly sh: DuoShell) {
-    this.q = { kind: 'spolu', biome: 0, shape: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, events: true, ...(S.last.dva as Partial<DuoSetup> | undefined) };
+    this.q = { kind: 'spolu', biome: 0, shape: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, events: true, foe: -1, ...(S.last.dva as Partial<DuoSetup> | undefined) };
     this.q.seed = roll();
   }
 
@@ -77,7 +81,7 @@ export class Duo {
         const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, r = c ? ((await c.use('room').catch(() => null)) as RoomApi | null) : null;
         this.wire = r ? new RoomWire(r) : null;
       }
-      this.wire?.set({ v: 1, b: SIM, n: netName(), c: S.color });
+      this.wire?.set({ v: 1, b: SIM, n: netName(), c: S.color, r: raceOk(S.race) });
       if (!local && !WEB) void this.who1();
       this.wire?.on(() => this.hear());
       this.onChange();
@@ -139,23 +143,26 @@ export class Duo {
     this.wire!.set({ j: null });
     this.state();
   }
-  private host(mate: Peer): void {
+  private host(seen: Peer): void {
+    // The page was painted a while ago: the partner may have changed colour or race since then.
+    const mate = this.others().find(p => p.id === seen.id) ?? seen;
     const q = this.q, id = Math.random().toString(36).slice(2, 10), hc = tint(S.color, Number(mate.bag.c));
     S.last.dva = { ...q };
     save();
-    const cfg = this.cfg(q, clean(mate.bag.n), hc);
+    const cfg = this.cfg(q, clean(mate.bag.n), hc, raceOk(Number(mate.bag.r)));
     this.wire!.set({ go: { id, h: this.myId(), g: mate.id, cfg }, g: null });
     this.done.add(id);
     void this.enter(id, 0, mate.id, new World(cfg), clean(mate.bag.n));
   }
   private myId(): string { return this.wire!.peers().find(p => p.me)?.id ?? ''; }
-  private cfg(q: DuoSetup, mate: string, color: number): MatchCfg {
-    if (q.kind === 'preziti') { const c = survival(q, 2); c.slots[0].name = netName(); c.slots[1].name = mate; c.slots[1].color = color; return c; }
+  private cfg(q: DuoSetup, mate: string, color: number, race: number): MatchCfg {
+    if (q.kind === 'preziti') { const c = survival(q, 2); c.slots[0].name = netName(); c.slots[1].name = mate; c.slots[1].color = color; c.slots[1].race = race; return c; }
     const c = battle({ ...q, sides: q.kind === 'spolu' ? '2v2' : '1v1' }), me = c.slots[0], k = q.kind === 'spolu' ? 2 : 1, h2 = c.slots[k];
     h2.kind = 'human'; h2.name = mate; me.name = netName();
     // Colours of the computer players must not clash with the partner's.
     const taken = new Set([me.color, color]);
     h2.color = color;
+    h2.race = race;
     for (const s of c.slots) if (s !== me && s !== h2) { let i = s.color; while (taken.has(i)) i = (i + 1) % 9; s.color = i; taken.add(i); }
     // The two people are always players 0 and 1.
     if (k === 2) { const o = c.slots; c.slots = [o[0], o[2], o[1], o[3]]; }
@@ -266,7 +273,7 @@ export class Duo {
       const host = !!mate && (this.at < Number(mate.bag.at) || (this.at === Number(mate.bag.at) && this.myId() < mate.id)), g = mate?.bag.g as Partial<DuoSetup> | undefined;
       const k = this.keyless() ? 'kod' : mate && mate.bag.b !== SIM ? 'verze' + mate.id : !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near ? near.own ? 'ja' : near.id : '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
       if (host && mate) this.wire!.set({ g: { ...this.q } });
-      if (k === key && !force) { if (mate) this.tints?.(Number(mate.bag.c)); return; }
+      if (k === key && !force) { if (mate) { this.tints?.(Number(mate.bag.c)); this.theirs(mate); } return; }
       key = k;
       this.tints = null;
       s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || k === 'kod' || k.startsWith('verze') || !mate || (!host && typeof g?.seed !== 'number'));
@@ -282,7 +289,7 @@ export class Duo {
     };
     this.gone = false;
     this.draw = paint;
-    const open = (): void => { void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: S.color }); paint(true); }); };
+    const open = (): void => { void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: S.color, r: raceOk(S.race) }); paint(true); }); };
     paint();
     open();
     return () => { this.draw = null; if (!this.ls) { this.at = 0; this.wire?.set({ at: null, g: null, go: null }); } };
@@ -342,7 +349,11 @@ export class Duo {
   }
   /** Someone picked another colour: only the dot and the map change. */
   private tints: ((c: number) => void) | null = null;
-  private who(p: Peer, color: number): HTMLElement { const d = h('span', 'dot'); d.style.background = css(COLORS[color]?.hex ?? 0xd8322a); return h('p', 'lead', d, up(label(p)) + ' je tady.'); }
+  private who(p: Peer, color: number): HTMLElement { const d = h('span', 'dot'); d.style.background = css(COLORS[color]?.hex ?? 0xd8322a); this.raceE = h('span', 'lead-r'); this.theirs(p); return h('p', 'lead', d, up(label(p)) + ' je tady.', this.raceE); }
+  /** What the partner has picked for himself. */
+  private raceE: HTMLElement | null = null;
+  private theirs(p: Peer): void { if (this.raceE) put(this.raceE, ' Hraje za rasu ' + RACES[raceOk(Number(p.bag.r))].name + '.'); }
+  private myRace(): HTMLElement { return racePick(this.sh.P, S.color, () => raceOk(S.race), v => { S.race = v; save(); this.wire!.set({ r: v }); }); }
 
   private hostPage(body: HTMLElement, foot: HTMLElement, mate: Peer, again: () => void): void {
     const q = this.q, surv = q.kind === 'preziti', form = h('div', 'form'), sv = this.saved(), send = (): void => this.wire!.set({ g: { ...q } });
@@ -350,9 +361,10 @@ export class Duo {
     let hc = tint(S.color, Number(mate.bag.c));
     const map = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 0, mate: surv ? -1 : 1, mine: () => S.color, color: () => hc, pick: true }), who = this.who(mate, hc);
     this.tints = c => { const n = tint(S.color, c); if (n === hc) return; hc = n; (who.firstChild as HTMLElement).style.background = css(COLORS[n].hex); map.dispatchEvent(new Event('barva')); };
-    form.append(map, h('div', 'opts', who,
-      seg('Jak budete hrát', (Object.keys(NAMES) as Kind[]).map(k => ({ v: k, name: NAMES[k] })), () => q.kind, v => { q.kind = v; send(); again(); }, v => v === 'spolu' ? 'Vy dva proti dvěma počítačovým soupeřům.' : v === 'preziti' ? 'Společná pevnost proti vlnám, každý má své Velitelství.' : 'Jeden na jednoho.'),
+    form.append(map, h('div', 'opts', who, this.myRace(),
+      seg('Jak budete hrát', (Object.keys(NAMES) as Kind[]).map(k => ({ v: k, name: NAMES[k] })), () => q.kind, v => { q.kind = v; send(); again(); }, v => v === 'spolu' ? 'Vy dva proti dvěma počítačovým soupeřům.' : v === 'preziti' ? 'Společná pevnost proti vlnám, každý má svou základnu.' : 'Jeden na jednoho.'),
       q.kind !== 'proti' && seg('Obtížnost', D.map((d, i) => ({ v: i, name: d.name })), () => q.diff, v => { q.diff = v; send(); }, v => D[v].desc),
+      q.kind === 'spolu' && foePick(() => q.foe ?? -1, v => { q.foe = v; send(); }, 'Rasa soupeřů'),
       seg('Zásoby kovu na začátku', [{ v: 500, name: '500' }, { v: 900, name: '900' }, { v: 2500, name: '2\u00a0500' }, { v: 8000, name: '8\u00a0000' }], () => q.metal, v => { q.metal = v; send(); }),
       !surv && seg('Velikost armád', [{ v: 0, name: 'Menší' }, { v: 1, name: 'Velké' }, { v: 2, name: 'Obří' }], () => q.army, v => { q.army = v; send(); }),
       toggle('Mlha války', 'Vidíte jen tam, kde máte stroje nebo stavby.', () => q.fog, v => { q.fog = v; send(); }),
@@ -372,8 +384,8 @@ export class Duo {
       const q: DuoSetup = { ...this.q, ...g, kind: g.kind && NAMES[g.kind] ? g.kind : 'spolu' }, surv = q.kind === 'preziti', row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
       const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 1, mate: surv ? -1 : 0, mine: () => tint(hc, S.color), color: () => hc });
       this.tints = c => { if (c === hc || !COLORS[c]) return; hc = c; (who.firstChild as HTMLElement).style.background = css(COLORS[c].hex); mp.dispatchEvent(new Event('barva')); };
-      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), row('Typ mapy', SHAPES[q.shape].name), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne'), row('Dění na mapě', q.events ? 'Ano' : 'Ne')),
-        seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${label(mate)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
+      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), row('Typ mapy', SHAPES[q.shape].name), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', q.kind === 'spolu' ? row('Rasa soupeřů', RACES[q.foe ?? -1]?.name ?? 'Náhodná') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne'), row('Dění na mapě', q.events ? 'Ano' : 'Ne')),
+        this.myRace(), seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${label(mate)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
     } else body.append(h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'));
     foot.hidden = true;
     void flag;

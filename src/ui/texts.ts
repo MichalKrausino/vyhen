@@ -5,6 +5,7 @@ import type { IconName } from './dom.js';
 const SHORT: Record<string, string> = {
   geo: 'Geotermální', parni: 'Parní', fuze: 'Fúzní', kulomet: 'Kulomet', rotak: 'Rotační', plamen: 'Plamenná', delo: 'Dělo', dvojdelo: 'Dvojité dělo', prurazna: 'Průrazná',
   flak: 'Flak', raketova: 'Rakety', balvan: 'Baterie', kopule: 'Štít', kancelar: 'Kancelář', ocelzed: 'Ocelová zeď', dul2: 'Hlubinný důl', letecka: 'Základna', pristav: 'Přístav',
+  sosak2: 'Hluboký', sosak3: 'Obří sosák', lihen2: 'Velká líheň', kridelna2: 'Velká křídelna', komnata: 'Komnata', zihadlo2: 'Velké žihadlo', bodlak2: 'Velký bodlák', sirna: 'Sirná jáma',
 };
 export const short = (d: Def): string => SHORT[d.key] ?? d.name;
 
@@ -43,14 +44,17 @@ export function versus(d: Def): { good: string[]; bad: string[] } {
 export const reach = (d: Def): number => Math.max(0, ...d.weapons.map(w => w.range));
 export const ARMOR = ['lehký', 'těžký', 'kolos', 'stavba', 'letadlo'];
 export const moves = (d: Def): string => d.nav === Nav.Air ? 'létá' : d.nav === Nav.Naval ? 'jen po vodě' : d.nav === Nav.Hover ? 'i přes vodu a strusku' : d.nav === Nav.Legs ? 'přeleze útesy' : d.nav === Nav.Drill ? 'i skrz skálu' : 'po zemi';
+const BROOD: Record<string, string> = { mina: 'miny', moucha: 'drony', blecha: 'Blechy', larva: 'Larvy', muska: 'mušky' };
 /** What makes a machine special, in rows for its card. */
 export const extras = (d: Def): [string, string][] => {
   const o: [string, string][] = [], w = d.weapons.find(q => q.emp || q.cold);
-  if (d.litter > 1) o.push(['Jedna objednávka', d.litter + ' stroje']);
-  if (d.brood) o.push([d.brood.key === 'mina' ? 'Klade' : 'Sám vyrábí', (d.brood.key === 'mina' ? 'miny' : KEY[d.brood.key].name === 'Moucha' ? 'drony' : 'Blechy') + ', nejvýš ' + d.brood.max]);
+  if (d.litter > 1) o.push(d.race ? ['Vylíhne se najednou', String(d.litter)] : ['Jedna objednávka', d.litter + ' stroje']);
+  if (d.brood) o.push([d.brood.key === 'mina' ? 'Klade' : 'Sám vyrábí', BROOD[d.brood.key] + ', nejvýš ' + d.brood.max]);
+  if (d.maw) o.push(['Žere vraky', 'a hojí se jimi']);
+  if (d.reach) o.push(['Vosk kolem', d.reach + ' polí']);
   if (d.stealth) o.push(['Vidět je na', d.stealth + ' pole']);
   if (d.sniff) o.push(['Odhalí miny na', d.sniff + ' polí']);
-  if (d.heal) o.push(['Opravuje', d.heal.n + ' stroje najednou']);
+  if (d.heal) o.push([d.race ? 'Léčí' : 'Opravuje', d.heal.n + ' najednou']);
   if (w?.emp) o.push(['Vypne cíl na', String(w.emp).replace('.', ',') + ' s']);
   if (w?.cold) o.push(['Zpomalí cíl', 'na polovinu']);
   return o;

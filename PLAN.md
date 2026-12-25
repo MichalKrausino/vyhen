@@ -74,9 +74,23 @@ Rozhodl v dotaznících: hlavní směr + v půlce bitvy druhý do poloviny strom
 - Laboratoř: 1–2 uprostřed, obsadí ji tým, který je tam sám 8 s; +35 % vývoje a výhled.
 - Počasí: od 5:00 každé 3,5–5 min: bouře (výhled −40 %, letadla pomalejší), meteority (škoda + kov), nová žíla, výbuch průduchu. Hlášeno 8 s předem.
 ## Rasy, zvláštnosti
-- Roj: bez elektřiny; dělnice stavbu jen zasadí a ta roste sama; staví jen na vosku kolem svých staveb, vosk hojí a zrychluje; všechno se líhne ve snůškách; požírá vraky. Přejdou k němu Blecha, Pavouk, Kudlanka, Úl.
-- Krystaly: štít na všem, dobíjí se mimo boj; stavby jen v poli obelisku; krystal na žíle roste a časem vynáší víc; stroje se zhmotní u obelisku nejblíž srazu; vznášejí se nad vodou i struskou.
-- Rez: vydělává z vraků; padlé stroje vstávají v jeho barvách; koroze; levné a rozpadlé.
+- Roj (fáze 2): bez elektřiny; dělnice stavbu jen zasadí a ta roste sama; staví jen na vosku kolem svých staveb (`Def.reach`, `Player.turf`), vosk hojí a zrychluje; líhne se ve snůškách (`litter`); požírá vraky (`maw`, `feast()`). Stroje Huti u Huti zůstaly, Roj má všechny vlastní.
+- Krystaly (fáze 3), návrh:
+  - ŽÁDNÍ stavitelé. Hráč klepne a stavba zkrystalizuje sama (`way: 'sama'`), rychlost stejná pro všechny naráz. Jen ve světle (turf) Zřídla a obelisků; Obelisk smí kamkoli, kam je zrovna vidět (i k soupeři). Stavba mimo světlo zhasne (nevyrábí, nestřílí, štít se nedobíjí).
+  - Všechno má vlastní štít (`Def.shell`): dobíjí se po 5 s bez zásahu, puls (EMP) ho sundá.
+  - Geoda na žíle: výnos roste s časem (`Def.ripen`), starou geodu bolí ztratit.
+  - Stroje se zhmotní u obelisku nejblíž srazu (warp), všechno pozemní se vznáší (Nav.Hover). Málo kusů, drahé.
+  - Budovy: zridlo (HQ), geoda, obelisk, krystalizator (pozemní), zenit (létající), rezonator (vývoj), kruh (kolosové, kamenný kruh); obrana strep, hranol, zablesk, cedic (čedičová zeď), achat (dobíjí štíty), cocka (dálkový paprsek); superzbraň zatmeni (zastaví čas v kruhu na 12 s).
+  - Stroje: jiskra (průzkum), ametyst (základ), beryl (protiletadlový); kořeny topaz (paprsek), druza (rozpadne se na střípky), opal (skáče); granat, onyx (neviditelný), malachit (dobíjí štíty), safir (mráz), rubin (kopí); diamant (odráží), obsidian; letci kometa, bolid, souhvezdi; kolosové zula, hvezda, monolit (jezdící obelisk).
+  - Směry: Záře (paprsky), Ozvěna (rozpad na střepy), Skok (přemisťování), Nebesa (letci), Bazalt (obrana).
+  - Vzhled: tmavý čedič, drahokamy v barvě hráče, zlaté prstence, vše levituje; světlo na zemi jako žilky v dlažbě; zánik = roztříštění.
+- Rez (fáze 4), návrh: vydělává z vraků; padlé stroje poblíž jeho strojů vstávají v jeho barvách s částí síly a rozpadají se; koroze (oslabuje pancíř a dál užírá); levné rychlé stavby, které se sbalí na tahač a odjedou; rez, záplaty a zelené přízračné světlo (Fl.Junk). Může nahradit stroje vln v Přežití.
+### Architektura ras (platí pro všechny)
+- `sim/tree.ts` `RACES[]`: hq, worker, mine, factory, power, way ('stavi' | 'roste'), turf, `cast` (role pro AI: mine, land, air, node, mg, gun, flak, arty…), `base` (co odemkne stupeň základny), `grow` (samopřestavba), start (tři směry), drop (Výsadek), loot (zásilky), `say` (slova do rozhraní). AI, HUD i texty se ptají na role a na `say`, ne na klíče.
+- Jednotky rasy v `sim/<rasa>.ts` (funkce volaná v defs.ts před škálováním), perky a směry v `sim/tree.ts`.
+- Modely `render/<rasa>.ts` + `<rasa>2.ts` (stavby), registrace `BUILD.klic`, rekvizity `PROPS.x`; vzhled v shaderu podle `Fl` (Horn, Wax, Gem, Junk) a bitů rasy `rc` (instance team = barva + rasa*64); efekty `render/alive.ts`; `WeaponDef.skin` určuje podobu i zvuk střely.
+- UI: `ui/races.ts` (`racePick`, `foePick`, `FACE` = kdo je na obrázku), `S.race` moje rasa, `Setup.foe` rasa soupeře (−1 náhodná), ve dvou `bag.r`. Ikony směrů a perků `ui/tree.ts` PATH_IC, PERK_IC; mapové ikony `render/icons.ts` KEYI; pořadí ve výrobě `hud.ts` ORDER.
+- Vyvažování: `test/smes.mjs faze=1|2|3` (stejně drahé smíšené armády), `test/eko.mjs` (růst příjmu bez rušení), `test/rasy.mjs a=1 b=0` (celé bitvy AI), obrázky `test/roj.mjs`, obrazovky `test/rasa.mjs`.
 
 ## Stav fáze 1 (hotovo 25. 12. 23:30)
 - UI: záložka Vývoj + celý strom + výběr směru v `src/ui/tree.ts` (karta `pk`, `pathPick`, `treePanel`), otevírání směrů mezi bitvami `S.dirs`/`S.fresh` (App.over, App.start), arzenál „Směry“, průvodce má kroky Zvol směr a Vyvíjej dál.

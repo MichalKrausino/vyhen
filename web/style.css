@@ -448,7 +448,7 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 .dr-g{display:grid;grid-template-columns:13px 1fr;gap:8px;font-size:var(--t3);line-height:1.18} .dr-g .ic{width:12px;height:12px;margin-top:3px} .dr-g.plus .ic{color:var(--ok)} .dr-g.minus{color:var(--smalt-2)} .dr-g.minus .ic{color:var(--signal-2)}
 .dr-s{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,86px);gap:6px;align-self:end;padding-top:9px;box-shadow:inset 0 1px 0 rgb(0 0 0/.5),inset 0 2px 0 rgb(255 255 255/.07)}
 .dr-c{display:grid;gap:5px;align-content:start;min-width:0} .dr-n{color:var(--smalt-3);font-size:12px;line-height:1.05;white-space:nowrap} .dr-i{display:grid;gap:2px;min-width:0} .dr-i .pk-p{width:100%;height:auto;aspect-ratio:1.25;grid-area:auto} .dr-i .pk-p.ikona .ic{width:22px;height:22px} .dr-i canvas{position:absolute;inset:-6% 0;width:100%;height:112%}
-.dr-x{font-size:12px;line-height:1.05;color:var(--smalt-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dr-x{font-size:12px;line-height:1.05;color:var(--smalt-2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;min-height:2.1em;hyphens:auto;-webkit-hyphens:auto}
 .dr-f{align-items:center;justify-content:space-between} .dr-f .plain{display:flex;align-items:center;gap:9px}
 
 /* The whole tree */
@@ -493,3 +493,12 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 .a-info:has(.pi){display:block} .pi{display:grid;gap:10px} .a-info .pi .role{margin-top:-7px} .pi .dr-g{font-size:var(--t3)} .pi .t-why{display:flex;gap:8px;line-height:1.2}
 .pi-r{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;padding-top:10px;border-top:1px solid rgb(0 0 0/.5);line-height:1.25} .pi-r b{color:var(--smalt-2);font-weight:500} .pi-r span{font-size:var(--t2)} .pi .dim{color:var(--smalt-3);line-height:1.25}
 @media (max-height:430px){.b-end>.novy{width:100%}}
+
+/* ── Races ── */
+.seg.rasy{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:3px} .seg.rasy button{flex-direction:column;gap:0;padding:5px 4px 8px;min-height:104px} .rp{width:76px;height:76px;margin:-2px 0 -4px;object-fit:contain;filter:saturate(.75) brightness(.86)} .seg.rasy button.on .rp{filter:none}
+.lead-r{font-weight:500;color:var(--smalt-2)}
+.a-rasy{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:2px 8px 6px;flex:none} .a-rasy button{min-height:42px;font-size:17px;font-weight:700;color:var(--smalt-2);border-bottom:3px solid transparent} .a-rasy button.on{color:var(--zar-2);border-color:var(--zar)}
+@media (min-width:1000px) and (min-height:560px){.seg.rasy button{min-height:124px} .rp{width:96px;height:96px}}
+@media (max-height:430px){.seg.rasy button{min-height:88px} .rp{width:62px;height:62px} .a-rasy button{min-height:40px}}
+/* On an upright phone the race comes first, before the long list of maps. */
+@media (orientation:portrait) and (max-width:700px){.form>.opts{display:contents} .form .lead{order:-3} .form .f-rasa{order:-2} .form .f-foe{order:-1}}

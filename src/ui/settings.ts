@@ -2,6 +2,8 @@
 export interface Settings {
   name: string;
   color: number;
+  /** Race I play for. */
+  race: number;
   /** 0 automatic, 1 low, 2 medium, 3 high. */
   quality: number;
   sound: number;
@@ -31,7 +33,7 @@ export interface Settings {
 }
 const KEY = 'vyhen.nastaveni';
 const DEF: Settings = {
-  name: '', color: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, batch: 5, shake: true, edge: false,
+  name: '', color: 0, race: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, batch: 5, shake: true, edge: false,
   autopause: true, guided: false, last: {}, best: {}, dirs: [], fresh: '',
 };
 export const store = {

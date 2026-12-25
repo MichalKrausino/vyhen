@@ -7,7 +7,7 @@ const diff = +arg('diff', 3), games = +arg('games', 2), min = +arg('min', 45), i
 const win = {}, len = [], made = {}, used = {}, dev = []; let ms = 0, ticks = 0;
 for (const a of ids) for (const b of ids) if (a < b && (!only || only === a + '-' + b) && (!wth || +wth === a || +wth === b)) for (let g = 0; g < games; g++) {
   const seed = seed0 + g * 17 + a * 5 + b, A = g % 2 ? b : a, B = g % 2 ? a : b;
-  const w = new World({ map: { size, slots: 2, seed, biome: +arg('biome', g % 8), liquid: +arg('liquid', .4), relief: .5, ore: 1, shape: +arg('shape', (g + a) % 6) }, mode: 'bitva', metal: 900, cap: 450, fog: true, diff, events: +arg('events', 1) === 1, slots: [A, B].map((f, i) => ({ kind: 'ai', team: i, name: PATHS[f].name, color: i, diff, style: 0, spawn: i, first: f })) });
+  const w = new World({ map: { size, slots: 2, seed, biome: +arg('biome', g % 8), liquid: +arg('liquid', .4), relief: .5, ore: 1, shape: +arg('shape', (g + a) % 6) }, mode: 'bitva', metal: 900, cap: 450, fog: true, diff, events: +arg('events', 1) === 1, slots: [A, B].map((f, i) => ({ kind: 'ai', team: i, name: PATHS[f].name, color: i, diff, style: 0, spawn: i, first: f, race: PATHS[f].race })) });
   const t0 = performance.now(), steps = [[], []];
   while (w.tick < min * 1200 && w.winner < 0) {
     w.step([]);

@@ -1,8 +1,9 @@
+// RACE=1 FOE=1: my race and the race of the computer.
 // A restless player: the computer plays our side while buttons get pressed at random. Looks for errors, not for victory.
 export default async ({ open, snap }) => {
   for (const [d, q] of [['land', { biome: 2, size: 112, seed: 11, sides: '1v1', diff: 2, style: 3, metal: 2500, army: 1, fog: true }], ['mac', { biome: 3, size: 144, seed: 4, sides: 'ffa', diff: 1, style: -1, metal: 900, army: 0, fog: true }], ['port', { surv: 1, biome: 0, size: 128, seed: 7, diff: 0, metal: 900, army: 1, fog: true }]]) {
-    const p = await open(d); const r = await p.evaluate(async q => {
-      const s = await import('./js/ui/screens.js'), { newAi } = await import('./js/sim/ai.js'), out = []; vyhen.start(q.surv ? s.survival(q) : s.battle(q)); const M = vyhen.match, W = M.s.w, me = M.s.p; me.ai = newAi(W, me, 2, 0); let seed = 7; const R = n => (seed = (seed * 1103515245 + 12345) % 2147483648, Math.floor(seed / 4096) % n), err = []; addEventListener('error', e => err.push(e.message));
+    q.race = +(process.env.RACE ?? 0); q.foe = +(process.env.FOE ?? 0); const p = await open(d); const r = await p.evaluate(async q => {
+      const { S } = await import('./js/ui/settings.js'); S.race = q.race; const s = await import('./js/ui/screens.js'), { newAi } = await import('./js/sim/ai.js'), out = []; vyhen.start(q.surv ? s.survival(q) : s.battle(q)); const M = vyhen.match, W = M.s.w, me = M.s.p; me.ai = newAi(W, me, 2, 0); let seed = 7; const R = n => (seed = (seed * 1103515245 + 12345) % 2147483648, Math.floor(seed / 4096) % n), err = []; addEventListener('error', e => err.push(e.message));
       const E = M.sc.events; let acts = 0;
       for (let i = 0; i < 20 * 60 * 14 && W.winner < 0; i++) {
         M.sc.events = i % 40 < 3 ? E : () => {}; W.step(M.s.src.take(W)); for (const f of M.s.hooks) f(W);

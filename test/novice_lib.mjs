@@ -15,7 +15,8 @@ function look(w, p, st) {
   /** Any machine this works may make now; the newest kinds a bit more often. */
   const make = (f, n) => { const a = f.def.builds.map(k => KEY[k]).filter(d => w.allowed(p, d) && FIGHT(d) && d.weapons[0].tgt !== 2), aa = f.def.builds.map(k => KEY[k]).filter(d => w.allowed(p, d) && FIGHT(d) && d.weapons[0].tgt === 2); if (!a.length) return false; const l = aa.length && st.r() < .15 ? aa : a, d = l[Math.min(l.length - 1, Math.floor(Math.pow(st.r(), .7) * l.length))]; w.apply(p.id, [C.Produce, d.id, d.pop > 4 ? 1 : n, f.id]); return true; };
   const develop = part => { if (p.draw.length) { w.apply(p.id, [C.Path, pick(p.draw)]); return true; } if (p.devW >= 0) return false; const a = nextRow(p, 0), c = nextRow(p, 1), t = c > 0 && (a < 0 || c === 1) ? 1 : 0, row = t ? c : a; if (row < 0 || p.metal < COSTS[t][row].cost * part) return false; w.apply(p.id, [C.Dev, t, st.r() < .5 ? 1 : 0]); return true; };
-  return { T, own, b, num, plan, idle, foe, hq, mines, works, pick, go, ore, make, develop, R, army: own.filter(e => FIGHT(e.def) && e.exit <= 0) };
+  const K = R.cast, TOW = [...K.gun, ...K.mg, ...K.flak], tower = () => pick([K.gun[0], K.mg[0], K.gun[0], K.flak[0]]);
+  return { K, TOW, tower, T, own, b, num, plan, idle, foe, hq, mines, works, pick, go, ore, make, develop, R, army: own.filter(e => FIGHT(e.def) && e.exit <= 0) };
 }
 
 /** One decision at a time, every few seconds, the way a newcomer plays: mines, power, one workshop, a direction, tanks, a few towers, then attack with everything. */
@@ -24,13 +25,13 @@ export function novice(w, p, st, mode) {
   if (!surv && !L.foe) return;
   if (p.pick > 0 && p.offer.length) { w.apply(p.id, [C.Card, p.offer[0]]); return; }
   if (L.mines < Math.min(14, 2 + T / 75) && L.ore(34)) return;
-  if (p.sup < p.dem + 8 && L.plan(L.R.plant) < 1 && T > 40 && go(L.R.plant, p.sx, p.sy, 5, 12)) return;
-  if (num(L.R.factory, 'strojirna', 'zbrojovka') < (T < 420 ? 1 : T < 800 ? 2 : 3) && go(L.R.factory, p.sx, p.sy, 6, 13)) return;
+  if (L.R.power && p.sup < p.dem + 8 && L.plan(L.K.plant) < 1 && T > 40 && go(L.K.plant, p.sx, p.sy, 5, 12)) return;
+  if (num(...L.K.land) < (T < 420 ? 1 : T < 800 ? 2 : 3) && go(L.R.factory, p.sx, p.sy, 6, 13)) return;
   if (L.develop(.7)) return;
-  if (w.allowed(p, KEY.letiste) && num('letiste', 'letecka') < 1 && T > 240 && go('letiste', p.sx, p.sy, 6, 14)) return;
+  if (L.K.air.length && w.allowed(p, KEY[L.K.air[0]]) && num(...L.K.air) < 1 && T > 240 && go(L.K.air[0], p.sx, p.sy, 6, 14)) return;
   const f = L.works.filter(e => e.q.length < 3);
   if (f.length && p.metal > 90 && L.make(L.pick(f), 5)) return;
-  if (T > 200 && num('delo', 'kulomet', 'flak', 'dvojdelo', 'rotak', 'plamen', 'prurazna', 'raketova') < (surv ? T / 55 : T / 150)) { const a = surv ? st.r() * 6.283 : Math.atan2(L.foe.sy - p.sy, L.foe.sx - p.sx); if (go(L.pick(['delo', 'kulomet', 'delo', 'flak']), p.sx + Math.cos(a) * 11, p.sy + Math.sin(a) * 11, 0, 6)) return; }
+  if (T > 200 && num(...L.TOW) < (surv ? T / 55 : T / 150)) { const a = surv ? st.r() * 6.283 : Math.atan2(L.foe.sy - p.sy, L.foe.sx - p.sx); if (go(L.tower(), p.sx + Math.cos(a) * 11, p.sy + Math.sin(a) * 11, 0, 6)) return; }
   if (!surv && T > st.next && L.army.length > 14 + st.n * 10) { st.next = T + 170; st.n++; storm(w, p, L, L.army); }
 }
 /** Somebody with a few battles behind him: more builders and works, attacks with most of the army and leaves the rest at home. */
@@ -41,13 +42,13 @@ function act(w, p, st, mode) {
   if (p.pick > 0 && p.offer.length) { w.apply(p.id, [C.Card, p.offer[0]]); return; }
   if (L.hq && men.length + L.hq.q.length < Math.min(7, 3 + T / 60) && p.metal > 60) { w.apply(p.id, [C.Produce, KEY[L.R.worker].id, 1, L.hq.id]); return; }
   if (L.mines < Math.min(20, 3 + T / 32) && L.ore(46)) return;
-  if (p.sup < p.dem + 16 && L.plan(L.R.plant) < 2 && T > 40 && go(L.R.plant, p.sx, p.sy, 5, 13)) return;
-  if (num(L.R.factory, 'strojirna', 'zbrojovka') < (T < 160 ? 1 : T < 360 ? 2 : T < 620 ? 3 : 5) && go(L.R.factory, p.sx, p.sy, 6, 14)) return;
+  if (L.R.power && p.sup < p.dem + 16 && L.plan(L.K.plant) < 2 && T > 40 && go(L.K.plant, p.sx, p.sy, 5, 13)) return;
+  if (num(...L.K.land) < (T < 160 ? 1 : T < 360 ? 2 : T < 620 ? 3 : 5) && go(L.R.factory, p.sx, p.sy, 6, 14)) return;
   if (L.develop(.35)) return;
-  if (w.allowed(p, KEY.kancelar) && num('kancelar') < 1 && go('kancelar', p.sx, p.sy, 6, 14)) return;
-  if (w.allowed(p, KEY.letiste) && num('letiste', 'letecka') < (T < 500 ? 1 : 2) && go('letiste', p.sx, p.sy, 6, 14)) return;
-  if (w.allowed(p, KEY.kolosarna) && num('kolosarna') < 1 && go('kolosarna', p.sx, p.sy, 8, 18)) return;
-  if (T > 170 && num('delo', 'kulomet', 'flak', 'dvojdelo', 'rotak', 'plamen', 'prurazna', 'raketova') < (surv ? T / 40 : T / 110)) { const a = surv ? st.r() * 6.283 : Math.atan2(L.foe.sy - p.sy, L.foe.sx - p.sx); if (go(L.pick(['delo', 'kulomet', 'delo', 'flak']), p.sx + Math.cos(a) * 11, p.sy + Math.sin(a) * 11, 0, 6)) return; }
+  if (w.allowed(p, KEY[L.K.office]) && num(L.K.office) < 1 && go(L.K.office, p.sx, p.sy, 6, 14)) return;
+  if (L.K.air.length && w.allowed(p, KEY[L.K.air[0]]) && num(...L.K.air) < (T < 500 ? 1 : 2) && go(L.K.air[0], p.sx, p.sy, 6, 14)) return;
+  if (w.allowed(p, KEY[L.K.hall]) && num(L.K.hall) < 1 && go(L.K.hall, p.sx, p.sy, 8, 18)) return;
+  if (T > 170 && num(...L.TOW) < (surv ? T / 40 : T / 110)) { const a = surv ? st.r() * 6.283 : Math.atan2(L.foe.sy - p.sy, L.foe.sx - p.sx); if (go(L.tower(), p.sx + Math.cos(a) * 11, p.sy + Math.sin(a) * 11, 0, 6)) return; }
   const f = L.works.filter(e => e.q.length < 4);
   if (f.length && p.metal > 90 && L.make(L.pick(f), 5)) return;
   if (!surv && T > (st.next2 ?? 480) && L.army.length > 40 + st.n * 14) { st.next2 = T + 150; st.n++; storm(w, p, L, L.army.filter((e, i) => i % 4)); }

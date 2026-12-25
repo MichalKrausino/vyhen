@@ -7,14 +7,14 @@ import { refreshTree } from './tree.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
 /** Grows whenever an older battle could not be played on. */
-export const V = 3;
+export const V = 4;
 const r5 = (v: number): number => v;
 
 /** Entity fields that hold plain numbers or booleans. */
 const EF = [
   'id', 'owner', 'team', 'x', 'y', 'z', 'dir', 'spd', 'vx', 'vy', 'hp', 'hpm', 'build', 'morph', 'morphTo', 'mv', 'mx', 'my', 'cap', 'wx', 'wy', 'wt', 'stuck', 'lx', 'ly', 'hx', 'hy', 'eng', 'face',
   'hold', 'xp', 'rank', 'emp', 'sh', 'shm', 'shOff', 'inc', 'prog', 'rep', 'rx', 'ry', 'made', 'charge', 'beam', 'bmx', 'bmy', 'btx', 'bty', 'hit', 'hitBy', 'seen', 'known', 'exit',
-  'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt',
+  'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt', 'since',
 ] as const;
 const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
@@ -43,7 +43,7 @@ export function saveWorld(w: World): string {
   const teams = [...new Set(w.players.map(p => p.team))];
   return JSON.stringify({
     V, cfg: w.cfg, tick: w.tick, rng: w.rng.s, next: w.nextId, dh, winner: w.winner, endAt: w.endAt, ore: w.oreUse, vent: w.ventUse,
-    pl: w.players.map(p => PF.map(k => p[k])),
+    pl: w.players.map(p => PF.map(k => p[k])), tu: w.players.map(p => (p.turf ? bits(p.turf) : '')),
     en: w.ents.map(e => [e.def.id, EF.map(k => { const v = e[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : r5(v); }), e.q, e.orders.map(o => OF.map(k => o[k])), e.wp.map(s => WF.map(k => s[k]))]),
     sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, al: w.alarms, li: w.life, sg: w.sight, wi: w.wind, ho: w.horde,
     fog: w.cfg.fog ? teams.map(t => [t, bits(w.fog.exp[t]), bits(w.fog.vis[t])]) : [],
@@ -53,7 +53,7 @@ export function saveWorld(w: World): string {
 export function loadWorld(s: string): World {
   const d = JSON.parse(s) as {
     V: number; cfg: MatchCfg; tick: number; rng: number; next: number; dh: number[]; winner: number; endAt: number; ore: number[]; vent: number[];
-    pl: unknown[][]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; li: World['life']; sg: number; wi: number; ho: World['horde']; fog: [number, string, string][];
+    pl: unknown[][]; tu: string[]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; li: World['life']; sg: number; wi: number; ho: World['horde']; fog: [number, string, string][];
   };
   if (d.V !== V) throw new Error('Uložená hra je z jiné verze.');
   const w = new World(d.cfg);
@@ -86,6 +86,8 @@ export function loadWorld(s: string): World {
     p.m = baseMods();
     return p;
   });
+  // The ground grows in steps of a second: take it exactly as it was, both players have to see the same.
+  d.tu.forEach((t, i) => { if (t) unbits(t, (w.players[i].turf = new Uint8Array(w.map.w * w.map.h))); });
   for (const [di, f, q, or, wp] of d.en) {
     const e = new Ent(DEFS[di]);
     EF.forEach((k, i) => { const v = f[i]; (e as unknown as Record<string, unknown>)[k] = k === 'hold' || k === 'rep' ? v === 1 : v; });

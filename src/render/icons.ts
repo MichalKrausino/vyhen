@@ -47,6 +47,7 @@ const SH: [(g: G) => void, ((g: G) => void)?][] = [
   /* 36 rank 2     */ [g => { poly(g, [32, 12, 52, 26, 52, 34, 32, 21, 12, 34, 12, 26]); g.moveTo(32, 30); for (const [x, y] of [[52, 44], [52, 52], [32, 39], [12, 52], [12, 44]]) g.lineTo(x, y); g.closePath(); }],
   /* 37 rank 3     */ [g => poly(g, [32, 4, 40, 23, 60, 24, 44, 37, 50, 57, 32, 45, 14, 57, 20, 37, 4, 24, 24, 23])],
   /* 38 vent       */ [g => { g.beginPath(); for (const x of [14, 28, 42]) { g.rect(x, 14, 8, 36); } }],
+  /* 39 node       */ [g => poly(g, [32, 10, 51, 21, 51, 43, 32, 54, 13, 43, 13, 21]), g => circ(g, 32, 32, 7)],
 ];
 
 export function drawIcons(): HTMLCanvasElement {
@@ -82,6 +83,9 @@ const KEYI: Record<string, number> = {
   ostnac: 3, golem: 9, pavouk: 9, hrom: 4, vazka: 10, sokol: 11, krkavec: 12, srsen: 10, sup: 12, stika: 13, jeseter: 14, sumec: 14,
   velitelstvi: 16, dul: 17, dul2: 17, dul3: 17, parni: 18, geo: 18, fuze: 18, tavirna: 17, dilna: 19, strojirna: 19, zbrojovka: 19, letiste: 20, letecka: 20,
   lodenice: 21, pristav: 21, kancelar: 22, kolosarna: 31, kulomet: 23, rotak: 23, plamen: 23, delo: 24, dvojdelo: 24, prurazna: 24, flak: 25, raketova: 25,
+  delnice: 5, saranc: 2, skvor: 0, knezice: 3, larva: 2, rohac: 1, vosa: 10, komar: 11, prskavec: 4, krtonozka: 9, stir: 1, klistek: 34, stonozka: 0, sklipkan: 9, hrobarik: 6, svetluska: 10, ovad: 11,
+  nosorozik: 1, skarab: 4, mura: 12, trubec: 12, muska: 11, hnizdo: 16, sosak: 17, sosak2: 17, sosak3: 17, voskovka: 39, lihen: 19, lihen2: 19, lihen3: 19, kridelna: 20, kridelna2: 20, komnata: 22, kolebka: 31,
+  zihadlo: 23, zihadlo2: 23, plivnik: 24, plivnik2: 24, bodlak: 25, bodlak2: 25, trni: 29, sirna: 33, pavucinec: 32, rojnice: 30,
   zed: 29, ocelzed: 29, brana: 29, opravna: 27, radar: 28, bleskojem: 32, balvan: 33, kopule: 26, destnik: 30, morana: 30, slunovrat: 30, krtek: 30,
 };
 export const iconOf = (d: Def): number => (d.giant ? 15 : KEYI[d.key] ?? (d.nav === Nav.Air ? 10 : 0));

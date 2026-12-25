@@ -5,7 +5,7 @@ import { BIOMES, GameMap, LIQ_Y, MapCfg, makeMap } from './map.js';
 import { NavGrid, sizeClass } from './nav.js';
 import { think } from './orders.js';
 import { moveAll } from './move.js';
-import { area, weapons, shots, fires, auras, Shot, Fire } from './combat.js';
+import { area, weapons, shots, fires, auras, feast, addFire, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
 import { CARDS, LEVELS, Mods, baseMods, powersTick, usePower, Zone, offerCards } from './doctrine.js';
 import { supersTick, useSuper } from './supers.js';
@@ -95,6 +95,8 @@ export class Ent {
   bx = 0; by = 0;
   phase = 0; pt = 0;
   born = 0;
+  /** Tick in which the building was finished. */
+  since = 0;
   auto = 0;
   size = 0;
   constructor(def: Def) {
@@ -113,6 +115,8 @@ export const enum EK {
   Drop, Found, Lab, Weather, Vein,
   /** The planet heats up: buildings crack more easily, a = percent. */
   Heat,
+  /** A cloud of insects comes down. */
+  Cloud,
 }
 export interface Ev {
   k: EK;
@@ -123,7 +127,7 @@ export interface Ev {
   o: number;
   pts: number[] | null;
 }
-export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo }
+export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf }
 
 export interface SlotCfg {
   kind: 'human' | 'ai' | 'off'; team: number; name: string; color: number; diff: number; style: number; spawn: number;
@@ -187,6 +191,8 @@ export class Player {
   /** 1 for everything the player may build now. */
   open: Uint8Array = new Uint8Array(DEFS.length);
   m: Mods = baseMods();
+  /** Ground this player has made his own, for races that build only there. */
+  turf: Uint8Array | null = null;
   alive = true;
   rate = 1;
   /** Highest income, given by the difficulty. */
@@ -326,7 +332,8 @@ export class World {
       if (p.kind === 'horde') continue;
       const out = atan2(this.map.h / 2 - p.sy, this.map.w / 2 - p.sx);
       const R = RACES[p.race];
-      this.place(KEY[R.hq], p.id, p.sx - 2, p.sy - 2, 1);
+      if (R.turf) p.turf = new Uint8Array(this.map.w * this.map.h);
+      this.place(KEY[R.hq], p.id, p.sx - 2, p.sy - 2, 1).since = -9999;
       const n = cfg.mode === 'preziti' ? 4 : 3;
       for (let i = 0; i < n; i++) {
         const a = out + (i - (n - 1) / 2) * 0.5;
@@ -337,6 +344,7 @@ export class World {
     if (cfg.events) this.life = newLife(this);
     for (const p of this.players) refreshTree(this, p);
     this.count();
+    this.spread();
     this.grid();
     for (let t = 0; t < 8; t++) this.fog.update(this, t);
   }
@@ -428,6 +436,7 @@ export class World {
     e.bx = bx;
     e.by = by;
     e.build = build;
+    e.since = this.tick;
     if (build < 1) { e.hp = e.hpm * 0.06; e.sh = 0; }
     this.nav.occupy(bx, by, def.w, def.h, e.id, e.team, def.gate);
     if (def.site === Site.Ore) this.oreUse[this.siteAt(this.map.ores, e.x, e.y)] = e.id;
@@ -482,8 +491,30 @@ export class World {
         if (t && !t.def.wall && t.def.w > 1) return 3;
       }
     }
+    if (p.turf && def.site === Site.Any) for (let y = by; y < by + def.h; y++) for (let x = bx; x < bx + def.w; x++) if (!p.turf[y * w + x]) return 5;
     return 0;
   }
+
+  /** Ground a race has made its own. It spreads slowly from every finished building. */
+  spread(): void {
+    const { w, h } = this.map;
+    for (const p of this.players) {
+      const g = p.turf;
+      if (!g) continue;
+      g.fill(0);
+      for (const e of this.ents) {
+        if (e.owner !== p.id || !e.def.reach || e.build < 1 || e.dead) continue;
+        const R = Math.min(e.def.reach * p.m.reach, 2 + ((this.tick - e.since) / TPS) * 0.7), r2 = R * R;
+        const y1 = Math.min(h - 1, Math.floor(e.y + R)), x1 = Math.min(w - 1, Math.floor(e.x + R));
+        for (let y = Math.max(0, Math.floor(e.y - R)); y <= y1; y++) for (let x = Math.max(0, Math.floor(e.x - R)); x <= x1; x++) {
+          const dx = x + 0.5 - e.x, dy = y + 0.5 - e.y;
+          if (dx * dx + dy * dy <= r2) g[y * w + x] = 1;
+        }
+      }
+    }
+  }
+  /** Does it stand on its own ground? */
+  home(e: Ent): boolean { const g = this.players[e.owner].turf; return g !== null && e.def.race === this.players[e.owner].race && g[Math.floor(e.y) * this.map.w + Math.floor(e.x)] === 1; }
 
   kill(t: Ent, src: Ent | null, owner: number, quiet = false): void {
     if (t.dead) return;
@@ -518,6 +549,7 @@ export class World {
       // Shot before it got there: half the bang, still dangerous to those who stand close.
       this.emit(EK.Boom, t.x, t.y, t.z + 0.3, load.splash * 0.8, 1);
       area(this, t.x, t.y, load.splash * 0.8, load.dmg * 0.4, load.type, t.team, t.owner, null, false);
+      if (load.burn) addFire(this, t.x, t.y, load.splash * 0.6, load.burn * 0.7, 3 * tp.m.pool, t.owner, t.team, 1);
       return;
     }
     const share = d.wall ? 0 : d.b ? 0.25 : 0.4;
@@ -679,6 +711,7 @@ export class World {
           t.hp = Math.min(t.hpm, t.hp + t.hpm * 0.94 * step);
           if (t.build >= 0.9999) {
             t.build = 1;
+            t.since = this.tick;
             p.st.built++;
             this.emit(EK.Built, t.x, t.y, t.z, t.def.id, 0, t.id, t.owner);
             this.offer(this.players[t.owner]);
@@ -819,8 +852,9 @@ export class World {
   }
 
   private thinkBuilding(e: Ent): void {
-    if (e.build < 1 || e.emp > 0) return;
+    if (e.emp > 0) return;
     const p = this.players[e.owner], d = e.def;
+    if (e.build < 1) { if (RACES[d.race].way === 'roste') this.job(JK.Site, e, e, p.m.build / (d.time * TPS), this.price(p, d)); return; }
     // Halls and mines grow with the base, free of charge and without stopping; one after another, so that it runs through the base like a wave.
     const self = e.morph >= 0 ? !d.up.includes(DEFS[e.morphTo].key) : false;
     if (e.morph < 0 && (this.tick + e.id * 13) % 60 === 0) { const g = this.grown(e); if (g) { e.morph = 0; e.morphTo = g.id; } }
@@ -855,6 +889,7 @@ export class World {
     }
     this.grid();
     if (this.tick % 10 === 0) this.watch();
+    if (this.tick % 20 === 0) this.spread();
     if (this.tick >= HEAT_FROM * TPS && this.tick % (300 * TPS) === 0 && this.cfg.mode === 'bitva') this.emit(EK.Heat, 0, 0, 0, Math.round(this.heat * 100 - 100));
     this.domes.length = 0;
     for (const e of this.ents) {
@@ -876,7 +911,7 @@ export class World {
     weapons(this);
     shots(this);
     fires(this);
-    if (this.tick % 5 === 0) auras(this);
+    if (this.tick % 5 === 0) { auras(this); feast(this); }
     powersTick(this);
     supersTick(this);
     this.levels();
@@ -889,7 +924,7 @@ export class World {
   }
 
   /** No battle for ever: from the twentieth minute every building gets weaker, an eighth of the damage more each minute. */
-  get heat(): number { return this.cfg.mode === 'bitva' ? 1 + Math.max(0, this.tick / TPS - HEAT_FROM) / 480 : 1; }
+  get heat(): number { const m = this.cfg.mode === 'bitva' ? Math.max(0, this.tick / TPS - HEAT_FROM) / 60 : 0; return 1 + m / 8 + (m * m) / 200; }
 
   /** Places where somebody shoots at our homes, as team, x, y, attacker. A player's idle machines nearby come to help. */
   alarms: number[] = [];

@@ -321,7 +321,7 @@ export class Renderer {
     gl.deleteFramebuffer(tf);
     this.airT = texture(gl, w * 2, h * 2);
     this.airF = target(gl, this.airT);
-    this.fowT = texture(gl, w, h, { i: gl.RG8, f: gl.RG, data: new Uint8Array(w * h * 2) });
+    this.fowT = texture(gl, w, h, { data: new Uint8Array(w * h * 4) });
     this.decN = this.quality > 1 ? 2048 : 1024;
     this.dec = texture(gl, this.decN, this.decN);
     this.decF = target(gl, this.dec);
@@ -463,7 +463,7 @@ export class Renderer {
     const gl = this.gl;
     gl.bindTexture(gl.TEXTURE_2D, this.fowT);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.mw, this.mh, gl.RG, gl.UNSIGNED_BYTE, d);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.mw, this.mh, gl.RGBA, gl.UNSIGNED_BYTE, d);
   }
 
   /* ───────────── Effect queues ───────────── */

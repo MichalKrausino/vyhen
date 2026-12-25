@@ -2,6 +2,7 @@
 import { Rng, cos, dist, sin } from '../core/math.js';
 import { addFire } from './combat.js';
 import { DEFS, KEY, Nav, TPS } from './defs.js';
+import { RACES } from './tree.js';
 import { EK, Player, World } from './world.js';
 
 export const enum HK { Storm = 1, Meteors, Vein, Burst }
@@ -81,22 +82,19 @@ function spot(w: World): { x: number; y: number } | null {
   return best;
 }
 
-/** Machines that may sit in a crate, by how long the match runs. Often something its finder could never develop. */
-const LOOT: readonly string[][] = [
-  ['rosomak', 'salamandr', 'kobra', 'namraza', 'perlik', 'prubojnik', 'ostnac', 'kovadlina'],
-  ['golem', 'kudlanka', 'hrom', 'ul', 'pavouk', 'kovadlina', 'kobra'],
-  ['buldok', 'golem', 'hrom', 'ul', 'pavouk', 'kudlanka'],
-];
-
 function open(w: World, d: Drop, p: Player): void {
+  let v = d.v;
   if (d.k === 0) { p.metal += d.v; p.st.metal += d.v; }
   else if (d.k === 1) {
-    const q = w.nav.nearest(d.x, d.y, DEFS[d.v].nav, p.team, 8) ?? d;
-    const e = w.spawn(DEFS[d.v], p.id, q.x, q.y, 1.57);
+    // Whoever opens it finds a machine of his own kind, often one he could never develop.
+    const min = w.tick / TPS / 60, pool = RACES[p.race].loot[min < 7 ? 0 : min < 14 ? 1 : 2], m = KEY[pool[d.v % pool.length]];
+    const q = w.nav.nearest(d.x, d.y, m.nav, p.team, 8) ?? d;
+    const e = w.spawn(m, p.id, q.x, q.y, 1.57);
+    v = m.id;
     w.emit(EK.Hot, e.x, e.y, e.z, 1, 0, e.id, p.id);
   } else if (p.devW >= 0) { p.devP = Math.min(0.97, p.devP + d.v / 100); p.devF += d.v / 100; }
   else p.boost = Math.min(0.8, p.boost + d.v / 100);
-  w.emit(EK.Found, d.x, d.y, 0, d.k, d.v, d.id, p.id);
+  w.emit(EK.Found, d.x, d.y, 0, d.k, v, d.id, p.id);
 }
 
 function supplies(w: World, L: Life): void {
@@ -105,8 +103,8 @@ function supplies(w: World, L: Life): void {
     L.dropAt = T + Math.round((140 + w.rng.next() * 70) * TPS);
     const q = spot(w), min = T / TPS / 60;
     if (q) {
-      const r = w.rng.next(), k = r < 0.42 ? 0 : r < 0.74 ? 1 : 2, pool = LOOT[min < 7 ? 0 : min < 14 ? 1 : 2];
-      const v = k === 0 ? Math.round((250 + min * 55) / 10) * 10 : k === 1 ? KEY[pool[w.rng.int(pool.length)]].id : 40;
+      const r = w.rng.next(), k = r < 0.42 ? 0 : r < 0.74 ? 1 : 2;
+      const v = k === 0 ? Math.round((250 + min * 55) / 10) * 10 : k === 1 ? w.rng.int(840) : 40;
       L.drops.push({ id: w.nextId++, x: q.x, y: q.y, t: DROP_FALL * TPS, k, v });
       w.emit(EK.Drop, q.x, q.y, 0, k, 0, w.nextId - 1);
     }

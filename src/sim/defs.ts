@@ -1,10 +1,11 @@
 // All game data: weapons, units, buildings, technologies. Numbers are per second and in map cells.
 import { PI } from '../core/math.js';
+import { roj } from './roj.js';
 
 export const TPS = 20;
 
 export const enum Arm { Light, Heavy, Giant, Build, Air }
-export const enum Dmg { Bullet, Shell, HE, Missile, Laser, Flame, Arc, Rail, Crush }
+export const enum Dmg { Bullet, Shell, HE, Missile, Laser, Flame, Arc, Rail, Crush, Acid, Bite }
 export const enum Nav { Ground, Hover, Naval, Legs, Drill, Air }
 export const enum Proj { Bullet, Shell, Arty, Missile, Beam, Arc, Flame, Bomb, Rail, Flak, Slag, Nuke }
 export const enum Tgt { Ground = 1, Air = 2, Both = 3 }
@@ -20,6 +21,8 @@ export const DMG_TABLE: readonly (readonly number[])[] = [
   /* Arc     */ [1.25, 0.85, 0.75, 0.42, 1.0],
   /* Rail    */ [0.45, 1.65, 2.0, 0.6, 1.2],
   /* Crush   */ [1.5, 1.0, 0.2, 1.0, 0.0],
+  /* Acid    */ [0.8, 1.2, 1.05, 0.68, 0.85],
+  /* Bite    */ [1.15, 0.85, 0.7, 0.62, 1.0],
 ];
 
 export interface WeaponDef {
@@ -65,8 +68,8 @@ export interface WeaponDef {
   kami: boolean;
   /** Works only against what is on the water. */
   sea: boolean;
-  /** Look of the projectile. */
-  skin: '' | 'dron' | 'torpedo';
+  /** Look of the projectile and its hit: '' steel and powder, 'dron', 'torpedo', 'kus' a bite, 'bodec' a spike, 'jed' acid, 'sit' a web, 'koule' a ball of slag, 'prach' dust, 'svetlo' living light. */
+  skin: string;
 }
 
 const W = (o: Partial<WeaponDef> & Pick<WeaponDef, 'proj' | 'dmg' | 'type' | 'range' | 'reload'>): WeaponDef => ({
@@ -123,7 +126,7 @@ export interface Def {
   eats: boolean;
   boom: number;
   /** Superweapon kind. */
-  sup: '' | 'morana' | 'slunovrat' | 'krtek' | 'destnik';
+  sup: '' | 'morana' | 'slunovrat' | 'krtek' | 'destnik' | 'rojnice';
   charge: number;
   shot: number;
   /** Which menu tab the building sits in. */
@@ -143,6 +146,10 @@ export interface Def {
   mend: number;
   /** Has a will of its own: cannot be selected and does not count into the army. */
   wild: boolean;
+  /** How far this building lets its race build and live: wax of the Swarm, light of the Crystals. */
+  reach: number;
+  /** Metal per second it bites off the wrecks it walks over. */
+  maw: number;
 }
 
 const list: Def[] = [];
@@ -150,7 +157,7 @@ const BASE: Omit<Def, 'id' | 'key' | 'name' | 'role' | 'desc'> = {
   race: 0, hq: false, b: false, tier: 1, cost: 100, time: 8, hp: 100, arm: Arm.Light, pop: 1, speed: 0, turn: 3, r: 0.5, nav: Nav.Ground, alt: 0,
   plane: false, vision: 8, w: 0, h: 0, tall: 0.7, power: 0, income: 0, weapons: [], builds: [], pace: 1, up: [], bp: 0,
   shield: null, heal: null, site: Site.Any, wall: false, gate: false, eye: false, giant: false, eats: false, boom: 0,
-  sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false,
+  sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false, reach: 0, maw: 0,
 };
 
 function unit(key: string, name: string, role: string, desc: string, o: Partial<Def>): void {
@@ -578,6 +585,10 @@ bld('slunovrat', 'Slunovrat', 'Orbitální zrcadlo', 'Dvanáct vteřin vedeš pr
 bld('krtek', 'Krtek', 'Seismická zbraň', 'Otřes pod zemí srovná útesy, zboří stavby a otevře cestu tam, kde žádná nebyla.', {
   tier: 4, w: 4, cost: 2400, time: 60, hp: 3600, tall: 3.4, power: -80, boom: 3, sup: 'krtek', charge: 150, shot: 800, tab: 'vyroba',
 });
+
+/* ───────────── Other races ───────────── */
+
+roj(unit, bld, W);
 
 /*
  * Pace of the big battles. Mines give far more and factories work far faster than a classic strategy would allow,

@@ -7,4 +7,6 @@ Strategie v reálném čase s obřími bitvami, pro iPhone a počítač. Hraje s
 - `tools/build.sh` přeloží hru do `dist`, `tools/site.py` z ní udělá samostatnou stránku v `site`, `tools/deploy.sh` ji nahraje do větve `web`, ze které běží GitHub Pages
 - `test` – zkoušky, které hru samy hrají: souběh dvou hráčů, vyvážení, rozložení obrazovek, výkon
 
+Rasy: Huť (tanky a elektřina) a Roj (brouci, vosk a snůšky). Každá má vlastní stroje, stavby, směry vývoje i způsob, jak staví a vydělává. Další přibývají.
+
 Hra je původní dílo inspirované klasickými strategiemi.

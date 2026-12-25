@@ -2,7 +2,11 @@
 import { DEFS, Def } from '../sim/defs.js';
 import { Geo, Mesh } from './mesh.js';
 
-export const enum PK { Body, Turret, Barrel, SpinY, SpinX, SpinZ, Leg1, Leg2, Pump, Claw, Tilt }
+export const enum PK {
+  Body, Turret, Barrel, SpinY, SpinX, SpinZ, Leg1, Leg2, Pump, Claw, Tilt,
+  /** Half of the legs of a small creature, stepping in turn with the other half; a beating wing; something that breathes; a link of a long body; a tail that strikes. */
+  Gait, Flap, Pulse, Seg, Whip,
+}
 export interface Part {
   k: PK;
   parent: number;
@@ -49,6 +53,16 @@ export class Kit {
     this.add(PK.Leg1, -1, 0, 0, 0, -1, i, up);
     this.add(PK.Leg2, -1, 0, 0, 0, -1, i, low);
   }
+  /** Legs that step together, for both sides of the body: `s` is 1 or -1. */
+  gait(s: number, f: Fn): number { return this.add(PK.Gait, -1, 0, 0, 0, -1, s, f); }
+  /** Wing at its root. The sign of the swing is the side, `rate` in beats of the clock. */
+  flap(x: number, y: number, z: number, swing: number, rate: number, f: Fn, parent = -1): number { return this.add(PK.Flap, parent, x, y, z, -1, swing, f, rate); }
+  /** Swells and shrinks by the share `amp`. */
+  pulse(x: number, y: number, z: number, amp: number, f: Fn, parent = -1): number { return this.add(PK.Pulse, parent, x, y, z, -1, amp, f); }
+  /** Link of a chain that follows the head at this distance. */
+  seg(dist: number, f: Fn): number { return this.add(PK.Seg, -1, 0, 0, 0, -1, dist, f); }
+  /** Tail or neck that lashes out when weapon i fires. */
+  whip(i: number, x: number, y: number, z: number, swing: number, f: Fn, parent = -1): number { return this.add(PK.Whip, parent, x, y, z, i, swing, f); }
   claw(side: number, x: number, y: number, z: number, f: Fn): number { return this.add(PK.Claw, -1, x, y, z, 0, side, f); }
   done(): Model { return { parts: this.parts, legs: this.legs }; }
 }

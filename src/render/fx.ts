@@ -87,10 +87,10 @@ export class Fx {
     if (s > 1) this.bump(x, z, s * 0.11);
   }
 
-  chunk(x: number, y: number, z: number, s: number, heat: number): void {
+  chunk(x: number, y: number, z: number, s: number, heat: number, mesh = -1): void {
     if (this.chunks.length > 130 || !this.chunkMeshes.length) return;
     const a = R() * 6.28, v = rr(1.5, 5) * Math.sqrt(s);
-    this.chunks.push({ x, y: y + 0.3, z, vx: Math.cos(a) * v, vy: rr(3, 7.5) * Math.sqrt(s), vz: Math.sin(a) * v, a: R() * 6, b: R() * 6, va: rr(-9, 9), s: rr(0.5, 1.3) * Math.min(2.4, 0.6 + s * 0.4), t: 0, heat, mesh: this.chunkMeshes[Math.floor(R() * this.chunkMeshes.length)] });
+    this.chunks.push({ x, y: y + 0.3, z, vx: Math.cos(a) * v, vy: rr(3, 7.5) * Math.sqrt(s), vz: Math.sin(a) * v, a: R() * 6, b: R() * 6, va: rr(-9, 9), s: rr(0.5, 1.3) * Math.min(2.4, 0.6 + s * 0.4), t: 0, heat, mesh: mesh >= 0 ? mesh : this.chunkMeshes[Math.floor(R() * this.chunkMeshes.length)] });
   }
 
   /** Death of a machine or a building. */

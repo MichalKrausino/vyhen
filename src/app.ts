@@ -84,7 +84,7 @@ class App implements Shell {
   }
   /** Once after a big update, for those who have played before. */
   private news(): void {
-    const k = 'vyhen.novinky', now = '3', before = store.get('vyhen.nastaveni') !== null;
+    const k = 'vyhen.novinky', now = '4', before = store.get('vyhen.nastaveni') !== null;
     if (store.get(k) === now) return;
     store.set(k, now);
     if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }));
@@ -92,7 +92,7 @@ class App implements Shell {
   private link(): void {
     const app = this;
     this.pair = new Duo({
-      play: (w, me, src) => this.play(w, me, src), get match() { return app.match; }, menu: () => this.menu(), click: () => this.click(), resumed: () => this.closePanel(),
+      play: (w, me, src) => this.play(w, me, src), get match() { return app.match; }, get P() { return app.P; }, menu: () => this.menu(), click: () => this.click(), resumed: () => this.closePanel(),
       veil: e => { this.veilE?.remove(); this.veilE = e; if (e) this.ui.append(e); if (this.match) this.match.input.on = !e && !this.panel; },
     });
     this.pair.onChange = () => { if (!this.match) this.screens.refresh(); };

@@ -9,12 +9,13 @@ uniform float uTime;
 uniform sampler2D uAir;
 uniform vec2 uMap;
 uniform sampler2DArray uDet;
-vec3 air(vec2 p){ vec2 q=p/uMap; vec3 a=textureLod(uAir,q,0.).rgb; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.) a.r=0.; a.b=.62+.44*a.b; return a; }
+vec4 air4(vec2 p){ vec2 q=p/uMap; vec4 a=textureLod(uAir,q,0.); if(q.x<0.||q.y<0.||q.x>1.||q.y>1.){ a.r=0.; a.a=.5; } a.b=.62+.44*a.b; return a; }
+vec3 air(vec2 p){ return air4(p).rgb; }
 `;
 export const AIR_FS = `${HEAD}
 in vec2 vU; out vec4 o; uniform sampler2D uFow; uniform sampler2DArray uDet; uniform vec2 uMap; uniform float uTime;
-void main(){ vec2 e=vec2(.55)/uMap, p=vU*uMap, f=(texture(uFow,vU+e*vec2(1,.4)).rg+texture(uFow,vU+e*vec2(-1,-.4)).rg+texture(uFow,vU+e*vec2(-.4,1)).rg+texture(uFow,vU+e*vec2(.4,-1)).rg)*.25;
-  float c=textureLod(uDet,vec3(p*.0062+uTime*.0016,1.),0.).a*.6+textureLod(uDet,vec3(p*.0131-uTime*.0011,0.),0.).a*.4; o=vec4(f,smoothstep(.36,.6,c),1.); }`;
+void main(){ vec2 e=vec2(.55)/uMap, p=vU*uMap; vec3 f=(texture(uFow,vU+e*vec2(1,.4)).rgb+texture(uFow,vU+e*vec2(-1,-.4)).rgb+texture(uFow,vU+e*vec2(-.4,1)).rgb+texture(uFow,vU+e*vec2(.4,-1)).rgb)*.25;
+  float c=textureLod(uDet,vec3(p*.0062+uTime*.0016,1.),0.).a*.6+textureLod(uDet,vec3(p*.0131-uTime*.0011,0.),0.).a*.4; o=vec4(f.rg,smoothstep(.36,.6,c),f.b); }`;
 /** Shared lighting, shadow, heat. */
 const LIT = `${AIR}
 uniform vec3 uEye, uSun, uSunC, uSkyC, uGndC, uFogC;
@@ -160,12 +161,20 @@ void main(){
   c=mix(c,c*vec3(.42,.4,.4),d.b*(.55+.4*hgt));
   if(d.r>.003) c=mix(c,vec3(.012,.0105,.0095)*(.6+hgt),clamp(d.r*(1.25-.5*hgt),0.,.94));
   float wet=smoothstep(-.12,-.5,vW.y)*step(uSlag,.5); c*=1.-wet*.55;
-  vec3 ar=air(vW.xz);
+  vec4 a4=air4(vW.xz); vec3 ar=a4.rgb; float wax=0., waxS=0.;
+  if(a4.a>.53){ // Wax of the Swarm: poured over the ground, thick around the buildings, torn at the edges; a comb rises from it in islands, honey glows in some cells.
+    float th=a4.a+(lo.g-.5)*.34+(hgt-.5)*.24, k=smoothstep(.55,.78,th)*(1.-wr*.7)*smoothstep(-.42,-.2,vW.y);
+    if(k>.01){ vec2 q=vW.xz*1.62+(lo.rg-.5)*2.2+(s0.xy-.5)*.16, r6=vec2(1.,1.732), ha=mod(q,r6)-r6*.5, hb=mod(q-r6*.5,r6)-r6*.5, hc=dot(ha,ha)<dot(hb,hb)?ha:hb; vec2 id=floor((q-hc)/r6*2.+.5), ah=abs(hc); float ce=.5-max(dot(ah,vec2(.5,.866)),ah.x), far=smoothstep(.3,.9,max(fwidth(q.x),fwidth(q.y))), wall=mix(smoothstep(.12,.035,ce),.3,far);
+      float z=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453), isl=smoothstep(.4,.62,lo.r*.55+lo.g*.5+(z-.5)*.24), honey=smoothstep(.84,.93,z)*isl*(1.-wall)*(1.-far*.5), rim=smoothstep(.5,.3,abs(k-.5)*1.2);
+      float rel=hgt*.55+.3*s0.a; wall*=isl;
+      vec3 w3=mix(vec3(.022,.0125,.0075),vec3(.062,.034,.0165),rel+.25*lo.g)+vec3(.088,.052,.019)*wall; w3=mix(w3,vec3(.017,.009,.005),isl*(1.-wall)*.6); w3=mix(w3,vec3(.17,.07,.009),honey*.75); w3+=vec3(.07,.043,.016)*rim*rel;
+      c=mix(c,w3,k); hgt=mix(hgt,.36+.3*rel+.34*wall,k); n=normalize(n+vec3(hc.x,0.,hc.y)*wall*(1.-far)*k*1.3); wax=k*(honey*(.24+.1*sin(uTime*1.2+z*30.))+.006*isl); waxS=k*(1.-wall*.5); } }
   float ao=m.a*(.62+.45*hgt), sh=shade(vW,normalize(vN)), nl=max(dot(n,uSun),0.), sun=nl*sh;
-  float sp=sun>.004?pow(max(dot(n,normalize(normalize(uEye-vW)+uSun)),0.),mix(34.,80.,wet))*(.018+wet*.4+w.w*.03+w.z*.02):0.;
+  float sp=sun>.004?pow(max(dot(n,normalize(normalize(uEye-vW)+uSun)),0.),mix(34.,80.,wet))*(.018+wet*.4+w.w*.03+w.z*.02+waxS*.1):0.;
   vec3 amb=mix(uGndC,uSkyC,n.y*.5+.5)*ao;
   vec3 L=uSunC*(sun*ar.b);
   vec3 e=c*(L+amb+vL*(.5+.7*hgt))+uSunC*(sp*sun);
+  if(wax>0.) e+=vec3(1.,.4,.05)*wax*.5;
   if(uSlag>.5&&vW.y<.2) e+=c*uGlow*(smoothstep(.2,-.42,vW.y)*(.6+.5*(1.-hgt)));
   if(d.g>.003) e+=hot(d.g*(.98-.62*hgt)*.86);
   e=haze(e,vW);
@@ -280,14 +289,35 @@ void main(){
 #else
   vec4 vC=vec4(u2(gA.x),u2(gA.y)), fM=vec4(u2(gA.z),u2(gA.w)), fS=vec4(u2(gB.x),u2(gB.y)); vec2 fH=gB.zw;
 #endif
-  int st=int(fS.x*255.+.5), tm=st&15; float vA=vO.w;
+  int st=int(fS.x*255.+.5), tm=st&15, rc=st>>6; float vA=vO.w;
   vec3 n=normalize(vN), v=normalize(uEye-vW); int fl=int(fM.w*255.+.5);
   float rough=fM.x, metal=fM.y, em=fM.z, seed=fS.w;
   vec3 c=vC.rgb, tc=uTeam[tm];
   vec3 an=abs(n); vec3 op=vO.xyz+seed*3.7; vec2 u=an.y>.6?op.xz:an.x>.6?op.zy:op.xy, uo=an.y>.6?vO.xz:an.x>.6?vO.zy:vO.xy;
   // Paint lies on the decks, the flanks show the steel underneath: shapes stay readable from above.
   float side=1.-smoothstep(.3,.66,abs(n.y)), deck=smoothstep(.25,.8,n.y), full=step(.5,vC.a);
-  float tl=dot(tc,vec3(.3,.59,.11)); tc=mix(vec3(tl),tc,.96)*mix(.72,1.02,deck);
+  float tl=dot(tc,vec3(.3,.59,.11)), glow=0.; tc=mix(vec3(tl),tc,.96)*mix(.72,1.02,deck);
+  vec4 g=texture(uDet,vec3(u*.42,2.)), g2=texture(uDet,vec3(u*.13+.31,1.));
+  float low=smoothstep(.42,0.,vO.y)*.42, nv0=abs(dot(n,v));
+  if(fl==9){ // Horn: grown, not built. Dark growth lines, mottled like a real beetle, wet gloss, light shines through the thin edges.
+    vec4 h=texture(uDet,vec3(u*vec2(.8,1.7)+.17,2.)); float sp=smoothstep(-.35,.7,n.y+(h.b-.5)*.35), ln=.5+.5*sin((vO.x*1.7+vO.y*.6)*17.+(g2.a-.5)*9.), k=dot(c,vec3(.333)), mo=smoothstep(.36,.62,g2.a*.62+h.b*.3+.12*sp);
+    // Shell in the colour of its owner over a nearly black body, with dark clouds and dark hems.
+    vec3 sh=tc*(.3+.62*k)*mix(.4,1.,mo)*(.62+.5*sp); c=mix(c,mix(vec3(.105,.075,.07),sh,mix(.2,1.,sp)*smoothstep(.1,.55,vA+.12)),vC.a);
+    c*=(.62+.55*g2.a)*(.7+.4*smoothstep(.12,.72,h.b))*(.84+.2*ln)*(1.-.45*low); rough=clamp(rough+(h.b-.5)*.4,.14,.8);
+    if(metal>.3){ // Wing cases: rows of pits from neck to tail and a dark seam between the halves.
+      float az=abs(vO.z)*8.6, fz=fract(az), fw=fwidth(az), gr=smoothstep(.17,.03,min(fz,1.-fz))*(1.-smoothstep(.25,.7,fw)), pit=smoothstep(.36,.12,abs(fract(vO.x*8.6+floor(az+.5)*.5)-.5));
+      float sm=smoothstep(.034+fw*.06,.012,abs(vO.z)); c*=1.-max(gr*(.34+.42*pit),sm*.86); c*=1.+.16*(fz-.5)*(1.-smoothstep(.25,.7,fw)); rough=mix(rough,.7,max(gr*.6,sm)); }
+    glow=(1.-nv0)*(1.-nv0)*(.06+.12*vC.a);
+  } else if(fl==10){ // Wax: a comb with honey inside the cells.
+    vec2 q=uo*5.4+(g2.xy-.5)*.5, r6=vec2(1.,1.732), ha=mod(q,r6)-r6*.5, hb=mod(q-r6*.5,r6)-r6*.5, hc=dot(ha,ha)<dot(hb,hb)?ha:hb, ah=abs(hc); float ce=.5-max(dot(ah,vec2(.5,.866)),ah.x), wall=smoothstep(.13,.035,ce), far=smoothstep(.35,.9,max(fwidth(q.x),fwidth(q.y))); wall=mix(wall,.36,far);
+    vec2 id=floor((q-hc)/r6*2.+.5); float z=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5453), full=smoothstep(.5,.72,z)*(1.-far*.75);
+    // Old wax is dark, fresh wax pale; runs of it hang down the walls.
+    float old=smoothstep(.3,.72,g2.a*.75+.35*smoothstep(1.4,0.,vO.y)); c=mix(c,c*vec3(.5,.4,.34),old);
+    c*=mix(.34+.24*g2.a,1.06,wall)*(.76+.36*g.b)*(1.-.5*low); rough=mix(.22,.62,wall); em=0.; glow=(1.-wall)*full*(.34+.1*sin(uTime*1.3+z*20.))*(1.-.5*old)+.012;
+  } else if(fl==11){ // Gem: facets of light, brighter towards the edges, with a spark inside.
+    float k=dot(c,vec3(.333)); c=mix(c,tc*(.5+.7*k),vC.a); vec4 h=texture(uDet,vec3(uo*.55+seed,2.)); float vein=smoothstep(.55,.75,h.b*.6+g2.a*.45);
+    glow=(.16+.95*pow(1.-nv0,1.6)+.5*vein*(.6+.4*sin(uTime*1.1+seed*20.+vO.y*3.)))*(.55+.75*smoothstep(-.1,1.2,vO.y)); rough=.1; metal=.0; c*=.5+.35*h.b;
+  } else {
   vec4 pl=texture(uDet,vec3(uo*.3+vec2(.13,.41),4.)); float pk=step(.04,max(vC.a,metal*.4))*(1.-step(.01,em));
   // Here and there a bare replacement plate.
   float bare=smoothstep(.83,.86,pl.w)*full;
@@ -295,12 +325,12 @@ void main(){
   c=mix(c,tc*(.36+.66*dot(c,vec3(.333))),vC.a*(1.-.58*side*full)*(1.-.8*bare));
   // Welded plates with gaps, rivets, vents and hatches; light falls on them from one side.
     c*=mix(1.,(.84+.3*pl.w)*(.5+.5*smoothstep(.12,.5,pl.z))*(1.+((pl.x-.5)*.7+(.5-pl.y)*1.1)*1.5),pk);
-  vec4 g=texture(uDet,vec3(u*.42,2.)), g2=texture(uDet,vec3(u*.13+.31,1.));
-  float dirt=smoothstep(.42,.95,g.a*.62+g2.a*.5), low=smoothstep(.42,0.,vO.y)*.42;
+  float dirt=smoothstep(.42,.95,g.a*.62+g2.a*.5);
   c*=mix(1.,.62,clamp(dirt*.6+low*.7,0.,1.)*(1.-em));
   c=mix(c,vec3(.33,.19,.115),smoothstep(.56,.8,g2.a*.7+g.a*.3+low*.42)*.5*(1.-em)*step(.05,vC.a+metal));
   // Scratches to the bare metal gather around edges and gaps.
   float chip=smoothstep(.7,.78,g.a*.52+g2.b*.32+(1.-smoothstep(.2,.55,pl.z))*.3)*vC.a*.8; c=mix(c,vec3(.6,.58,.54),chip*.75); metal=mix(metal,.9,chip); rough=mix(rough*(.86+.24*pl.w),.35,chip*.6);
+  }
   if(fl==7){ // Cast concrete: slabs, cracks, water stains down the walls.
     vec4 cs=texture(uDet,vec3(uo*.24+.07,6.)); float run=texture(uDet,vec3(uo.x*.31+seed,uo.y*.035,1.)).a; c*=(.42+.72*cs.b)*(.8+.32*cs.a)*(1.+((cs.x-.5)*.7+(.5-cs.y)*1.1)*1.1)*mix(1.,.62+.6*smoothstep(.35,.62,run),side*.8); }
   if(fl==8){ vec2 b=uo*vec2(3.1,6.6); b.x+=.5*mod(floor(b.y),2.); vec2 bi=floor(b), bf=fract(b), fw=fwidth(b); float far=smoothstep(.3,.8,max(fw.x,fw.y)), mo=smoothstep(.03,.1,min(bf.x,1.-bf.x)*2.)*smoothstep(.06,.18,min(bf.y,1.-bf.y)), z=fract(sin(dot(bi,vec2(12.9898,78.233)))*43758.5453); c*=mix(mix(.55,1.,mo)*(.74+.5*z),.9,far)*(.8+.35*g.b); }
@@ -324,13 +354,24 @@ void main(){
   if(fl==4) fli=.35+.65*step(.32,fract(seed*7.3+floor(vO.x*2.1)*.37+floor(vO.z*2.3)*.61));
   if(fl==5) fli=step(.5,fract(uTime*.8+seed));
   float on=(st&16)!=0?.06:1.;
-  if(em>0.) e+=(fl==3?hot(.5+.34*fli*em):vC.rgb*vC.rgb*3.6*em*fli)*on;
+  // What shines through from inside: horn in its own colour, wax like honey, gems in the colour of their owner.
+  if(glow>0.) e+=(fl==10?vec3(1.,.42,.06)*.62:fl==11?tc*tc*3.4+vec3(.05,.08,.1):c*2.2+tc*tc*vC.a*.5)*glow*on;
+  if(em>0.){ vec3 q=vC.rgb*vC.rgb;
+    // Living light is a fluid in a sac: deep in the middle, thin and darker at the rim, with slow clouds in it.
+    if(rc==1&&fl!=3){ float d2=nv0*nv0; q=mix(q*vC.rgb*vC.rgb*.7,q,d2)*(.05+.36*d2)*(.3+1.25*smoothstep(.3,.72,g2.a*.55+.45*texture(uDet,vec3(uo*.8+vec2(0.,uTime*.02),1.)).a)); }
+    e+=(fl==3?hot(.5+.34*fli*em):q*3.6*em*fli)*on; }
   // Forged steel: red-hot when new, embers in the holes when burning.
-  float heat=fH.x; if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
-  if(dmg>=.45){ float cold=tm==10?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*(.8*cold); }
+  float heat=fH.x;
+  // The newborn of the Swarm are still wet, crystals come out of blinding light.
+  if(rc==1){ if(heat>0.){ float w=smoothstep(.2,.75,g2.a*.6+g.b*.5+heat*.35-.15)*min(1.,heat*1.6); e=mix(e,e*vec3(.82,.92,.5)+vec3(.05,.062,.01)*(S*.3+uSkyC),w*.55)+vec3(.42,.5,.1)*w*(.01+.7*f2*fr); } heat=0.; }
+  else if(rc==2){ if(heat>0.) e=mix(e,vec3(.75,1.5,2.4)*(.5+heat),min(1.,heat*heat*.9))+tc*heat*f2; heat=0.; }
+  if(tm==10&&heat<=1.2) heat*=.35+.9*smoothstep(.42,.72,g.a*.5+g2.b*.55);
+  if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
+  if(dmg>=.45&&rc!=0){ if(rc<3) e+=(rc==1?vec3(.32,.62,.05):tc*tc*2.4+.1)*hole*dmg*(.22+.1*sin(uTime*2.3+vO.y*6.))*(tm==10?0.:1.); }
+  else if(dmg>=.45){ float cold=tm==10?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*(.8*cold); }
   if(fS.y>0.) e+=vec3(1.,.85,.6)*fS.y*.55;
 #ifdef CUT
-  float cut=fC.y-vW.y; if(fC.y<900.) e+=hot(smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24);
+  float cut=fC.y-vW.y; if(fC.y<900.){ float q=smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24; e+=rc==2?vec3(.55,1.3,2.3)*q*2.2+tc*q:hot(q); }
   if(fC.x>.5){ float k=fC.x<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }
 #endif
   if(uFlat>.5){ o=vec4(e,1); return; }
@@ -412,6 +453,8 @@ void main(){ float r=length(vU), R=vP.x, t=vP.y; int k=int(vP.z+.5); float w=t/R
   if(k==4){ float q=fract(uTime*.9+vP.w), rr=1.-q*.62; float b=smoothstep(.09,.0,abs(r-rr))*(q)*(1.-q)*4.; float a=b*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.4); return; }  // order ping
   if(k==5){ float an=atan(vU.x,-vU.y)/6.2831853+.5; float b=smoothstep(w+aa,w,abs(r-1.+w)); float a=b*(.16+.84*step(an,vP.w))*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.7); return; }  // progress around a circle
   if(k==6){ if(r>1.) discard; float b=smoothstep(w+aa,w,abs(r-1.+w)), c=smoothstep(w*.8+aa,w*.8,abs(r-1.+vP.w))*step(.02,1.-vP.w); float s6=smoothstep(.45,.55,abs(fract((vU.x+vU.y)*R*.55-uTime*.5)-.5)*2.); float a=min(1.,b+c*.9+.14+.24*s6)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a*(1.+(b+c)*1.6),a); return; }  // danger, closing in
+  if(k==8){ if(r>1.) discard; float a0=atan(vU.y,vU.x), e=.8+.09*sin(a0*3.+vP.w)+.06*sin(a0*7.-vP.w*2.)+.03*sin(a0*13.+uTime*.7); float in_=smoothstep(e,e-.13,r); vec2 q=vX*2.3; float w1=sin(q.x*2.1+uTime*1.1+sin(q.y*1.7))*sin(q.y*2.4-uTime*.9), b=smoothstep(.86,.97,sin(q.x*5.3+vP.w*3.)*sin(q.y*4.7+uTime*.35)*sin(uTime*2.1+q.x+q.y)*.5+.5);
+    float rim=smoothstep(.2,.0,abs(r-e+.07)); vec3 c=vC.rgb*(.28+.16*w1)+vC.rgb*rim*.5+vec3(.8,1.3,.3)*b*.6; float a=in_*vC.a*smoothstep(.2,.8,texture(uFow,vX/uMap).r); if(a<.004) discard; o=vec4(c*a,a*.86); return; }  // puddle of acid
   float s=abs(vU.x), y=vU.y; float ch=smoothstep(.16,.08,abs(s*.62+fract(y*2.-uTime*1.1)*.5-.42))*step(s,.72)*smoothstep(1.,.6,abs(y)); float a=ch*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.5); }`;
 
 /** Persistent marks painted into the map-space decal texture. */
