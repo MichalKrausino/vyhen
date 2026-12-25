@@ -9,11 +9,9 @@ export class Kit {
         this.d = d;
     }
     add(k, parent, x, y, z, w, s, f, alt = -1) {
-        const a = new Mesh(0), b = new Mesh(1);
-        f(a);
-        f(b);
+        const lod = [0, 1, 2].map(l => { const m = new Mesh(l); f(m); return m; });
         const ground = k === 0 /* PK.Body */ && (this.d ? this.d.alt === 0 : true);
-        this.parts.push({ k, parent, x, y, z, w, alt, s, g0: a.build(ground), g1: b.build(false) });
+        this.parts.push({ k, parent, x, y, z, w, alt, s, g: lod.map(m => m.build(ground)) });
         return this.parts.length - 1;
     }
     body(f) { return this.add(0 /* PK.Body */, -1, 0, 0, 0, -1, 0, f); }

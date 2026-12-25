@@ -206,11 +206,11 @@ class App {
         this.screens.open('nastaveni');
         if (!q)
             return;
-        const row = (a, b) => h('div', 'tr', h('span', '', a), h('b', '', b));
+        const ms = (v) => v.toFixed(1).replace('.', ',') + '\u00a0ms', row = (a, b) => h('div', 'tr', h('span', '', a), h('b', '', b));
         const say = q.low >= 50 ? 'Hra poběží plynule i v největších bitvách.' : q.fps >= 40 ? 'Běžně plynulé. V největších bitvách se obraz občas zadrhne.' : 'Velké bitvy tu budou trhat. Zkus v nastavení kvalitu Úsporná.';
         const main = btn('go', () => { this.click(); this.closePanel(); }, h('span', '', 'Hotovo'));
         main.dataset.first = '1';
-        this.show(overlay('b-zk', q.fps + ' snímků za sekundu', h('p', 'sub', say), h('div', 't-g', row('Nejslabší chvíle', q.low + ' snímků za sekundu'), row('Strojů v bitvě', num(q.units)), row('Výpočet na snímek', q.cpu.toFixed(1).replace('.', ',') + '\u00a0ms'), row('Rozlišení obrazu', q.w + '\u00a0×\u00a0' + q.h)), h('div', 'row', main, btn('plain', () => { this.click(); this.test(); }, h('span', '', 'Zopakovat')))));
+        this.show(overlay('b-zk', q.fps + ' snímků za sekundu', h('p', 'sub', say), h('div', 't-g', row('Nejslabší chvíle', q.low + ' snímků za sekundu'), row('Strojů v bitvě', num(q.units)), row('Výpočet na snímek', ms(q.cpu)), q.gpu && row('Grafika na snímek', ms(Object.values(q.gpu).reduce((a, b) => a + b, 0))), row('Rozlišení obrazu', q.w + '\u00a0×\u00a0' + q.h)), q.gpu && h('p', 'txt dim', Object.entries(q.gpu).map(([k, v]) => k + ' ' + ms(v)).join(', ')), h('div', 'row', main, btn('plain', () => { this.click(); this.test(); }, h('span', '', 'Zopakovat')))));
     }
     /* ───────────── Menus ───────────── */
     menu() {

@@ -79,7 +79,7 @@ export class Scene {
     let a = this.mid.get(key);
     if (!a) {
       a = [];
-      for (const p of model(key).parts) { a.push(this.r.addGeo(p.g0)); this.r.addGeo(p.g1); }
+      for (const p of model(key).parts) a.push(this.r.addPart(p.g));
       this.mid.set(key, a);
     }
     return a;
@@ -137,6 +137,9 @@ export class Scene {
     return v;
   }
 
+  /** Detail level for something of radius r: by the size of its parts in real pixels. */
+  private detail(r: number): number { const s = this.cam.scale * this.r.scale; return s > 78 ? 0 : s * (0.6 + r * 0.55) > 21 ? 1 : 2; }
+
   sees(e: Ent, team: number): boolean {
     return this.open || (e.seen & (1 << team)) !== 0 || (e.def.b && (e.known & (1 << team)) !== 0);
   }
@@ -179,7 +182,7 @@ export class Scene {
     }
   }
   private put(mesh: number, m: Float32Array, team: number, heat: number, ghost: number, flash: number, dmg: number, seed: number, scroll: number, cut: number, s = 1, sy = s): void {
-    const d = this.r.inst(mesh), o = this.r.at;
+    const d = this.r.inst(mesh, ghost > 0 || cut < 1000), o = this.r.at;
     d[o] = m[0] * s; d[o + 1] = m[1] * sy; d[o + 2] = m[2] * s; d[o + 3] = m[3];
     d[o + 4] = m[4] * s; d[o + 5] = m[5] * sy; d[o + 6] = m[6] * s; d[o + 7] = m[7];
     d[o + 8] = m[8] * s; d[o + 9] = m[9] * sy; d[o + 10] = m[10] * s; d[o + 11] = m[11];
@@ -195,7 +198,7 @@ export class Scene {
     let h = e.pz + (e.z - e.pz) * a;
     let dd = e.dir - e.pdir;
     if (dd > Math.PI) dd -= Math.PI * 2; else if (dd < -Math.PI) dd += Math.PI * 2;
-    const yaw = e.pdir + dd * a, px = this.cam.scale * d.r, lod = px > 17 ? 0 : 1, close = this.cam.dist < 60;
+    const yaw = e.pdir + dd * a, px = this.cam.scale * d.r, lod = this.detail(d.r), close = this.cam.dist < 60;
     const air = d.nav === Nav.Air && !d.b, spd = Math.hypot(e.vx, e.vy);
     let nx = 0, nz = 0, roll = 0;
     const mx = x - v.lx, mz = z - v.lz, moved = Math.hypot(mx, mz);
@@ -526,7 +529,7 @@ export class Scene {
       for (const p of this.props) p.occ = p.r >= 0.9 ? o[Math.floor(p.z - 0.1) * W + Math.floor(p.x - 0.1)] !== 0 : (o[Math.floor(p.z) * W + Math.floor(p.x)] || o[Math.min(W - 1, Math.floor(p.z + 0.5)) * W + Math.min(W - 1, Math.floor(p.x + 0.5))]) !== 0;
       for (const [id] of this.vis) if (!w.byId[id]) this.vis.delete(id);
     }
-    const m = this.mats[47], lodP = cam.dist > 34 ? 1 : 0;
+    const m = this.mats[47], lodP = this.detail(0.7);
     for (const p of this.props) {
       if (p.occ || !inside(p.x, p.z, p.s) || p.s * cam.scale < 2.2) continue;
       this.root(m, p.x, p.h, p.z, p.a, 0, 0, 0);
@@ -555,7 +558,7 @@ export class Scene {
         if (heat > 0 && Math.random() < dt * 5) r.emit(0, q.x + (Math.random() - 0.5) * d.w * 0.6, q.z + 0.5, q.y + (Math.random() - 0.5) * d.w * 0.6, 0, 1.1, 0, 3, 0.4, 1.8, 0.05, 0.045, 0.04, 0.3, 0, 1);
         continue;
       }
-      const M = model(d.key), ids = this.ids(d.key), lod = cam.scale * d.r > 17 ? 0 : 1;
+      const M = model(d.key), ids = this.ids(d.key), lod = this.detail(d.r);
       this.root(m, q.x, q.z - sink - 0.03 - (M.legs.length ? d.tall * 0.42 : 0), q.y, q.dir, Math.sin(q.id) * 0.16, Math.cos(q.id * 1.7) * 0.16, 0);
       for (let i = 0; i < M.parts.length; i++) {
         const p = M.parts[i];

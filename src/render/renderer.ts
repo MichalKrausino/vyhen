@@ -1,5 +1,5 @@
 // WebGL2 back end: textures, passes and batches. It knows nothing about the game rules.
-import { GL, M4, Prog, invert, lookAt, m4, mul, ortho, program, target, texture } from './gl.js';
+import { GL, M4, Prog, Timer, invert, lookAt, m4, mul, ortho, program, target, texture } from './gl.js';
 import * as S from './shaders.js';
 import type { Geo } from './mesh.js';
 import { COLORS, LOOKS, Look, lin, rgb } from './looks.js';
@@ -73,12 +73,17 @@ export class Renderer {
   wind = [0.7, 0.25, 0.3];
   private fade = 0;
   stats = { draws: 0, tris: 0, inst: 0 };
+  readonly timer: Timer;
 
   constructor(readonly cv: HTMLCanvasElement, quality = 2) {
     const gl = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     if (!gl) throw new Error('WebGL2');
     this.gl = gl;
     this.quality = quality;
+    // Values constant over a triangle come from its first corner. Metal knows no other way, and emulating the default is very slow.
+    const pv = gl.getExtension('WEBGL_provoking_vertex') as { provokingVertexWEBGL(m: number): void; FIRST_VERTEX_CONVENTION_WEBGL: number } | null;
+    pv?.provokingVertexWEBGL(pv.FIRST_VERTEX_CONVENTION_WEBGL);
+    this.timer = new Timer(gl);
     gl.getExtension('EXT_color_buffer_float');
     gl.getExtension('EXT_color_buffer_half_float');
     gl.getExtension('OES_texture_float_linear');
@@ -88,7 +93,9 @@ export class Renderer {
     mk('terrain', S.TERRAIN_VS, S.TERRAIN_FS);
     mk('liquid', S.LIQUID_VS, S.LIQUID_FS);
     mk('mesh', S.MESH_VS, S.MESH_FS);
-    mk('shadow', S.SHADOW_VS, S.SHADOW_FS);
+    mk('meshC', S.MESHC_VS, S.MESHC_FS);
+    mk('shadow', S.SHADOW_VS, S.SHADOWT_FS);
+    mk('shadowC', S.SHADOWC_VS, S.SHADOWC_FS);
     mk('shadowT', S.SHADOWT_VS, S.SHADOWT_FS);
     mk('part', S.PART_VS, S.PART_FS);
     mk('beam', S.BEAM_VS, S.BEAM_FS);
@@ -237,7 +244,16 @@ export class Renderer {
 
   /* ───────────── Meshes ───────────── */
 
-  addGeo(g: Geo): number {
+  /** Three detail levels of one part. Returns the id of the closest one, the others follow. */
+  addPart(g: readonly [Geo, Geo, Geo]): number {
+    const a = this.addGeo(g[0]);
+    this.addGeo(g[1]);
+    const c = this.addGeo(g[2]);
+    this.low[a] = this.low[a + 1] = this.low[c] = c;
+    return a;
+  }
+  private low: number[] = [];
+  private addGeo(g: Geo): number {
     this.geos.push({ first: this.gin, count: g.idx.length, base: this.gvn, n: g.n });
     const ix = new Uint32Array(g.idx.length);
     for (let i = 0; i < ix.length; i++) ix[i] = g.idx[i] + this.gvn;
@@ -261,11 +277,12 @@ export class Renderer {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, x, gl.STATIC_DRAW);
     this.gdirty = false;
   }
-  /** Reserve one instance of a mesh and return where to write its 20 floats. */
-  inst(mesh: number): Float32Array {
-    let b = this.batch[mesh];
-    if (!b) b = this.batch[mesh] = new Floats(INST * 8);
-    if (b.n === 0) this.used.push(mesh);
+  /** Reserve one instance of a mesh and return where to write its 20 floats. `cut`: unfinished or only planned. */
+  inst(mesh: number, cut: boolean): Float32Array {
+    const k = mesh * 2 + (cut ? 1 : 0);
+    let b = this.batch[k];
+    if (!b) b = this.batch[k] = new Floats(INST * 8);
+    if (b.n === 0) this.used.push(k);
     this.at = b.room(INST);
     return b.d;
   }
@@ -519,13 +536,14 @@ export class Renderer {
     mul(this.shM, P, v);
   }
 
-  private drawBatches(p: Prog | null, lodOnly: boolean): void {
+  private some(cut: number): boolean { for (const k of this.used) if ((k & 1) === cut) return true; return false; }
+  private drawBatches(cut: number, shadow: boolean): void {
     const gl = this.gl;
-    void p;
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.ins[this.insI]);
-    for (const m of this.used) {
-      const b = this.batch[m]!, n = b.n / INST, g = this.geos[lodOnly ? m | 1 : m], o = this.offs[m] * 4;
+    for (const k of this.used) {
+      if ((k & 1) !== cut) continue;
+      const b = this.batch[k]!, m = k >> 1, n = b.n / INST, g = this.geos[shadow ? this.low[m] : m], o = this.offs[k] * 4;
       for (let i = 0; i < 5; i++) gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, INST * 4, o + i * 16);
       gl.drawElementsInstanced(gl.TRIANGLES, g.count, gl.UNSIGNED_INT, g.first * 4, n);
       this.stats.draws++;
@@ -621,7 +639,9 @@ export class Renderer {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.CULL_FACE);
+    this.timer.poll();
     if (this.shOn) {
+      this.timer.begin('stíny');
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shF);
       gl.viewport(0, 0, 2048, 2048);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -630,13 +650,17 @@ export class Renderer {
       const q = this.use('shadowT');
       gl.uniformMatrix4fv(q.u.uVP, false, this.shM);
       this.terrainPass(cam, this.shM, Math.max(1, far));
-      const p = this.use('shadow');
-      gl.uniformMatrix4fv(p.u.uVP, false, this.shM);
-      this.drawBatches(p, true);
+      for (const [cut, name] of [[0, 'shadow'], [1, 'shadowC']] as const) if (this.some(cut)) {
+        const p = this.use(name);
+        gl.uniformMatrix4fv(p.u.uVP, false, this.shM);
+        this.drawBatches(cut, true);
+      }
       gl.disable(gl.POLYGON_OFFSET_FILL);
+      this.timer.end();
     }
 
     /* Scene */
+    this.timer.begin('scéna');
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.hdrF);
     gl.viewport(0, 0, this.iw, this.ih);
     const F = this.look.fog;
@@ -645,11 +669,14 @@ export class Renderer {
     gl.enable(gl.CULL_FACE);
     gl.cullFace(gl.BACK);
     gl.frontFace(gl.CCW);
-    let p = this.use('mesh');
-    this.lit(p, cam, cam.vp);
-    gl.uniform3fv(p.u.uTeam, TEAM);
-    gl.uniform1f(p.u.uFlat, 0);
-    this.drawBatches(p, false);
+    let p: Prog;
+    for (const [cut, name] of [[0, 'mesh'], [1, 'meshC']] as const) if (this.some(cut)) {
+      p = this.use(name);
+      this.lit(p, cam, cam.vp);
+      gl.uniform3fv(p.u.uTeam, TEAM);
+      gl.uniform1f(p.u.uFlat, 0);
+      this.drawBatches(cut, false);
+    }
     gl.disable(gl.CULL_FACE);
     p = this.use('terrain');
     this.lit(p, cam, cam.vp);
@@ -708,6 +735,10 @@ export class Renderer {
     gl.bindVertexArray(this.pv);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.pcap);
     this.stats.draws++;
+    // Nobody reads the depth again, so it need not leave the chip.
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+    this.timer.end();
+    this.timer.begin('obraz');
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
@@ -767,6 +798,7 @@ export class Renderer {
       gl.disable(gl.BLEND);
     }
     this.over.n = 0;
+    this.timer.end();
     this.clear();
   }
 
@@ -801,7 +833,7 @@ export class Renderer {
     this.lit(p, cam, cam.vp);
     gl.uniform3fv(p.u.uTeam, TEAM);
     gl.uniform1f(p.u.uFlat, 1);
-    this.drawBatches(p, false);
+    this.drawBatches(0, false);
     this.shOn = on;
     this.look = look;
     gl.disable(gl.CULL_FACE);

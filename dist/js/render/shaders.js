@@ -2,15 +2,22 @@
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DShadow; precision highp sampler2DArray;
 `;
-/** Shared lighting, shadow, heat and fog of war. */
-const LIT = `
-uniform vec3 uEye, uSun, uSunC, uSkyC, uGndC, uFogC;
-uniform float uTime, uShOn;
-uniform mat4 uSM;
-uniform sampler2DShadow uShadow;
+/** Drifting cloud shadows and the fog of war. Smooth enough to be read per corner on machines, per pixel on the ground. */
+const AIR = `
+uniform float uTime;
 uniform sampler2D uFow;
 uniform vec2 uMap;
 uniform sampler2DArray uDet;
+float clouds(vec2 p){ float c=textureLod(uDet,vec3(p*.0062+uTime*.0016,1.),0.).a*.6+textureLod(uDet,vec3(p*.0131-uTime*.0011,0.),0.).a*.4; return mix(.62,1.06,smoothstep(.36,.6,c)); }
+vec2 fow(vec2 p){ vec2 q=p/uMap; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.) return textureLod(uFow,clamp(q,0.,1.),0.).rg*vec2(0.,1.);
+  vec2 e=vec2(.55)/uMap; return (textureLod(uFow,q+e*vec2(1,.4),0.).rg+textureLod(uFow,q+e*vec2(-1,-.4),0.).rg+textureLod(uFow,q+e*vec2(-.4,1),0.).rg+textureLod(uFow,q+e*vec2(.4,-1),0.).rg)*.25; }
+`;
+/** Shared lighting, shadow, heat. */
+const LIT = `${AIR}
+uniform vec3 uEye, uSun, uSunC, uSkyC, uGndC, uFogC;
+uniform float uShOn;
+uniform mat4 uSM;
+uniform sampler2DShadow uShadow;
 vec3 hot(float t){ t=max(t,0.); return vec3(smoothstep(0.,.42,t), smoothstep(.2,.95,t)*.72, smoothstep(.6,1.25,t)*.6)*(t*t*5.5+t*.35); }
 float shade(vec3 p, vec3 n){
   if(uShOn<.5) return 1.;
@@ -22,9 +29,6 @@ float shade(vec3 p, vec3 n){
          +texture(uShadow,vec3(q.xy+vec2(-1.0,.8)*e,q.z))+texture(uShadow,vec3(q.xy+vec2(.6,1.2)*e,q.z));
   return s*.25;
 }
-float clouds(vec2 p){ float c=texture(uDet,vec3(p*.0062+uTime*.0016,1.)).a*.6+texture(uDet,vec3(p*.0131-uTime*.0011,0.)).a*.4; return mix(.62,1.06,smoothstep(.36,.6,c)); }
-vec2 fow(vec2 p){ vec2 q=p/uMap; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.) return texture(uFow,clamp(q,0.,1.)).rg*vec2(0.,1.);
-  vec2 e=vec2(.55)/uMap; return (texture(uFow,q+e*vec2(1,.4)).rg+texture(uFow,q+e*vec2(-1,-.4)).rg+texture(uFow,q+e*vec2(-.4,1)).rg+texture(uFow,q+e*vec2(.4,-1)).rg)*.25; }
 vec3 veil(vec3 c, vec2 f){
   float v=smoothstep(.12,.88,f.x), e=smoothstep(.1,.85,f.y);
   float l=dot(c,vec3(.3,.55,.15));
@@ -157,22 +161,44 @@ void main(){
 const INST = `
 layout(location=4) in vec4 i0; layout(location=5) in vec4 i1; layout(location=6) in vec4 i2; layout(location=7) in vec4 iA; layout(location=8) in vec4 iB;
 `;
-export const MESH_VS = `${HEAD}
+/**
+ * iA: team, heat, ghost, flash. iB: damage, seed, scroll, build height.
+ * Everything constant over a triangle travels packed in four integers: phones and Macs with Apple chips store
+ * all corner data of the whole picture before they start painting, so its size decides the speed.
+ * Only unfinished or planned things use the CUT variant, because `discard` switches off hidden surface removal.
+ */
+const meshVs = (cut) => `${HEAD}${cut ? '#define CUT\n' : ''}
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 aM; ${INST}
-uniform mat4 uVP; ${LIGHTS}
-out vec3 vW, vN, vO, vL; out vec4 vC; out float vA; flat out vec4 fA, fB; flat out vec4 fM;
-void main(){ vec4 p=vec4(aP,1); vW=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vN=vec3(dot(i0.xyz,aN.xyz),dot(i1.xyz,aN.xyz),dot(i2.xyz,aN.xyz)); vO=aP; vC=aC; vA=aN.w; fM=aM; fA=iA; fB=iB; vL=points(vW,normalize(vN)); gl_Position=uVP*vec4(vW,1); }`;
-/** iA: team, heat, ghost, flash. iB: damage, seed, scroll, build height. */
-export const MESH_FS = `${HEAD}${LIT}
-in vec3 vW, vN, vO, vL; in vec4 vC; in float vA; flat in vec4 fA, fB; flat in vec4 fM; out vec4 o;
+uniform mat4 uVP; ${AIR}${LIGHTS}
+out vec3 vW, vN, vL, vF; out vec4 vO; flat out uvec4 fI;
+#ifdef CUT
+flat out vec2 fC;
+#endif
+uint pk(vec4 v){ uvec4 u=uvec4(clamp(v,0.,1.)*255.+.5); return u.x|(u.y<<8)|(u.z<<16)|(u.w<<24); }
+void main(){ vec4 p=vec4(aP,1); vW=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vN=vec3(dot(i0.xyz,aN.xyz),dot(i1.xyz,aN.xyz),dot(i2.xyz,aN.xyz)); vO=vec4(aP,aN.w);
+  vL=points(vW,normalize(vN)); vF=vec3(fow(vW.xz),clouds(vW.xz));
+  fI=uvec4(pk(aC),pk(aM),pk(vec4((iA.x+(iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y))),packHalf2x16(vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182))));
+#ifdef CUT
+  fC=vec2(iA.z,iB.w);
+#endif
+  gl_Position=uVP*vec4(vW,1); }`;
+const meshFs = (cut) => `${HEAD}${cut ? '#define CUT\n' : ''}${LIT}
+in vec3 vW, vN, vL, vF; in vec4 vO; flat in uvec4 fI; out vec4 o;
+#ifdef CUT
+flat in vec2 fC;
+#endif
 uniform vec3 uTeam[12]; uniform float uFlat;
+vec4 un(uint p){ return vec4(p&255u,(p>>8)&255u,(p>>16)&255u,p>>24)/255.; }
 float ggx(float nh,float r){ float a=r*r,a2=a*a,d=nh*nh*(a2-1.)+1.; return a2/(3.1416*d*d+.0001); }
 void main(){
-  if(vW.y>fB.w) discard;
+#ifdef CUT
+  if(vW.y>fC.y) discard;
+#endif
+  vec4 vC=un(fI.x), fM=un(fI.y), fS=un(fI.z); vec2 fH=unpackHalf2x16(fI.w); int st=int(fS.x*255.+.5), tm=st&15; float vA=vO.w;
   vec3 n=normalize(vN), v=normalize(uEye-vW); int fl=int(fM.w*255.+.5);
-  float rough=fM.x, metal=fM.y, em=fM.z, seed=fB.y;
-  vec3 c=vC.rgb, tc=uTeam[int(fA.x+.5)];
-  vec3 an=abs(n); vec3 op=vO+seed*3.7; vec2 u=an.y>.6?op.xz:an.x>.6?op.zy:op.xy, uo=an.y>.6?vO.xz:an.x>.6?vO.zy:vO.xy;
+  float rough=fM.x, metal=fM.y, em=fM.z, seed=fS.w;
+  vec3 c=vC.rgb, tc=uTeam[tm];
+  vec3 an=abs(n); vec3 op=vO.xyz+seed*3.7; vec2 u=an.y>.6?op.xz:an.x>.6?op.zy:op.xy, uo=an.y>.6?vO.xz:an.x>.6?vO.zy:vO.xy;
   // Welded panels: seams and slightly different shades of paint.
   vec2 pc=uo*2.3+vec2(0.,step(1.,mod(floor(uo.x*2.3),2.))*.5), pf=abs(fract(pc)-.5); float seam=smoothstep(.485,.5,max(pf.x,pf.y))*step(.04,max(vC.a,metal*.4)), pn=fract(sin(dot(floor(pc),vec2(12.7,78.2)))*437.5);
   float tl=dot(tc,vec3(.3,.59,.11)); tc=mix(vec3(tl),tc,.86);
@@ -182,37 +208,43 @@ void main(){
   c*=mix(1.,.58,clamp(dirt*.75+low*.6,0.,1.)*(1.-em));
   c=mix(c,vec3(.33,.19,.115),smoothstep(.52,.76,g2.a*.7+g.a*.3+low*.45)*.55*(1.-em)*step(.05,vC.a+metal));
   float chip=smoothstep(.6,.66,g.a*.55+g2.b*.3+g2.a*.2)*vC.a*.85; c=mix(c,vec3(.52,.5,.47),chip*.7); metal=mix(metal,.9,chip); rough=mix(rough,.35,chip*.6);
-  if(fl==1){ float s=fract((vO.x*(vO.y>.17?-1.:1.)+fB.z)*5.5); c*=.45+.9*smoothstep(.12,.3,s)*smoothstep(1.,.82,s); }
+  if(fl==1){ float s=fract((vO.x*(vO.y>.17?-1.:1.)+fH.y)*5.5); c*=.45+.9*smoothstep(.12,.3,s)*smoothstep(1.,.82,s); }
   if(fl==2){ float s=step(.5,fract((vO.x+vO.y+vO.z)*4.6)); c=mix(vec3(.09,.085,.08),vec3(.86,.6,.1),s)*(.75+.3*g.b); em=0.; }
   if(fl==6){ metal=1.; rough=.12; }
   c*=c;
-  float dmg=fB.x; float hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9*step(.02,dmg));
+  float dmg=fS.z; float hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9*step(.02,dmg));
   float ao=vA*vA*.35+vA*.65, sh=shade(vW,n), nl=max(dot(n,uSun),0.);
   vec3 h=normalize(v+uSun), f0=mix(vec3(.04),c,metal); float nh=max(dot(n,h),0.),nv=max(dot(n,v),.05);
   vec3 F=f0+(1.-f0)*pow(1.-max(dot(h,v),0.),5.);
   vec3 dif=c*(1.-metal*.72);
-  vec3 S=uSunC*nl*sh*clouds(vW.xz);
+  vec3 S=uSunC*nl*sh*vF.z;
   vec3 rf=reflect(-v,n); vec3 env=mix(uGndC*.55,mix(uFogC*.85,uSkyC*1.9,smoothstep(0.,.7,rf.y)),smoothstep(-.25,.2,rf.y));
   vec3 e=dif*(S+mix(uGndC,uSkyC,n.y*.5+.5)*ao+vL)+min(ggx(nh,max(rough,.16)),24.)*F*S*.25+env*(f0+(1.-rough)*.12*pow(1.-nv,3.))*ao*(1.-rough*.62);
   float fli=1.;
   if(fl==3) fli=.72+.28*sin(uTime*7.+seed*40.+vO.x*5.)*sin(uTime*11.3+vO.z*7.);
   if(fl==4) fli=.35+.65*step(.32,fract(seed*7.3+floor(vO.x*2.1)*.37+floor(vO.z*2.3)*.61));
   if(fl==5) fli=step(.5,fract(uTime*.8+seed));
-  float on=fA.w<-.5?.06:1.;
+  float on=st>15?.06:1.;
   if(em>0.) e+=(fl==3?hot(.5+.34*fli*em):vC.rgb*vC.rgb*3.6*em*fli)*on;
   // Forged steel: red-hot when new, embers in the holes when burning.
-  float heat=fA.y; if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fB.z)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
-  float cold=abs(fA.x-10.)<.5?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*step(.45,dmg)*.8*cold;
-  float cut=fB.w-vW.y; if(fB.w<900.) e+=hot(smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24);
-  e+=vec3(1.,.85,.6)*max(fA.w,0.)*.55;
-  if(fA.z>.5){ float k=fA.z<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }
+  float heat=fH.x; if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
+  float cold=tm==10?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*step(.45,dmg)*.8*cold;
+  e+=vec3(1.,.85,.6)*fS.y*.55;
+#ifdef CUT
+  float cut=fC.y-vW.y; if(fC.y<900.) e+=hot(smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24);
+  if(fC.x>.5){ float k=fC.x<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }
+#endif
   if(uFlat>.5){ o=vec4(e,1); return; }
-  e=haze(e,vW); e=veil(e,fow(vW.xz)); o=vec4(e,1);
+  e=haze(e,vW); e=veil(e,vF.xy); o=vec4(e,1);
 }`;
+export const MESH_VS = meshVs(false), MESH_FS = meshFs(false), MESHC_VS = meshVs(true), MESHC_FS = meshFs(true);
 export const SHADOW_VS = `${HEAD}
+layout(location=0) in vec3 aP; ${INST} uniform mat4 uVP;
+void main(){ vec4 p=vec4(aP,1); gl_Position=uVP*vec4(dot(i0,p),dot(i1,p),dot(i2,p),1); }`;
+export const SHADOWC_VS = `${HEAD}
 layout(location=0) in vec3 aP; ${INST} uniform mat4 uVP; out float vC;
 void main(){ vec4 p=vec4(aP,1); vec3 w=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vC=iB.w-w.y+(iA.z>.5?-1e4:0.); gl_Position=uVP*vec4(w,1); }`;
-export const SHADOW_FS = `${HEAD} in float vC; void main(){ if(vC<0.) discard; }`;
+export const SHADOWC_FS = `${HEAD} in float vC; void main(){ if(vC<0.) discard; }`;
 export const SHADOWT_VS = `${HEAD}
 layout(location=0) in vec3 aP; uniform mat4 uVP; void main(){ gl_Position=uVP*vec4(aP,1); }`;
 export const SHADOWT_FS = `${HEAD} void main(){}`;

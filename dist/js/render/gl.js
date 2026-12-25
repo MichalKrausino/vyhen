@@ -50,6 +50,55 @@ export function target(gl, tex, depth) {
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     return f;
 }
+/** How long the graphics chip works on each pass. Only measures while switched on, and only where the browser allows it. */
+export class Timer {
+    gl;
+    on = false;
+    sum = {};
+    n = {};
+    ext;
+    wait = [];
+    run = false;
+    constructor(gl) {
+        this.gl = gl;
+        this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    }
+    start() { this.on = !!this.ext; this.sum = {}; this.n = {}; }
+    begin(k) {
+        if (!this.on || this.wait.length > 90)
+            return;
+        const q = this.gl.createQuery();
+        this.gl.beginQuery(this.ext.TIME_ELAPSED_EXT, q);
+        this.wait.push({ k, q });
+        this.run = true;
+    }
+    end() { if (this.run) {
+        this.gl.endQuery(this.ext.TIME_ELAPSED_EXT);
+        this.run = false;
+    } }
+    poll() {
+        const gl = this.gl;
+        while (this.wait.length) {
+            const { k, q } = this.wait[0];
+            if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE))
+                return;
+            if (!gl.getParameter(this.ext.GPU_DISJOINT_EXT)) {
+                this.sum[k] = (this.sum[k] ?? 0) + gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+                this.n[k] = (this.n[k] ?? 0) + 1;
+            }
+            gl.deleteQuery(q);
+            this.wait.shift();
+        }
+    }
+    /** Average milliseconds per frame of every pass. */
+    stop() {
+        this.on = false;
+        const o = {};
+        for (const k in this.sum)
+            o[k] = this.sum[k] / this.n[k];
+        return Object.keys(o).length ? o : null;
+    }
+}
 export const m4 = () => new Float32Array(16);
 export function mul(o, a, b) {
     for (let c = 0; c < 4; c++)

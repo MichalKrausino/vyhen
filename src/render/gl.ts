@@ -54,6 +54,43 @@ export function target(gl: GL, tex: WebGLTexture, depth?: WebGLRenderbuffer | nu
   return f;
 }
 
+/** How long the graphics chip works on each pass. Only measures while switched on, and only where the browser allows it. */
+export class Timer {
+  on = false;
+  sum: Record<string, number> = {};
+  private n: Record<string, number> = {};
+  private ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+  private wait: { k: string; q: WebGLQuery }[] = [];
+  private run = false;
+  constructor(readonly gl: GL) { this.ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null; }
+  start(): void { this.on = !!this.ext; this.sum = {}; this.n = {}; }
+  begin(k: string): void {
+    if (!this.on || this.wait.length > 90) return;
+    const q = this.gl.createQuery()!;
+    this.gl.beginQuery(this.ext!.TIME_ELAPSED_EXT, q);
+    this.wait.push({ k, q });
+    this.run = true;
+  }
+  end(): void { if (this.run) { this.gl.endQuery(this.ext!.TIME_ELAPSED_EXT); this.run = false; } }
+  poll(): void {
+    const gl = this.gl;
+    while (this.wait.length) {
+      const { k, q } = this.wait[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) return;
+      if (!gl.getParameter(this.ext!.GPU_DISJOINT_EXT)) { this.sum[k] = (this.sum[k] ?? 0) + (gl.getQueryParameter(q, gl.QUERY_RESULT) as number) / 1e6; this.n[k] = (this.n[k] ?? 0) + 1; }
+      gl.deleteQuery(q);
+      this.wait.shift();
+    }
+  }
+  /** Average milliseconds per frame of every pass. */
+  stop(): Record<string, number> | null {
+    this.on = false;
+    const o: Record<string, number> = {};
+    for (const k in this.sum) o[k] = this.sum[k] / this.n[k];
+    return Object.keys(o).length ? o : null;
+  }
+}
+
 /* ───────────── Matrices (column major) ───────────── */
 
 export type M4 = Float32Array;

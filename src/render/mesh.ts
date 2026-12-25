@@ -62,7 +62,12 @@ export class Mesh {
   private st: number[][] = [];
   /** Current transform, 3x4 row major. */
   private t = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+  /** Detail: 0 close-up, 1 the usual view, 2 from afar and for shadows. */
   constructor(readonly lod: number) {}
+  /** Too small to matter in the usual view. */
+  private tiny(...q: number[]): boolean { return this.lod === 1 && Math.max(...q) * this.big() < 0.085; }
+  /** Size of one unit after the current transform. */
+  private big(): number { const t = this.t; return Math.max(Math.hypot(t[0], t[4], t[8]), Math.hypot(t[1], t[5], t[9]), Math.hypot(t[2], t[6], t[10])); }
 
   mat(m: Mat): this { this.cur = m; return this; }
   push(): this { this.st.push(this.t.slice()); return this; }
@@ -84,7 +89,7 @@ export class Mesh {
   /** Run for the right side and mirrored for the left side. */
   both(f: (s: 1 | -1) => void): this { f(1); f(-1); return this; }
   /** Small details, left out of the distant model. */
-  fine(f: () => void): this { if (this.lod === 0) f(); return this; }
+  fine(f: () => void): this { if (this.lod < 2) f(); return this; }
   ring(n: number, f: (i: number, a: number) => void): this {
     for (let i = 0; i < n; i++) { this.push().yaw((i / n) * Math.PI * 2); f(i, (i / n) * Math.PI * 2); this.pop(); }
     return this;
@@ -120,12 +125,15 @@ export class Mesh {
   }
 
   box(x: number, y: number, z: number, lx: number, ly: number, lz: number, o: BoxOpt = {}): this {
+    if (this.tiny(lx, ly, lz)) return this;
     this.push().move(x, y, z);
     if (o.ry) this.yaw(o.ry);
     if (o.rz) this.pitch(o.rz);
     if (o.rx) this.roll(o.rx);
     const hx = lx / 2, hz = lz / 2, tx = hx * (o.tx ?? 1), tz = hz * (o.tz ?? 1), sx = o.sx ?? 0, sz = o.sz ?? 0;
-    const b = this.lod ? 0 : Math.min(o.b ?? Math.min(lx, ly, lz) * 0.12, Math.min(lx, ly, lz) * 0.45);
+    // The usual view keeps worn edges only on the big plates, where they catch light.
+    const plate = this.lod === 0 || (this.lod === 1 && Math.min(lx, ly, lz) > 0.15 && Math.max(lx, ly, lz) > 0.42);
+    const b = plate ? Math.min(o.b ?? Math.min(lx, ly, lz) * 0.12, Math.min(lx, ly, lz) * 0.45) : 0;
     // Corners: bottom 0-3, top 4-7, counter-clockwise from above starting at -x,-z.
     const C: V3[] = [
       [-hx, 0, -hz], [hx, 0, -hz], [hx, 0, hz], [-hx, 0, hz],
@@ -176,7 +184,7 @@ export class Mesh {
   /** Side profile (points x,y counter-clockwise when seen from the right) extruded across the width. */
   prism(pts: readonly (readonly [number, number])[], z0: number, z1: number, b = 0.03, inset = 1): this {
     const n = pts.length;
-    if (this.lod) b = 0;
+    if (this.lod === 2 || (this.lod === 1 && z1 - z0 < 0.3)) b = 0;
     let cx = 0, cy = 0;
     for (const p of pts) { cx += p[0] / n; cy += p[1] / n; }
     const ip = pts.map(p => { const dx = cx - p[0], dy = cy - p[1], l = Math.hypot(dx, dy) || 1, k = Math.min(b * 1.3, l * 0.4) / l; return [p[0] + dx * k, p[1] + dy * k] as const; });
@@ -207,8 +215,9 @@ export class Mesh {
   }
 
   cyl(x: number, y: number, z: number, r: number, h: number, o: CylOpt = {}): this {
-    const n0 = o.seg ?? (r > 0.6 ? 20 : r > 0.2 ? 14 : 10), n = this.lod ? Math.max(5, Math.ceil(n0 / 2)) : n0, r2 = o.r2 ?? r;
-    const b = this.lod ? 0 : o.b ?? Math.min(r, r2, h) * 0.12;
+    const n0 = o.seg ?? (r > 0.6 ? 20 : r > 0.2 ? 14 : 10), n = this.lod === 2 ? Math.max(5, Math.ceil(n0 / 2)) : this.lod ? Math.max(6, Math.ceil(n0 * (r > 0.3 ? 0.8 : 0.6))) : n0, r2 = o.r2 ?? r;
+    if (this.tiny(r * 2, r2 * 2, h)) return this;
+    const b = this.lod === 2 || (this.lod === 1 && r < 0.4) ? 0 : o.b ?? Math.min(r, r2, h) * 0.12;
     this.push().move(x, y, z);
     if (o.ry) this.yaw(o.ry);
     if (o.rz) this.pitch(o.rz);
@@ -237,7 +246,8 @@ export class Mesh {
   }
 
   dome(x: number, y: number, z: number, r: number, o: { sy?: number; seg?: number; rings?: number; full?: boolean } = {}): this {
-    const n = this.lod ? 7 : o.seg ?? 14, m = this.lod ? 2 : o.rings ?? 4, sy = o.sy ?? 1, a0 = o.full ? -Math.PI / 2 : 0;
+    if (this.tiny(r * 2)) return this;
+    const n = this.lod === 2 ? 7 : this.lod ? Math.min(o.seg ?? 14, r > 0.5 ? 14 : 9) : o.seg ?? 14, m = this.lod === 2 ? 2 : this.lod ? Math.min(o.rings ?? 4, 3) : o.rings ?? 4, sy = o.sy ?? 1, a0 = o.full ? -Math.PI / 2 : 0;
     this.push().move(x, y, z);
     const o0 = this.xf([0, 0, 0]), idx: number[][] = [];
     for (let j = 0; j <= m; j++) {
@@ -264,7 +274,7 @@ export class Mesh {
 
   /** Caterpillar track: loop between x0 and x1, on the side z. */
   tread(x0: number, x1: number, z: number, w: number, h: number, wheels = 5, y = 0): this {
-    const r = h / 2, pts: [number, number][] = [], k = this.lod ? 2 : 4;
+    const r = h / 2, pts: [number, number][] = [], k = 4 - this.lod;
     for (let i = 0; i <= k; i++) { const a = -Math.PI / 2 + (Math.PI * i) / k; pts.push([x1 - r + Math.cos(a) * r, y + r + Math.sin(a) * r]); }
     for (let i = 0; i <= k; i++) { const a = Math.PI / 2 + (Math.PI * i) / k; pts.push([x0 + r + Math.cos(a) * r, y + r + Math.sin(a) * r]); }
     this.mat(M.track).prism(pts, z - w / 2, z + w / 2, 0.02);
@@ -298,7 +308,8 @@ export class Mesh {
 
   /** Row of slats, good for radiators and vents. */
   grille(x: number, y: number, z: number, lx: number, lz: number, n: number, h = 0.03, along: 'x' | 'z' = 'x'): this {
-    if (this.lod) return this;
+    if (this.lod === 2) return this;
+    if (this.lod) n = Math.min(n, 5);
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n - 0.5;
       if (along === 'x') this.box(x + f * lx, y, z, (lx / n) * 0.5, h, lz, { b: 0.004 });
@@ -345,7 +356,7 @@ export class Mesh {
   /** Ambient occlusion per vertex: march short rays through a voxelised copy of the model. */
   private occlusion(ground: boolean): Float32Array {
     const n = this.p.length / 3, ao = new Float32Array(n).fill(1);
-    if (this.lod || !n) return ao;
+    if (!n) return ao;
     const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], this.p[i * 3 + k]); hi[k] = Math.max(hi[k], this.p[i * 3 + k]); }
     const s = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 26 || 1, d = [0, 1, 2].map(k => Math.ceil((hi[k] - lo[k]) / s) + 1), g = new Uint8Array(d[0] * d[1] * d[2]);

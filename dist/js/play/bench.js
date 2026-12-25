@@ -34,6 +34,7 @@ export class Bench {
         this.cz = (a.y + b.y) / 2;
         this.fly();
         m.rig.jump(m.rig.x, m.rig.z, m.rig.d, true);
+        m.r.timer.start();
     }
     get part() { return Math.min(1, this.t / LONG); }
     /** From the commander's view down among the machines and back. */
@@ -56,6 +57,7 @@ export class Bench {
         if (this.t < LONG)
             return null;
         const s = [...this.ms].sort((a, b) => a - b), n = s.length, c = this.m.cam;
-        return { fps: Math.round(1000 / (s.reduce((a, b) => a + b, 0) / n)), low: Math.round(1000 / s[Math.min(n - 1, Math.floor(n * 0.95))]), units: this.units, cpu: this.cpu / n, w: Math.round(c.w * this.m.r.scale), h: Math.round(c.h * this.m.r.scale) };
+        const gpu = this.m.r.timer.stop();
+        return { gpu, fps: Math.round(1000 / (s.reduce((a, b) => a + b, 0) / n)), low: Math.round(1000 / s[Math.min(n - 1, Math.floor(n * 0.95))]), units: this.units, cpu: this.cpu / n, w: Math.round(c.w * this.m.r.scale), h: Math.round(c.h * this.m.r.scale) };
     }
 }

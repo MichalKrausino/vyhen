@@ -43,9 +43,14 @@ export class Mesh {
     st = [];
     /** Current transform, 3x4 row major. */
     t = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+    /** Detail: 0 close-up, 1 the usual view, 2 from afar and for shadows. */
     constructor(lod) {
         this.lod = lod;
     }
+    /** Too small to matter in the usual view. */
+    tiny(...q) { return this.lod === 1 && Math.max(...q) * this.big() < 0.085; }
+    /** Size of one unit after the current transform. */
+    big() { const t = this.t; return Math.max(Math.hypot(t[0], t[4], t[8]), Math.hypot(t[1], t[5], t[9]), Math.hypot(t[2], t[6], t[10])); }
     mat(m) { this.cur = m; return this; }
     push() { this.st.push(this.t.slice()); return this; }
     pop() { this.t = this.st.pop(); return this; }
@@ -67,7 +72,7 @@ export class Mesh {
     /** Run for the right side and mirrored for the left side. */
     both(f) { f(1); f(-1); return this; }
     /** Small details, left out of the distant model. */
-    fine(f) { if (this.lod === 0)
+    fine(f) { if (this.lod < 2)
         f(); return this; }
     ring(n, f) {
         for (let i = 0; i < n; i++) {
@@ -110,6 +115,8 @@ export class Mesh {
             this.ix.push(s[0], s[i - 1], s[i]);
     }
     box(x, y, z, lx, ly, lz, o = {}) {
+        if (this.tiny(lx, ly, lz))
+            return this;
         this.push().move(x, y, z);
         if (o.ry)
             this.yaw(o.ry);
@@ -118,7 +125,9 @@ export class Mesh {
         if (o.rx)
             this.roll(o.rx);
         const hx = lx / 2, hz = lz / 2, tx = hx * (o.tx ?? 1), tz = hz * (o.tz ?? 1), sx = o.sx ?? 0, sz = o.sz ?? 0;
-        const b = this.lod ? 0 : Math.min(o.b ?? Math.min(lx, ly, lz) * 0.12, Math.min(lx, ly, lz) * 0.45);
+        // The usual view keeps worn edges only on the big plates, where they catch light.
+        const plate = this.lod === 0 || (this.lod === 1 && Math.min(lx, ly, lz) > 0.15 && Math.max(lx, ly, lz) > 0.42);
+        const b = plate ? Math.min(o.b ?? Math.min(lx, ly, lz) * 0.12, Math.min(lx, ly, lz) * 0.45) : 0;
         // Corners: bottom 0-3, top 4-7, counter-clockwise from above starting at -x,-z.
         const C = [
             [-hx, 0, -hz], [hx, 0, -hz], [hx, 0, hz], [-hx, 0, hz],
@@ -178,7 +187,7 @@ export class Mesh {
     /** Side profile (points x,y counter-clockwise when seen from the right) extruded across the width. */
     prism(pts, z0, z1, b = 0.03, inset = 1) {
         const n = pts.length;
-        if (this.lod)
+        if (this.lod === 2 || (this.lod === 1 && z1 - z0 < 0.3))
             b = 0;
         let cx = 0, cy = 0;
         for (const p of pts) {
@@ -217,8 +226,10 @@ export class Mesh {
         this.prims.push({ c, x: d([x + 1, y, z], ex), y: d([x, y + 1, z], ey), z: d([x, y, z + 1], ez) });
     }
     cyl(x, y, z, r, h, o = {}) {
-        const n0 = o.seg ?? (r > 0.6 ? 20 : r > 0.2 ? 14 : 10), n = this.lod ? Math.max(5, Math.ceil(n0 / 2)) : n0, r2 = o.r2 ?? r;
-        const b = this.lod ? 0 : o.b ?? Math.min(r, r2, h) * 0.12;
+        const n0 = o.seg ?? (r > 0.6 ? 20 : r > 0.2 ? 14 : 10), n = this.lod === 2 ? Math.max(5, Math.ceil(n0 / 2)) : this.lod ? Math.max(6, Math.ceil(n0 * (r > 0.3 ? 0.8 : 0.6))) : n0, r2 = o.r2 ?? r;
+        if (this.tiny(r * 2, r2 * 2, h))
+            return this;
+        const b = this.lod === 2 || (this.lod === 1 && r < 0.4) ? 0 : o.b ?? Math.min(r, r2, h) * 0.12;
         this.push().move(x, y, z);
         if (o.ry)
             this.yaw(o.ry);
@@ -257,7 +268,9 @@ export class Mesh {
         return this.pop();
     }
     dome(x, y, z, r, o = {}) {
-        const n = this.lod ? 7 : o.seg ?? 14, m = this.lod ? 2 : o.rings ?? 4, sy = o.sy ?? 1, a0 = o.full ? -Math.PI / 2 : 0;
+        if (this.tiny(r * 2))
+            return this;
+        const n = this.lod === 2 ? 7 : this.lod ? Math.min(o.seg ?? 14, r > 0.5 ? 14 : 9) : o.seg ?? 14, m = this.lod === 2 ? 2 : this.lod ? Math.min(o.rings ?? 4, 3) : o.rings ?? 4, sy = o.sy ?? 1, a0 = o.full ? -Math.PI / 2 : 0;
         this.push().move(x, y, z);
         const o0 = this.xf([0, 0, 0]), idx = [];
         for (let j = 0; j <= m; j++) {
@@ -287,7 +300,7 @@ export class Mesh {
     }
     /** Caterpillar track: loop between x0 and x1, on the side z. */
     tread(x0, x1, z, w, h, wheels = 5, y = 0) {
-        const r = h / 2, pts = [], k = this.lod ? 2 : 4;
+        const r = h / 2, pts = [], k = 4 - this.lod;
         for (let i = 0; i <= k; i++) {
             const a = -Math.PI / 2 + (Math.PI * i) / k;
             pts.push([x1 - r + Math.cos(a) * r, y + r + Math.sin(a) * r]);
@@ -325,8 +338,10 @@ export class Mesh {
     }
     /** Row of slats, good for radiators and vents. */
     grille(x, y, z, lx, lz, n, h = 0.03, along = 'x') {
-        if (this.lod)
+        if (this.lod === 2)
             return this;
+        if (this.lod)
+            n = Math.min(n, 5);
         for (let i = 0; i < n; i++) {
             const f = (i + 0.5) / n - 0.5;
             if (along === 'x')
@@ -387,7 +402,7 @@ export class Mesh {
     /** Ambient occlusion per vertex: march short rays through a voxelised copy of the model. */
     occlusion(ground) {
         const n = this.p.length / 3, ao = new Float32Array(n).fill(1);
-        if (this.lod || !n)
+        if (!n)
             return ao;
         const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
         for (let i = 0; i < n; i++)

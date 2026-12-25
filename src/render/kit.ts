@@ -12,8 +12,8 @@ export interface Part {
   alt: number;
   /** Spin speed, recoil distance or leg index. */
   s: number;
-  g0: Geo;
-  g1: Geo;
+  /** Detail levels: close-up, usual view, far away. */
+  g: [Geo, Geo, Geo];
 }
 export interface Leg { hx: number; hy: number; hz: number; fx: number; fz: number; l1: number; l2: number; ph: number }
 export interface Model { parts: Part[]; legs: Leg[] }
@@ -25,11 +25,9 @@ export class Kit {
   legs: Leg[] = [];
   constructor(readonly d: Def | null) {}
   private add(k: PK, parent: number, x: number, y: number, z: number, w: number, s: number, f: Fn, alt = -1): number {
-    const a = new Mesh(0), b = new Mesh(1);
-    f(a);
-    f(b);
+    const lod = [0, 1, 2].map(l => { const m = new Mesh(l); f(m); return m; });
     const ground = k === PK.Body && (this.d ? this.d.alt === 0 : true);
-    this.parts.push({ k, parent, x, y, z, w, alt, s, g0: a.build(ground), g1: b.build(false) });
+    this.parts.push({ k, parent, x, y, z, w, alt, s, g: lod.map(m => m.build(ground)) as [Geo, Geo, Geo] });
     return this.parts.length - 1;
   }
   body(f: Fn): number { return this.add(PK.Body, -1, 0, 0, 0, -1, 0, f); }
