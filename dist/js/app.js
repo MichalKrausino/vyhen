@@ -2,6 +2,7 @@
 import { Sound } from './audio/sound.js';
 import { Cloud } from './net/cloud.js';
 import { Duo } from './net/duo.js';
+import { Bench, benchWorld } from './play/bench.js';
 import { Match } from './play/match.js';
 import { Session, Solo } from './play/session.js';
 import { Camera } from './render/camera.js';
@@ -13,7 +14,7 @@ import { BIOME_NAMES } from './sim/map.js';
 import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import { World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
-import { btn, clock, h } from './ui/dom.js';
+import { btn, clock, h, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
 import { S, onSettings, save, store } from './ui/settings.js';
@@ -52,7 +53,9 @@ class App {
             this.snd.sleep();
             this.saveNow();
             this.autosave();
-            if (this.match?.s.src.solo && !this.panel)
+            if (this.bench)
+                this.benchEnd(null);
+            else if (this.match?.s.src.solo && !this.panel)
                 this.pause();
         }
         else
@@ -135,6 +138,7 @@ class App {
         }
         const raw = (t - this.last) / 1000, dt = Math.min(0.1, Math.max(0.001, raw));
         this.last = t;
+        const c0 = performance.now();
         this.P.tick(this.match ? 2 : 1);
         if (this.pair.active)
             this.pair.tick();
@@ -145,6 +149,13 @@ class App {
         this.snd.tick(dt, this.sc.steps);
         this.r.render(this.cam, dt, true);
         this.pace(raw * 1000);
+        if (this.bench) {
+            this.benchBar.style.transform = `scaleX(${this.bench.part.toFixed(3)})`;
+            const q = this.bench.frame(raw * 1000, performance.now() - c0);
+            if (q)
+                this.benchEnd(q);
+            return;
+        }
         if (this.match && !this.match.over && t - this.saveT > 45000) {
             this.saveT = t;
             this.autosave();
@@ -177,8 +188,33 @@ class App {
             this.size();
         }
     }
+    /* ───────────── Performance test ───────────── */
+    bench = null;
+    benchBar = null;
+    test() {
+        this.play(benchWorld(S.color), 0, new Solo(0));
+        const m = this.match;
+        this.bench = new Bench(m);
+        m.input.on = false;
+        m.hud.root.hidden = true;
+        this.benchBar = h('span', 'fill');
+        this.ui.append(h('div', 'zk', h('span', '', 'Zkouška výkonu'), h('span', 'meter', this.benchBar), btn('plain', () => { this.click(); this.benchEnd(null); }, 'Zrušit')));
+    }
+    benchEnd(q) {
+        this.bench = null;
+        this.menu();
+        this.screens.open('nastaveni');
+        if (!q)
+            return;
+        const row = (a, b) => h('div', 'tr', h('span', '', a), h('b', '', b));
+        const say = q.low >= 50 ? 'Hra poběží plynule i v největších bitvách.' : q.fps >= 40 ? 'Běžně plynulé. V největších bitvách se obraz občas zadrhne.' : 'Velké bitvy tu budou trhat. Zkus v nastavení kvalitu Úsporná.';
+        const main = btn('go', () => { this.click(); this.closePanel(); }, h('span', '', 'Hotovo'));
+        main.dataset.first = '1';
+        this.show(overlay('b-zk', q.fps + ' snímků za sekundu', h('p', 'sub', say), h('div', 't-g', row('Nejslabší chvíle', q.low + ' snímků za sekundu'), row('Strojů v bitvě', num(q.units)), row('Výpočet na snímek', q.cpu.toFixed(1).replace('.', ',') + '\u00a0ms'), row('Rozlišení obrazu', q.w + '\u00a0×\u00a0' + q.h)), h('div', 'row', main, btn('plain', () => { this.click(); this.test(); }, h('span', '', 'Zopakovat')))));
+    }
     /* ───────────── Menus ───────────── */
     menu() {
+        this.bench = null;
         if (this.pair.active) {
             this.pair.autosave();
             this.pair.leave();
@@ -368,7 +404,7 @@ class App {
     }
     autosave() {
         const m = this.match;
-        if (!m || m.over || m.s.w.tick < TPS * 20)
+        if (!m || m.over || this.bench || m.s.w.tick < TPS * 20)
             return;
         if (!m.s.src.solo) {
             this.pair.autosave();
@@ -387,7 +423,7 @@ class App {
     /** The page is about to go: write an uncompressed copy without waiting for anything. */
     saveNow() {
         const m = this.match;
-        if (!m || m.over || !m.s.src.solo || m.s.w.tick < TPS * 20)
+        if (!m || m.over || this.bench || !m.s.src.solo || m.s.w.tick < TPS * 20)
             return;
         store.set('vyhen.hra', JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
     }

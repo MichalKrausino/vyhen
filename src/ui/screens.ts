@@ -23,6 +23,8 @@ export interface Shell {
   click(): void;
   /** Settings that act immediately. */
   apply(): void;
+  /** Twenty seconds of a giant battle to measure the device. */
+  test(): void;
   duo(root: HTMLElement, back: () => void): () => void;
   /** Who has the game open right now, and a match that waits for our return. */
   mate(): string | null;
@@ -252,7 +254,7 @@ export function guideCfg(): MatchCfg {
   };
 }
 
-export function settings(sh: Pick<Shell, 'apply' | 'click'>, inGame = false): HTMLElement {
+export function settings(sh: Pick<Shell, 'apply' | 'click' | 'test'>, inGame = false): HTMLElement {
   const set = <T>(f: (v: T) => void) => (v: T): void => { f(v); save(); sh.apply(); };
   const name = h('input'), nl = h('label', 'f-l', 'Tvoje jméno');
   name.id = nl.htmlFor = 'jmeno';
@@ -265,7 +267,8 @@ export function settings(sh: Pick<Shell, 'apply' | 'click'>, inGame = false): HT
     group('Obraz',
       seg('Kvalita', [{ v: 0, name: 'Automaticky' }, { v: 1, name: 'Úsporná' }, { v: 2, name: 'Vysoká' }], () => S.quality, set(v => { S.quality = v; }), v => ['Přizpůsobí se výkonu zařízení.', 'Šetří baterii, bez stínů.', 'Plné rozlišení a stíny pořád.'][v]),
       seg('Ukazatele zdraví', [{ v: 0, name: 'Jen vybrané' }, { v: 1, name: 'Poškozené' }, { v: 2, name: 'Všechny' }], () => S.bars, set(v => { S.bars = v; })),
-      toggle('Otřesy obrazu', 'Při výbuších a krocích kolosů.', () => S.shake, set(v => { S.shake = v; }))),
+      toggle('Otřesy obrazu', 'Při výbuších a krocích kolosů.', () => S.shake, set(v => { S.shake = v; })),
+      !inGame && h('div', 'field', btn('plain', () => { sh.click(); sh.test(); }, 'Vyzkoušet výkon'), h('p', 'f-d', 'Dvacet vteřin obří bitvy. Pak uvidíš, jak plynule hra na tomhle zařízení běží.'))),
     group('Ovládání',
       touch && seg('Tažení jedním prstem', [{ v: 'mapa', name: 'Posouvá mapu' }, { v: 'vyber', name: 'Vybírá stroje' }] as const, () => S.drag, set(v => { S.drag = v; }), v => v === 'mapa' ? 'Výběr začneš podržením prstu na místě.' : 'Mapu posuneš dvěma prsty.'),
       touch && seg('Klepnutí na zem', [{ v: 'postup', name: 'Postup' }, { v: 'presun', name: 'Přesun' }] as const, () => S.tap, set(v => { S.tap = v; }), v => v === 'postup' ? 'Stroje cestou bojují. Dvojité klepnutí je jen přesune.' : 'Stroje jen jedou. Dvojité klepnutí je pošle bojovat.'),

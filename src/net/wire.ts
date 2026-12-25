@@ -1,6 +1,7 @@
 // The thin pipe between two players: each side keeps one small object that the other can always read ("latest state wins").
 export type Bag = Record<string, unknown>;
-export interface Peer { id: string; bag: Bag; me: boolean; at: number }
+/** `own`: the same person on another device. */
+export interface Peer { id: string; bag: Bag; me: boolean; own: boolean; at: number }
 export interface Wire {
   /** Merge fields into my object; null removes a field. */
   set(patch: Bag): void;
@@ -32,7 +33,7 @@ export class RoomWire implements Wire {
     this.off.push(r.onPeers(all, () => { this.dead = true; all(); }), r.onConnection(all));
   }
   set(p: Bag): void { void this.r.presence(p).catch(() => { /* the next state replaces it */ }); }
-  peers(): Peer[] { return this.r.peers().filter(p => p.kind === 'viewer' || p.sameTab).map(p => ({ id: p.peer, bag: p.presence, me: p.sameTab, at: p.updatedAt })); }
+  peers(): Peer[] { return this.r.peers().filter(p => p.kind === 'viewer' || p.sameTab).map(p => ({ id: p.peer, bag: p.presence, me: p.sameTab, own: p.isMe && !p.sameTab, at: p.updatedAt })); }
   on(f: () => void): () => void { this.fs.add(f); return () => { this.fs.delete(f); }; }
   connected(): boolean { return !this.dead && this.r.connected(); }
   close(): void { for (const f of this.off) f(); void this.r.leave?.().catch(() => {}); }
@@ -66,7 +67,7 @@ export class LocalWire implements Wire {
     addEventListener('pagehide', () => this.ch.postMessage({ id: this.id, bye: true }));
   }
   set(p: Bag): void { for (const k in p) if (p[k] === null) delete this.bag[k]; else this.bag[k] = p[k]; this.bag = { ...this.bag }; this.dirty = true; }
-  peers(): Peer[] { return [{ id: this.id, bag: this.bag, me: true, at: 0 }, ...[...this.others].map(([id, o]) => ({ id, bag: o.bag, me: false, at: o.at }))]; }
+  peers(): Peer[] { return [{ id: this.id, bag: this.bag, me: true, own: false, at: 0 }, ...[...this.others].map(([id, o]) => ({ id, bag: o.bag, me: false, own: false, at: o.at }))]; }
   on(f: () => void): () => void { this.fs.add(f); return () => { this.fs.delete(f); }; }
   connected(): boolean { return true; }
   close(): void { clearInterval(this.timer); this.ch.postMessage({ id: this.id, bye: true }); this.ch.close(); }

@@ -10,7 +10,7 @@ export class RoomWire {
         this.off.push(r.onPeers(all, () => { this.dead = true; all(); }), r.onConnection(all));
     }
     set(p) { void this.r.presence(p).catch(() => { }); }
-    peers() { return this.r.peers().filter(p => p.kind === 'viewer' || p.sameTab).map(p => ({ id: p.peer, bag: p.presence, me: p.sameTab, at: p.updatedAt })); }
+    peers() { return this.r.peers().filter(p => p.kind === 'viewer' || p.sameTab).map(p => ({ id: p.peer, bag: p.presence, me: p.sameTab, own: p.isMe && !p.sameTab, at: p.updatedAt })); }
     on(f) { this.fs.add(f); return () => { this.fs.delete(f); }; }
     connected() { return !this.dead && this.r.connected(); }
     close() { for (const f of this.off)
@@ -69,7 +69,7 @@ export class LocalWire {
             delete this.bag[k];
         else
             this.bag[k] = p[k]; this.bag = { ...this.bag }; this.dirty = true; }
-    peers() { return [{ id: this.id, bag: this.bag, me: true, at: 0 }, ...[...this.others].map(([id, o]) => ({ id, bag: o.bag, me: false, at: o.at }))]; }
+    peers() { return [{ id: this.id, bag: this.bag, me: true, own: false, at: 0 }, ...[...this.others].map(([id, o]) => ({ id, bag: o.bag, me: false, own: false, at: o.at }))]; }
     on(f) { this.fs.add(f); return () => { this.fs.delete(f); }; }
     connected() { return true; }
     close() { clearInterval(this.timer); this.ch.postMessage({ id: this.id, bye: true }); this.ch.close(); }

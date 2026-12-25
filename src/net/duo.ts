@@ -9,7 +9,7 @@ import { btn, clock, flag, h, icon, num, put } from '../ui/dom.js';
 import { seg, toggle } from '../ui/forms.js';
 import { DIFFS, SURV } from '../ui/texts.js';
 import { S, save, store } from '../ui/settings.js';
-import { Setup, battle, mapPick, myName, roll, survival } from '../ui/screens.js';
+import { Setup, battle, mapPick, roll, survival } from '../ui/screens.js';
 import { Solo } from '../play/session.js';
 import type { Match } from '../play/match.js';
 import { Lockstep } from './lockstep.js';
@@ -17,6 +17,10 @@ import { LocalWire, Peer, RoomApi, RoomWire, Wire } from './wire.js';
 
 type Kind = 'spolu' | 'preziti' | 'proti';
 interface DuoSetup extends Setup { kind: Kind }
+/** First name from the account, until the player types another one. */
+let account = '';
+const netName = (): string => S.name.trim() || account || 'Spoluhráč';
+const label = (p: Peer): string => p.own ? 'druhé zařízení' : clean(p.bag.n), up = (s: string): string => s[0].toUpperCase() + s.slice(1);
 /** The guest's colour gives way when both picked the same one. */
 const tint = (host: number, guest: number): number => Number.isInteger(guest) && guest >= 0 && guest < 9 && guest !== host ? guest : host === 1 ? 0 : 1;
 interface Go { id: string; h: string; g: string; cfg: MatchCfg | null; seat?: number }
@@ -69,15 +73,22 @@ export class Duo {
         const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, r = c ? ((await c.use('room').catch(() => null)) as RoomApi | null) : null;
         this.wire = r ? new RoomWire(r) : null;
       }
-      this.wire?.set({ v: 1, n: myName(), c: S.color });
+      this.wire?.set({ v: 1, n: netName(), c: S.color });
+      if (!local) void this.who1();
       this.wire?.on(() => this.hear());
       this.onChange();
       return this.wire;
     })());
   }
-  private others(): Peer[] { return this.wire?.peers().filter(p => !p.me && p.bag.v === 1) ?? []; }
+  private async who1(): Promise<void> {
+    const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, u = (await c?.use('user').catch(() => null)) as { me(): Promise<{ name: string }> } | null, n = (await u?.me())?.name ?? '';
+    account = n.trim().split(/\s+/)[0]?.slice(0, 18) ?? '';
+    if (account) this.wire?.set({ n: netName() });
+  }
+  /** Other people first, my own second device after them. */
+  private others(): Peer[] { return this.wire?.peers().filter(p => !p.me && p.bag.v === 1).sort((a, b) => Number(a.own) - Number(b.own)) ?? []; }
   /** Somebody else has the game open. */
-  online(): string | null { const p = this.others()[0]; return p ? clean(p.bag.n) : null; }
+  online(): string | null { const p = this.others()[0]; return p && !p.own ? clean(p.bag.n) : null; }
   /** A match that waits for me after I dropped out. */
   waiting(): InMatch & { peer: string } | null { for (const p of this.others()) { const m = p.bag.m as InMatch | undefined; if (m?.lost && m.id !== this.id) return { ...m, peer: p.id, n: clean(m.n) }; } return null; }
 
@@ -104,7 +115,7 @@ export class Duo {
     if (lobby instanceof RoomWire && lobby.r.join) this.room = await lobby.r.join('hra-' + id).then(r => new RoomWire(r)).catch(() => null);
     const ls = (this.ls = new Lockstep(this.room ?? lobby, me, mate, { world: s => this.start(loadWorld(s), true), state: () => this.state() }));
     this.pingN = this.pingSeen = 0;
-    lobby.set({ m: { id, free: 1 - me, lost: false, n: myName() }, j: w ? null : id, g: null });
+    lobby.set({ m: { id, free: 1 - me, lost: false, n: netName() }, j: w ? null : id, g: null });
     if (w) { if (!resync) ls.begin(); this.start(w, false); if (resync) ls.resync(mate); }
     else this.state();
   }
@@ -130,9 +141,9 @@ export class Duo {
   }
   private myId(): string { return this.wire!.peers().find(p => p.me)?.id ?? ''; }
   private cfg(q: DuoSetup, mate: string, color: number): MatchCfg {
-    if (q.kind === 'preziti') { const c = survival(q, 2); c.slots[1].name = mate; c.slots[1].color = color; return c; }
+    if (q.kind === 'preziti') { const c = survival(q, 2); c.slots[0].name = netName(); c.slots[1].name = mate; c.slots[1].color = color; return c; }
     const c = battle({ ...q, sides: q.kind === 'spolu' ? '2v2' : '1v1' }), me = c.slots[0], k = q.kind === 'spolu' ? 2 : 1, h2 = c.slots[k];
-    h2.kind = 'human'; h2.name = mate;
+    h2.kind = 'human'; h2.name = mate; me.name = netName();
     // Colours of the computer players must not clash with the partner's.
     const taken = new Set([me.color, color]);
     h2.color = color;
@@ -159,8 +170,8 @@ export class Duo {
     if (m && Array.isArray(P) && P[0] > this.pingSeen) { this.pingSeen = P[0]; if (Number.isFinite(P[1]) && Number.isFinite(P[2])) { m.hud.ping(P[1], P[2], this.name, this.color); m.ctl.mark(P[1], P[2], 2); } }
     if (this.held && !ls.pausedMe) { this.held = false; this.sh.resumed(); }
     const here = ls.here;
-    if (!here && !this.lostAt) { this.lostAt = Date.now(); this.wire!.set({ m: { id: this.id, free: 1 - this.me, lost: true, n: myName() } }); }
-    if (here && this.lostAt) { this.lostAt = 0; this.wire!.set({ m: { id: this.id, free: 1 - this.me, lost: false, n: myName() } }); }
+    if (!here && !this.lostAt) { this.lostAt = Date.now(); this.wire!.set({ m: { id: this.id, free: 1 - this.me, lost: true, n: netName() } }); }
+    if (here && this.lostAt) { this.lostAt = 0; this.wire!.set({ m: { id: this.id, free: 1 - this.me, lost: false, n: netName() } }); }
     m?.hud.mateState(here && (m.s.wait < 1));
     if (m?.over) { this.show('', null); return; }
     const t = ls.transfer;
@@ -241,9 +252,9 @@ export class Duo {
     root.append(s);
     let key = '';
     const paint = (force = false): void => {
-      const o = this.others().sort((a, b) => Number(b.bag.at ?? 0) - Number(a.bag.at ?? 0)), mate = o.find(p => Number(p.bag.at) > 0) ?? null, near = o[0] ?? null;
+      const o = this.others().sort((a, b) => Number(b.bag.at ?? 0) - Number(a.bag.at ?? 0)), mate = o.find(p => Number(p.bag.at) > 0) ?? null, near = o.find(p => !p.own) ?? o[0] ?? null;
       const host = !!mate && (this.at < Number(mate.bag.at) || (this.at === Number(mate.bag.at) && this.myId() < mate.id)), g = mate?.bag.g as Partial<DuoSetup> | undefined;
-      const k = !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near?.id ?? '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
+      const k = !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near ? near.own ? 'ja' : near.id : '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
       if (host && mate) this.wire!.set({ g: { ...this.q } });
       if (k === key && !force) { if (mate) this.tints?.(Number(mate.bag.c)); return; }
       key = k;
@@ -259,13 +270,13 @@ export class Duo {
     this.gone = false;
     this.draw = paint;
     paint();
-    void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: myName(), c: S.color }); paint(true); });
+    void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: S.color }); paint(true); });
     return () => { this.draw = null; if (!this.ls) { this.at = 0; this.wire?.set({ at: null, g: null, go: null }); } };
   }
   private gone = false;
 
   private alonePage(body: HTMLElement, near: Peer | null): void {
-    if (near) { body.append(h('p', 'lead', clean(near.bag.n) + ' má hru otevřenou.'), h('p', 'txt', 'Ať v nabídce klepne na Ve dvou, a můžete začít.')); return; }
+    if (near && !near.own) { body.append(h('p', 'lead', clean(near.bag.n) + ' má hru otevřenou.'), h('p', 'txt', 'Ať v nabídce klepne na Ve dvou, a můžete začít.')); return; }
     const inv = btn('go', () => this.sh.click(), icon('dva'), h('span', '', 'Pozvat kamaráda')), tag = document.createElement('claude-share'), no = h('p', 'txt dim', 'Pozvat hráče může jen majitel hry, na stránce hry v Claude přes Sdílet.');
     tag.hidden = no.hidden = true;
     tag.append(inv);
@@ -275,11 +286,11 @@ export class Duo {
       h('li', '', h('b', '', 'Pozvi ho.'), ' Stačí jeho e-mail k účtu Claude.'),
       h('li', '', h('b', '', 'Ať si hru otevře'), ' z pozvánky na telefonu nebo počítači a klepne na Ve dvou.'),
       h('li', '', h('b', '', 'Objeví se tady sám.'), ' Pak vybereš hru a začnete.')), tag, no,
-    h('p', 'txt dim', 'Vyzkoušet si to můžeš i sám: otevři hru zároveň na iPhonu a na MacBooku.'));
+    h('p', 'txt dim', near ? 'Hru máš otevřenou i jinde. Klepni tam na Ve dvou a vyzkoušíš si to sám.' : 'Vyzkoušet si to můžeš i sám: otevři hru zároveň na iPhonu a na MacBooku.'));
   }
   /** Someone picked another colour: only the dot and the map change. */
   private tints: ((c: number) => void) | null = null;
-  private who(p: Peer, color: number): HTMLElement { const d = h('span', 'dot'); d.style.background = css(COLORS[color]?.hex ?? 0xd8322a); return h('p', 'lead', d, clean(p.bag.n) + ' je tady.'); }
+  private who(p: Peer, color: number): HTMLElement { const d = h('span', 'dot'); d.style.background = css(COLORS[color]?.hex ?? 0xd8322a); return h('p', 'lead', d, up(label(p)) + ' je tady.'); }
 
   private hostPage(body: HTMLElement, foot: HTMLElement, mate: Peer, again: () => void): void {
     const q = this.q, surv = q.kind === 'preziti', form = h('div', 'form'), sv = this.saved(), send = (): void => this.wire!.set({ g: { ...q } });
@@ -297,7 +308,7 @@ export class Duo {
     form.addEventListener('pointerup', () => setTimeout(send, 60));
     body.append(form);
     if (sv) foot.append(btn('plain', () => { this.sh.click(); void this.resume(mate); }, 'Pokračovat v rozehrané hře (' + sv.sub + ')'));
-    else foot.append(h('span', 'f-note', clean(mate.bag.n) + ' vidí, co vybíráš.'));
+    else foot.append(h('span', 'f-note', up(label(mate)) + ' vidí, co vybíráš.'));
     foot.append(btn('go', () => { this.sh.click(); this.host(mate); }, h('span', '', 'Začít hru')));
   }
   private guestPage(body: HTMLElement, foot: HTMLElement, mate: Peer, g: Partial<DuoSetup> | undefined): void {
@@ -308,9 +319,9 @@ export class Duo {
       const q: DuoSetup = { ...this.q, ...g, kind: g.kind && NAMES[g.kind] ? g.kind : 'spolu' }, surv = q.kind === 'preziti', row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
       const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 1, mate: surv ? -1 : 0, mine: () => tint(hc, S.color), color: () => hc });
       this.tints = c => { if (c === hc || !COLORS[c]) return; hc = c; (who.firstChild as HTMLElement).style.background = css(COLORS[c].hex); mp.dispatchEvent(new Event('barva')); };
-      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')),
-        seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${clean(mate.bag.n)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
-    } else body.append(h('p', 'txt', 'Hru vybírá ' + clean(mate.bag.n) + '. Až ji spustí, naskočí ti sama.'));
+      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')),
+        seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${label(mate)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
+    } else body.append(h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'));
     foot.hidden = true;
     void flag;
   }

@@ -2,6 +2,7 @@
 import { Sound } from './audio/sound.js';
 import { Cloud } from './net/cloud.js';
 import { Duo } from './net/duo.js';
+import { Bench, BenchResult, benchWorld } from './play/bench.js';
 import { Match } from './play/match.js';
 import { Session, Solo, Source } from './play/session.js';
 import { Camera } from './render/camera.js';
@@ -14,7 +15,7 @@ import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import type { SaveHead } from './net/cloud.js';
 import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
-import { btn, clock, h } from './ui/dom.js';
+import { btn, clock, h, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, Shell, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
 import { S, onSettings, save, store } from './ui/settings.js';
@@ -47,7 +48,7 @@ class App implements Shell {
     this.link();
     addEventListener('resize', () => this.size());
     addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
     addEventListener('pagehide', () => this.saveNow());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
@@ -111,6 +112,7 @@ class App implements Shell {
     if (this.hold || this.r.lost) { this.last = t; return; }
     const raw = (t - this.last) / 1000, dt = Math.min(0.1, Math.max(0.001, raw));
     this.last = t;
+    const c0 = performance.now();
     this.P.tick(this.match ? 2 : 1);
     if (this.pair.active) this.pair.tick();
     if (this.match) this.match.frame(dt, this.dpr);
@@ -118,6 +120,7 @@ class App implements Shell {
     this.snd.tick(dt, this.sc.steps);
     this.r.render(this.cam, dt, true);
     this.pace(raw * 1000);
+    if (this.bench) { this.benchBar!.style.transform = `scaleX(${this.bench.part.toFixed(3)})`; const q = this.bench.frame(raw * 1000, performance.now() - c0); if (q) this.benchEnd(q); return; }
     if (this.match && !this.match.over && t - this.saveT > 45000) { this.saveT = t; this.autosave(); }
   }
   /** Lower the internal resolution when frames take too long, raise it when there is room. */
@@ -129,9 +132,35 @@ class App implements Shell {
     else if (this.fast > 600 && this.r.scale < 1) { this.r.scale = Math.min(1, this.r.scale + 0.1); this.fast = 0; this.size(); }
   }
 
+  /* ───────────── Performance test ───────────── */
+
+  private bench: Bench | null = null;
+  private benchBar: HTMLElement | null = null;
+  test(): void {
+    this.play(benchWorld(S.color), 0, new Solo(0));
+    const m = this.match!;
+    this.bench = new Bench(m);
+    m.input.on = false;
+    m.hud.root.hidden = true;
+    this.benchBar = h('span', 'fill');
+    this.ui.append(h('div', 'zk', h('span', '', 'Zkouška výkonu'), h('span', 'meter', this.benchBar), btn('plain', () => { this.click(); this.benchEnd(null); }, 'Zrušit')));
+  }
+  private benchEnd(q: BenchResult | null): void {
+    this.bench = null;
+    this.menu();
+    this.screens.open('nastaveni');
+    if (!q) return;
+    const row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
+    const say = q.low >= 50 ? 'Hra poběží plynule i v největších bitvách.' : q.fps >= 40 ? 'Běžně plynulé. V největších bitvách se obraz občas zadrhne.' : 'Velké bitvy tu budou trhat. Zkus v nastavení kvalitu Úsporná.';
+    const main = btn('go', () => { this.click(); this.closePanel(); }, h('span', '', 'Hotovo'));
+    main.dataset.first = '1';
+    this.show(overlay('b-zk', q.fps + ' snímků za sekundu', h('p', 'sub', say), h('div', 't-g', row('Nejslabší chvíle', q.low + ' snímků za sekundu'), row('Strojů v bitvě', num(q.units)), row('Výpočet na snímek', q.cpu.toFixed(1).replace('.', ',') + '\u00a0ms'), row('Rozlišení obrazu', q.w + '\u00a0×\u00a0' + q.h)), h('div', 'row', main, btn('plain', () => { this.click(); this.test(); }, h('span', '', 'Zopakovat')))));
+  }
+
   /* ───────────── Menus ───────────── */
 
   menu(): void {
+    this.bench = null;
     if (this.pair.active) { this.pair.autosave(); this.pair.leave(); }
     this.veilE?.remove();
     this.veilE = null;
@@ -269,7 +298,7 @@ class App implements Shell {
   }
   autosave(): void {
     const m = this.match;
-    if (!m || m.over || m.s.w.tick < TPS * 20) return;
+    if (!m || m.over || this.bench || m.s.w.tick < TPS * 20) return;
     if (!m.s.src.solo) { this.pair.autosave(); return; }
     const hd = this.head(m.s.w, m.s.me), s = saveWorld(m.s.w);
     // The plain copy is written at once, because the page may be closing.
@@ -283,7 +312,7 @@ class App implements Shell {
   /** The page is about to go: write an uncompressed copy without waiting for anything. */
   private saveNow(): void {
     const m = this.match;
-    if (!m || m.over || !m.s.src.solo || m.s.w.tick < TPS * 20) return;
+    if (!m || m.over || this.bench || !m.s.src.solo || m.s.w.tick < TPS * 20) return;
     store.set('vyhen.hra', JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
   }
   /** A new version of the page replaces this one while it is open: come back to the same battle. */
