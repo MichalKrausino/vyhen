@@ -24,7 +24,7 @@ class App implements Shell {
   readonly ui = document.getElementById('ui') as HTMLElement;
   r!: Renderer; sc!: Scene; P!: Portraits; stage!: Stage;
   readonly cam = new Camera();
-  readonly snd = new Sound();
+  readonly snd = new Sound(this.cam);
   screens!: Screens;
   match: Match | null = null;
   private panel: HTMLElement | null = null;
@@ -41,7 +41,8 @@ class App implements Shell {
     this.screens = new Screens(this);
     addEventListener('resize', () => this.size());
     addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.autosave(); if (this.match?.s.src.solo && !this.panel) this.pause(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.autosave(); if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
+    for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
     addEventListener('pagehide', () => this.autosave());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
     this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; });
@@ -80,6 +81,7 @@ class App implements Shell {
   }
   apply(): void {
     this.sc.fx.shakeOn = S.shake;
+    this.snd.volume();
     if (S.quality === 2 && this.r.scale !== 1) { this.r.scale = 1; this.size(); }
   }
   click(): void { this.snd.wake(); this.snd.ui('klik'); }
@@ -93,6 +95,7 @@ class App implements Shell {
     this.P.tick(this.match ? 2 : 1);
     if (this.match) this.match.frame(dt, this.dpr);
     else this.stage.frame(dt);
+    this.snd.tick(dt, this.sc.steps);
     this.r.render(this.cam, dt, true);
     this.pace(raw * 1000);
     if (this.match && this.match.s.src.solo && !this.match.over && t - this.saveT > 45000) { this.saveT = t; this.autosave(); }
@@ -115,6 +118,8 @@ class App implements Shell {
     this.ui.replaceChildren(this.screens.root);
     this.stage.open();
     this.screens.open('titul');
+    this.snd.scene('titul');
+    this.snd.muffle(false);
   }
   extras(): HTMLElement | null { return null; }
   duo(root: HTMLElement, back: () => void): () => void {
@@ -134,9 +139,10 @@ class App implements Shell {
     this.ui.replaceChildren();
     const s = new Session(w, me, src);
     this.match = new Match(s, this.r, this.cam, this.sc, this.P, this.cv, {
-      pause: () => this.pause(), pick: () => this.pick(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
+      pause: () => this.pause(), pick: () => this.pick(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t, me, (x, z) => { const m = q.map; const i = Math.floor(z) * m.w + Math.floor(x); return this.sc.open || q.fog.vis[t][i] > 0; }), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
     });
     this.ui.append(this.match.hud.root);
+    this.snd.scene('hra');
     this.saveT = performance.now();
   }
 
@@ -146,10 +152,12 @@ class App implements Shell {
     this.closePanel();
     this.panel = o;
     this.ui.append(o);
+    this.snd.muffle(true);
     if (this.match) this.match.input.on = false;
     (o.querySelector<HTMLElement>('[data-first]') ?? o.querySelector<HTMLElement>('.box'))?.focus({ preventScroll: true });
   }
   closePanel(): void {
+    if (this.panel) this.snd.muffle(false);
     this.panel?.remove();
     this.panel = null;
     if (this.match) this.match.input.on = true;

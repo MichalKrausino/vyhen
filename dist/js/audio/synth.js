@@ -1,0 +1,106 @@
+// All sound effects are computed from scratch: noise, filters and ringing steel. No recordings.
+const SR = 32000;
+const len = (s) => new Float32Array(Math.ceil(s * SR));
+let seed = 1;
+const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
+const nz = () => rnd() * 2 - 1;
+/** Fill by a function of time in seconds. */
+const gen = (s, f) => { const b = len(s); for (let i = 0; i < b.length; i++)
+    b[i] = f(i / SR, i); return b; };
+const mix = (a, b, k = 1, at = 0) => { const o = Math.floor(at * SR), n = Math.max(a.length, b.length + o), r = new Float32Array(n); r.set(a); for (let i = 0; i < b.length; i++)
+    r[i + o] += b[i] * k; return r; };
+/** State variable filter with a moving cutoff. Returns low, band or high output. */
+function filt(b, kind, f, q = 0.7) {
+    let lo = 0, bd = 0;
+    const o = new Float32Array(b.length), k = 1 / q;
+    for (let i = 0; i < b.length; i++) {
+        const c = Math.min(SR * 0.2, typeof f === 'number' ? f : f(i / SR)), g = Math.tan((Math.PI * c) / SR), a = 1 / (1 + g * (g + k));
+        const v = b[i] - lo, x = a * (bd + g * v), l = lo + g * x;
+        bd = 2 * x - bd;
+        lo = 2 * l - lo;
+        o[i] = kind === 'lp' ? l : kind === 'bp' ? x * k : b[i] - k * x - l;
+    }
+    return o;
+}
+const env = (b, f) => { for (let i = 0; i < b.length; i++)
+    b[i] *= f(i / SR); return b; };
+const ex = (d, a = 0.002) => (t) => (t < a ? t / a : Math.exp(-(t - a) / d));
+const noise = (s) => gen(s, nz);
+/** Sine that slides from f0 to f1. */
+const slide = (s, f0, f1, d) => { let p = 0; return gen(s, t => { p += (f1 + (f0 - f1) * Math.exp(-t / d)) / SR; return Math.sin(p * 6.2832); }); };
+/** Struck metal: inharmonic partials, the high ones die first. */
+const bell = (s, f, parts, d) => { const ph = parts.map(() => rnd() * 6.28); return gen(s, t => { let v = 0; for (let i = 0; i < parts.length; i++)
+    v += Math.sin(6.2832 * f * parts[i] * t + ph[i]) * Math.exp((-t / d) * (1 + i * 0.8)) / (1 + i * 0.55); return v * Math.min(1, t * 900); }); };
+const STEEL = [1, 1.51, 2.63, 3.47, 4.92, 6.31];
+const drive = (b, k) => { for (let i = 0; i < b.length; i++)
+    b[i] = Math.tanh(b[i] * k); return b; };
+/** Level to a peak and fade the ends. */
+function done(b, peak = 0.9) {
+    let m = 1e-6;
+    for (const v of b)
+        m = Math.max(m, Math.abs(v));
+    const n = Math.min(b.length >> 1, 400);
+    for (let i = 0; i < b.length; i++)
+        b[i] *= (peak / m) * Math.min(1, (b.length - i) / n);
+    return b;
+}
+/** Sparse crackle of falling debris. */
+const debris = (s, rate) => { const b = noise(s); let g = 0; for (let i = 0; i < b.length; i++) {
+    if (rnd() < ((rate / SR) * (1 - i / b.length)) * 1.4)
+        g = (0.3 + rnd() * 0.7) * Math.exp((-3 * i) / b.length);
+    b[i] *= g;
+    g *= 0.9965;
+} return filt(b, 'bp', 1800, 0.8); };
+function boom(s, low, bright, tail) {
+    const body = env(filt(noise(s), 'lp', t => 90 + bright * Math.exp(-t / (tail * 0.28)), 0.6), ex(tail * 0.42, 0.003));
+    const sub = env(slide(s, low * 2.6, low, 0.06), ex(tail * 0.36, 0.004));
+    const crack = env(filt(noise(s), 'hp', 1400), ex(0.018, 0.0005));
+    return drive(mix(mix(mix(body, sub, 1.25), crack, 0.5), debris(s, 26), 0.22, 0.08), 1.7);
+}
+/** Name, how many variations, how to make one, loudness. */
+export const RECIPES = {
+    kulomet: { n: 3, vol: 0.34, make: v => done(mix(env(filt(noise(0.12), 'bp', 1900 + v * 300, 0.9), ex(0.018)), env(slide(0.12, 330, 120, 0.012), ex(0.022)), 0.9)) },
+    delo: { n: 3, vol: 0.62, make: v => done(drive(mix(env(filt(noise(0.7), 'lp', t => 240 + (3600 - v * 300) * Math.exp(-t / 0.045), 0.8), ex(0.1)), env(slide(0.7, 210 - v * 12, 52, 0.035), ex(0.14)), 1.3), 1.9)) },
+    delo2: { n: 2, vol: 0.8, make: v => done(drive(mix(env(filt(noise(1.1), 'lp', t => 180 + 3000 * Math.exp(-t / 0.07), 0.8), ex(0.17)), env(slide(1.1, 160 - v * 10, 38, 0.05), ex(0.24)), 1.5), 2.1)) },
+    arty: { n: 2, vol: 0.85, make: v => done(drive(mix(env(filt(noise(1.7), 'lp', t => 130 + 2100 * Math.exp(-t / 0.09), 0.7), ex(0.3)), env(slide(1.7, 120 - v * 8, 33, 0.07), ex(0.4)), 1.5), 2)) },
+    raketa: { n: 2, vol: 0.44, make: v => done(env(filt(noise(0.85), 'bp', t => 500 + 2600 * Math.sin(Math.min(1, t / 0.5) * 2.4) + v * 150, 1.1), t => Math.min(1, t * 40) * Math.exp(-t / 0.26))) },
+    flak: { n: 3, vol: 0.34, make: v => done(mix(env(filt(noise(0.3), 'bp', 900 + v * 160, 0.9), ex(0.03)), env(filt(noise(0.3), 'bp', 2600, 1), ex(0.05)), 0.5, 0.07)) },
+    paprsek: { n: 2, vol: 0.32, make: v => { let p = 0; return done(env(filt(gen(0.16, t => { p += (118 + v * 11) / SR; return ((p % 1) * 2 - 1) * (0.6 + 0.4 * Math.sin(t * 900)); }), 'bp', 1500, 0.8), t => Math.min(1, t * 80) * Math.min(1, (0.16 - t) * 30))); } },
+    blesk: { n: 3, vol: 0.5, make: v => { let g = 1; const b = filt(noise(0.42), 'hp', 900 + v * 250); return done(mix(env(b, t => { if (rnd() < 0.004)
+            g = rnd() < 0.5 ? 0.12 : 1; return g * Math.exp(-t / 0.1); }), env(slide(0.42, 1900, 90, 0.03), ex(0.05)), 0.7)); } },
+    prurazna: { n: 2, vol: 0.72, make: v => done(mix(mix(env(filt(noise(1.1), 'hp', 700), ex(0.03)), env(slide(1.1, 1500 - v * 120, 70, 0.05), ex(0.13)), 1.2), bell(1.1, 410 + v * 30, STEEL, 0.28), 0.4)) },
+    plamen: { n: 2, vol: 0.3, make: () => { const b = filt(noise(0.7), 'lp', 900, 0.7); let m = 0; return done(env(b, t => { m += (rnd() - m) * 0.012; return (0.35 + m * 1.2) * Math.min(1, t * 14) * Math.min(1, (0.7 - t) * 7); })); } },
+    vybuch1: { n: 3, vol: 0.56, make: v => done(boom(0.9, 62 - v * 5, 2600, 0.42)) },
+    vybuch2: { n: 3, vol: 0.8, make: v => done(boom(1.7, 46 - v * 4, 2200, 0.85)) },
+    vybuch3: { n: 2, vol: 1, make: v => done(boom(3.2, 34 - v * 3, 1900, 1.7)) },
+    bomba: { n: 1, vol: 1.25, make: () => done(drive(mix(mix(boom(7, 24, 1500, 4.2), env(filt(noise(7), 'lp', t => 70 + 260 * Math.exp(-t / 1.6), 0.7), t => Math.min(1, t / 0.5) * Math.exp(-t / 2.2)), 1.5), env(slide(7, 60, 21, 0.8), ex(2.3, 0.02)), 1.1), 1.5)) },
+    stit: { n: 3, vol: 0.26, make: v => done(mix(bell(0.5, 760 + v * 90, [1, 2.41, 3.9], 0.12), env(filt(noise(0.5), 'bp', 3200, 2), ex(0.05)), 0.4)) },
+    stitdolu: { n: 1, vol: 0.7, make: () => done(mix(env(slide(1.5, 900, 60, 0.32), ex(0.5)), env(filt(noise(1.5), 'bp', t => 2600 * Math.exp(-t / 0.4) + 200, 1.4), ex(0.4)), 0.8)) },
+    svar: { n: 3, vol: 0.13, make: () => { let g = 0; const b = filt(noise(0.26), 'bp', 3600, 0.9); return done(env(b, t => { if (rnd() < 0.006)
+            g = rnd(); g *= 0.996; return g * Math.min(1, (0.26 - t) * 20); })); } },
+    zdrc: { n: 2, vol: 0.46, make: v => done(mix(env(filt(noise(0.5), 'lp', 1500), ex(0.08)), bell(0.5, 170 + v * 40, STEEL, 0.1), 0.9)) },
+    krok: { n: 2, vol: 0.6, make: v => done(mix(env(slide(0.9, 88 - v * 6, 30, 0.05), ex(0.17)), mix(env(filt(noise(0.9), 'lp', 420), ex(0.12)), bell(0.9, 96, STEEL, 0.14), 0.3, 0.05), 0.7)) },
+    zem: { n: 1, vol: 1.1, make: () => { let m = 0; return done(drive(env(filt(noise(4.4), 'lp', 130, 0.9), t => { m += (rnd() - m) * 0.003; return (0.4 + m * 1.3) * Math.min(1, t / 0.9) * Math.min(1, (4.4 - t) / 1.1); }), 2)); } },
+    start: { n: 1, vol: 1, make: () => done(drive(env(filt(noise(5), 'lp', t => 300 + 900 * Math.min(1, t / 1.4), 0.7), t => Math.min(1, t / 0.5) * Math.min(1, (5 - t) / 2.6)), 1.8)) },
+    slunce: { n: 1, vol: 0.55, make: () => { const a = noise(2), b = filt(a, 'bp', 520, 0.6); return done(gen(2, (t, i) => b[i] * 0.8 + Math.sin(6.2832 * 55 * t) * 0.5 + Math.sin(6.2832 * 110.5 * t) * 0.3), 0.8); } },
+    sirena: { n: 1, vol: 0.5, make: () => { let p = 0; return done(filt(gen(3, t => { p += (330 + 150 * Math.sin(t * 2.1 - 1.57)) / SR; const q = p % 1; return (q < 0.5 ? 1 : -1) * Math.min(1, t * 6) * Math.min(1, (3 - t) * 3); }), 'lp', 900, 0.8)); } },
+    poplach: { n: 1, vol: 0.42, make: () => { let p = 0; return done(filt(gen(0.62, t => { p += (t < 0.28 ? 392 : 311) / SR; const q = p % 1, g = t < 0.28 ? t : t - 0.3; return g < 0 ? 0 : ((q * 2 - 1) * 0.7 + (q < 0.5 ? 0.3 : -0.3)) * Math.min(1, g * 60) * Math.exp(-g / 0.2); }), 'lp', 1500, 0.9)); } },
+    /* Interface: relays, hammers and bars */
+    klik: { n: 2, vol: 0.3, make: v => done(mix(env(filt(noise(0.05), 'bp', 2400 + v * 400, 1.6), ex(0.005, 0.0004)), env(slide(0.05, 420, 180, 0.004), ex(0.008)), 0.8)) },
+    vyber: { n: 2, vol: 0.24, make: v => done(mix(env(filt(noise(0.09), 'bp', 1500, 2), ex(0.008, 0.0005)), bell(0.09, 880 + v * 60, [1, 2.7], 0.025), 0.6)) },
+    rozkaz: { n: 2, vol: 0.28, make: v => done(mix(env(slide(0.14, 620 + v * 40, 560, 0.05), t => ex(0.02)(t)), env(slide(0.14, 830 + v * 40, 780, 0.05), t => (t < 0 ? 0 : ex(0.025)(t))), 0.9, 0.055)) },
+    utok: { n: 2, vol: 0.36, make: v => done(drive(mix(env(slide(0.18, 300 - v * 20, 210, 0.06), ex(0.03)), env(slide(0.18, 230, 150, 0.06), ex(0.04)), 1, 0.06), 2.4)) },
+    stavba: { n: 3, vol: 0.4, make: v => done(mix(bell(0.45, 330 + v * 45, STEEL, 0.09), env(slide(0.45, 190, 70, 0.02), ex(0.05)), 1.1)) },
+    chyba: { n: 1, vol: 0.34, make: () => { let p = 0; return done(filt(gen(0.24, t => { p += 104 / SR; return ((p % 1) * 2 - 1) * (t < 0.1 || t > 0.13 ? 1 : 0) * Math.min(1, (0.24 - t) * 20); }), 'lp', 900)); } },
+    hotovo: { n: 1, vol: 0.4, make: () => done(mix(mix(bell(1.2, 587.3, [1, 2.76, 5.4], 0.28), bell(1.2, 880, [1, 2.76, 5.4], 0.32), 0.9, 0.11), env(slide(1.2, 160, 60, 0.02), ex(0.05)), 0.7)) },
+    stroj: { n: 2, vol: 0.3, make: v => { let p = 0; return done(mix(env(filt(gen(0.6, t => { p += (46 + v * 6 + 40 * t) / SR; return ((p % 1) * 2 - 1) + nz() * 0.3; }), 'lp', 520, 1.1), t => Math.min(1, t * 9) * Math.exp(-t / 0.2)), bell(0.6, 260, STEEL, 0.05), 0.4)); } },
+    povyseni: { n: 1, vol: 0.55, make: () => { let b = len(2.4); [440, 587.3, 698.5, 880].forEach((f, i) => { b = mix(b, bell(1.6, f, [1, 2.01, 2.99, 4.1], 0.42), 0.8, i * 0.13); }); return done(mix(b, env(slide(2.4, 200, 55, 0.05), ex(0.2)), 0.8)); } },
+    vlna: { n: 1, vol: 0.6, make: () => { let p = 0, q = 0; return done(filt(gen(2.2, t => { p += 73.4 / SR; q += 110.3 / SR; return (((p % 1) * 2 - 1) + ((q % 1) * 2 - 1)) * Math.min(1, t * 5) * Math.exp(-Math.max(0, t - 0.9) / 0.4); }), 'lp', t => 260 + 900 * Math.min(1, t / 0.5) * Math.exp(-t / 1.1), 1.2)); } },
+    /* Drums and steel for the music */
+    kopak: { n: 1, vol: 0.9, make: () => done(drive(mix(env(slide(0.5, 170, 44, 0.03), ex(0.16)), env(filt(noise(0.5), 'lp', 2200), ex(0.008, 0.0005)), 0.4), 1.6)) },
+    tom: { n: 1, vol: 0.7, make: () => done(mix(env(slide(0.7, 150, 74, 0.05), ex(0.2)), env(filt(noise(0.7), 'lp', 700), ex(0.05)), 0.5)) },
+    rana: { n: 1, vol: 0.6, make: () => done(mix(env(filt(noise(0.4), 'bp', 1700, 0.6), ex(0.075)), env(slide(0.4, 260, 150, 0.02), ex(0.05)), 0.8)) },
+    sykot: { n: 1, vol: 0.3, make: () => done(env(filt(noise(0.09), 'hp', 6200), ex(0.016, 0.0006))) },
+    kovadlina: { n: 2, vol: 0.5, make: v => done(mix(bell(1.7, v ? 587.3 : 440, STEEL, 0.36), env(filt(noise(1.7), 'hp', 2400), ex(0.008, 0.0004)), 0.6)) },
+};
+export const RATE = SR;

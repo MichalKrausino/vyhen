@@ -559,7 +559,7 @@ export class Hud {
     stripBuild(tab) {
         const p = this.s.p;
         for (const d of DEFS)
-            if (d.b && d.tab === tab && !d.hidden) {
+            if (d.b && d.tab === tab && !d.hidden && !(d.site === 3 && this.s.w.slag)) {
                 const c = new Card(d, this.P, p.color, { tap: () => { this.c.startBuild(d); }, info: (on, k, t) => this.info(on, k, t) });
                 this.strip.append(c.el);
                 this.cards.push({ c, key: '', up: () => c.set({ cost: d.cost, afford: p.metal >= d.cost * 0.25, lock: !this.s.w.allowed(p, d) }) });

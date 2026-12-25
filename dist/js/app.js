@@ -24,7 +24,7 @@ class App {
     P;
     stage;
     cam = new Camera();
-    snd = new Sound();
+    snd = new Sound(this.cam);
     screens;
     match = null;
     panel = null;
@@ -43,10 +43,15 @@ class App {
         addEventListener('resize', () => this.size());
         addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
         document.addEventListener('visibilitychange', () => { if (document.hidden) {
+            this.snd.sleep();
             this.autosave();
             if (this.match?.s.src.solo && !this.panel)
                 this.pause();
-        } });
+        }
+        else
+            this.snd.resume(); });
+        for (const n of ['pointerup', 'touchend', 'keydown'])
+            document.addEventListener(n, () => this.snd.wake(), { passive: true });
         addEventListener('pagehide', () => this.autosave());
         addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented)
             this.screens.back(); });
@@ -91,6 +96,7 @@ class App {
     }
     apply() {
         this.sc.fx.shakeOn = S.shake;
+        this.snd.volume();
         if (S.quality === 2 && this.r.scale !== 1) {
             this.r.scale = 1;
             this.size();
@@ -110,6 +116,7 @@ class App {
             this.match.frame(dt, this.dpr);
         else
             this.stage.frame(dt);
+        this.snd.tick(dt, this.sc.steps);
         this.r.render(this.cam, dt, true);
         this.pace(raw * 1000);
         if (this.match && this.match.s.src.solo && !this.match.over && t - this.saveT > 45000) {
@@ -152,6 +159,8 @@ class App {
         this.ui.replaceChildren(this.screens.root);
         this.stage.open();
         this.screens.open('titul');
+        this.snd.scene('titul');
+        this.snd.muffle(false);
     }
     extras() { return null; }
     duo(root, back) {
@@ -171,9 +180,10 @@ class App {
         this.ui.replaceChildren();
         const s = new Session(w, me, src);
         this.match = new Match(s, this.r, this.cam, this.sc, this.P, this.cv, {
-            pause: () => this.pause(), pick: () => this.pick(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
+            pause: () => this.pause(), pick: () => this.pick(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t, me, (x, z) => { const m = q.map; const i = Math.floor(z) * m.w + Math.floor(x); return this.sc.open || q.fog.vis[t][i] > 0; }), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
         });
         this.ui.append(this.match.hud.root);
+        this.snd.scene('hra');
         this.saveT = performance.now();
     }
     /* ───────────── Panels ───────────── */
@@ -181,11 +191,14 @@ class App {
         this.closePanel();
         this.panel = o;
         this.ui.append(o);
+        this.snd.muffle(true);
         if (this.match)
             this.match.input.on = false;
         (o.querySelector('[data-first]') ?? o.querySelector('.box'))?.focus({ preventScroll: true });
     }
     closePanel() {
+        if (this.panel)
+            this.snd.muffle(false);
         this.panel?.remove();
         this.panel = null;
         if (this.match)
