@@ -145,8 +145,15 @@ export class Hud {
         this.tip.hidden = true;
         this.rectE.hidden = this.heldE.hidden = true;
         this.mid.append(this.wave, this.boss, this.newsE);
+        // Upright phones: the side buttons start below whatever hangs at the top.
+        new ResizeObserver(() => { let b = 0; for (const c of this.mid.children)
+            if (c !== this.newsE)
+                b = Math.max(b, c.offsetTop + c.offsetHeight); this.root.style.setProperty('--mid', b + 'px'); }).observe(this.mid);
         this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.heldE);
         this.pickB.hidden = true;
+        for (const p of s.w.players)
+            if (!p.alive)
+                this.gone.add(p.id);
         c.say = t => this.news('info', t, undefined, t);
         this.tip.addEventListener('pointerdown', e => e.stopPropagation());
         this.refresh();
@@ -259,7 +266,27 @@ export class Hud {
     jumpAlert() { if (this.alert)
         this.rig.jump(this.alert.x, this.alert.y); }
     /** Translate what happened in the last tick into messages. */
+    gone = new Set();
+    /** Who has just been knocked out while the others play on. */
+    fallen(w) {
+        if (w.winner >= 0)
+            return;
+        for (const p of w.players) {
+            if (p.alive || p.kind === 'horde' || this.gone.has(p.id))
+                continue;
+            this.gone.add(p.id);
+            if (w.tick < 2)
+                continue;
+            const mate = w.players.find(q => q.alive && q.team === p.team);
+            if (p.id === this.s.me)
+                this.news('zle', 'Vypadl jsi ze hry.' + (mate ? ' ' + mate.name + ' bojuje dál, můžeš se dívat.' : ''));
+            else
+                this.news(p.team === this.s.team ? 'zle' : 'dobre', p.name + ' je ze hry.');
+        }
+    }
     events(w) {
+        if (w.tick % 20 === 0)
+            this.fallen(w);
         const me = this.s.me, T = this.s.team;
         for (let i = 0; i < w.evN; i++) {
             const e = w.ev[i], d = DEFS[e.a], mine = e.o === me, at = { x: e.x, y: e.y };
@@ -309,7 +336,7 @@ export class Hud {
                     break;
                 case 8 /* EK.Death */:
                     if (mine && !e.x2 && (d.giant || d.key === 'velitelstvi'))
-                        this.news('zle', (d.giant ? 'Padl tvůj kolos ' : 'Přišel jsi o stavbu ') + d.name + '.', at);
+                        this.news('zle', (d.giant ? 'Padl tvůj kolos ' : 'Přišel jsi o ') + d.name + '.', at);
                     else if (d.giant && w.players[e.o].team !== T)
                         this.news('dobre', 'Nepřátelský ' + d.name + ' je šrot.', at);
                     break;

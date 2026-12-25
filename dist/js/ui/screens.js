@@ -86,7 +86,7 @@ export class Screens {
     } }
     /** Tell the scene which part of the screen stays free. */
     layout() {
-        const st = this.sh.stage, W = innerWidth, H = innerHeight, tall = H > W * 1.1, p = this.root.querySelector('[data-cover]');
+        const st = this.sh.stage, W = innerWidth, H = innerHeight, tall = matchMedia('(max-aspect-ratio:13/10) and (max-width:1100px)').matches, p = this.root.querySelector('[data-cover]');
         st.pad = { l: 0, r: 0, t: 0, b: 0 };
         if (!p)
             return;
