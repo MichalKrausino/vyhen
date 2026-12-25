@@ -336,6 +336,7 @@ export class Duo {
             }
             key = k;
             this.tints = null;
+            s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || !mate || (!host && typeof g?.seed !== 'number'));
             body.replaceChildren();
             foot.replaceChildren();
             foot.hidden = false;

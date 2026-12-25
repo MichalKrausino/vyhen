@@ -262,6 +262,7 @@ export class Duo {
       if (k === key && !force) { if (mate) this.tints?.(Number(mate.bag.c)); return; }
       key = k;
       this.tints = null;
+      s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || !mate || (!host && typeof g?.seed !== 'number'));
       body.replaceChildren(); foot.replaceChildren();
       foot.hidden = false;
       if (k === 'spojuji') { body.append(h('p', 'lead', 'Spojuji se…')); foot.hidden = true; return; }

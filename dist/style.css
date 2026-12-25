@@ -221,6 +221,7 @@ button.nw{min-height:40px} .nw .jump{opacity:.75}
 .small{display:flex;gap:8px;flex:none} .plate.s{flex:1;min-height:52px;padding:6px 4px;justify-items:center;gap:4px} .plate.s b{font-size:var(--t2)} .plate.s .ic{width:18px;height:18px;color:var(--smalt-2)}
 
 .sheet{position:absolute;inset:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));max-width:1020px;max-height:720px;margin:auto;display:flex;flex-direction:column;background:var(--plech);border-radius:var(--r3);box-shadow:var(--stin);overflow:hidden}
+.sheet.mala{height:fit-content;max-width:600px;max-height:calc(100% - 20px)} .sheet.mala>.body{padding-bottom:22px}
 .sheet>header,.a-head{display:flex;align-items:center;gap:14px;flex:none;padding:8px 16px 8px 8px}
 .sheet>header{border-bottom:1px solid var(--hrana)}
 h2{font-size:var(--t5);line-height:1.1;font-weight:600} h3{font-size:var(--t4);line-height:1.1;font-weight:600}
