@@ -187,26 +187,43 @@ layout(location=4) in vec4 i0; layout(location=5) in vec4 i1; layout(location=6)
  * Everything constant over a triangle travels packed in four integers: phones and Macs with Apple chips store
  * all corner data of the whole picture before they start painting, so its size decides the speed.
  * Only unfinished or planned things use the CUT variant, because `discard` switches off hidden surface removal.
+ * Without FLAT (browsers where flat values are emulated slowly) the same bytes go in pairs, exact enough to survive interpolation.
  */
-const meshVs = (cut: boolean): string => `${HEAD}${cut ? '#define CUT\n' : ''}
+const pre = (cut: boolean, flat: boolean): string => HEAD + (cut ? '#define CUT\n' : '') + (flat ? '#define FLAT flat\n#define PACKED\n' : '#define FLAT\n');
+const meshVs = (cut: boolean, flat: boolean): string => `${pre(cut, flat)}
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN; layout(location=2) in vec4 aC; layout(location=3) in vec4 aM; ${INST}
 uniform mat4 uVP; ${AIR}${LIGHTS}
-out vec3 vW, vN, vL, vF; out vec4 vO; flat out uvec4 fI;
+out vec3 vW, vN, vL, vF; out vec4 vO;
+#ifdef PACKED
+flat out uvec4 fI;
+#else
+out vec4 gA, gB; float p2(float a, float b){ return floor(clamp(a,0.,1.)*255.+.5)*256.+floor(clamp(b,0.,1.)*255.+.5); }
+#endif
 #ifdef CUT
-flat out vec2 fC;
+FLAT out vec2 fC;
 #endif
 uint pk(vec4 v){ uvec4 u=uvec4(clamp(v,0.,1.)*255.+.5); return u.x|(u.y<<8)|(u.z<<16)|(u.w<<24); }
 void main(){ vec4 p=vec4(aP,1); vW=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vN=vec3(dot(i0.xyz,aN.xyz),dot(i1.xyz,aN.xyz),dot(i2.xyz,aN.xyz)); vO=vec4(aP,aN.w);
   vL=points(vW,normalize(vN)); vF=air(vW.xz);
-  fI=uvec4(pk(aC),pk(aM),pk(vec4((iA.x+(iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y))),packHalf2x16(vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182))));
+  vec4 s=vec4((iA.x+(iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y)); vec2 hs=vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182));
+#ifdef PACKED
+  fI=uvec4(pk(aC),pk(aM),pk(s),packHalf2x16(hs));
+#else
+  gA=vec4(p2(aC.r,aC.g),p2(aC.b,aC.a),p2(aM.r,aM.g),p2(aM.b,aM.a)); gB=vec4(p2(s.x,s.y),p2(s.z,s.w),hs);
+#endif
 #ifdef CUT
   fC=vec2(iA.z,iB.w);
 #endif
   gl_Position=uVP*vec4(vW,1); }`;
-const meshFs = (cut: boolean): string => `${HEAD}${cut ? '#define CUT\n' : ''}${LIT}
-in vec3 vW, vN, vL, vF; in vec4 vO; flat in uvec4 fI; out vec4 o;
+const meshFs = (cut: boolean, flat: boolean): string => `${pre(cut, flat)}${LIT}
+in vec3 vW, vN, vL, vF; in vec4 vO; out vec4 o;
+#ifdef PACKED
+flat in uvec4 fI;
+#else
+in vec4 gA, gB; vec2 u2(float v){ v=floor(v+.5); float a=floor(v/256.); return vec2(a,v-a*256.)/255.; }
+#endif
 #ifdef CUT
-flat in vec2 fC;
+FLAT in vec2 fC;
 #endif
 uniform vec3 uTeam[12]; uniform float uFlat;
 vec4 un(uint p){ return vec4(p&255u,(p>>8)&255u,(p>>16)&255u,p>>24)/255.; }
@@ -215,7 +232,12 @@ void main(){
 #ifdef CUT
   if(vW.y>fC.y) discard;
 #endif
-  vec4 vC=un(fI.x), fM=un(fI.y), fS=un(fI.z); vec2 fH=unpackHalf2x16(fI.w); int st=int(fS.x*255.+.5), tm=st&15; float vA=vO.w;
+#ifdef PACKED
+  vec4 vC=un(fI.x), fM=un(fI.y), fS=un(fI.z); vec2 fH=unpackHalf2x16(fI.w);
+#else
+  vec4 vC=vec4(u2(gA.x),u2(gA.y)), fM=vec4(u2(gA.z),u2(gA.w)), fS=vec4(u2(gB.x),u2(gB.y)); vec2 fH=gB.zw;
+#endif
+  int st=int(fS.x*255.+.5), tm=st&15; float vA=vO.w;
   vec3 n=normalize(vN), v=normalize(uEye-vW); int fl=int(fM.w*255.+.5);
   float rough=fM.x, metal=fM.y, em=fM.z, seed=fS.w;
   vec3 c=vC.rgb, tc=uTeam[tm];
@@ -258,7 +280,7 @@ void main(){
   if(uFlat>.5){ o=vec4(e,1); return; }
   e=haze(e,vW); e=veil(e,vF.xy); o=vec4(e,1);
 }`;
-export const MESH_VS = meshVs(false), MESH_FS = meshFs(false), MESHC_VS = meshVs(true), MESHC_FS = meshFs(true);
+export const MESH = (cut: boolean, flat: boolean): [string, string] => [meshVs(cut, flat), meshFs(cut, flat)];
 
 export const SHADOW_VS = `${HEAD}
 layout(location=0) in vec3 aP; ${INST} uniform mat4 uVP;
@@ -275,7 +297,7 @@ export const SHADOWT_FS = `${HEAD} void main(){}`;
 export const PART_VS = `${HEAD}
 layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; layout(location=3) in vec4 a3; layout(location=4) in vec4 a4;
 uniform mat4 uVP; uniform vec3 uRight, uUp, uEye; uniform float uTime; uniform vec2 uMap; uniform sampler2D uFow; uniform vec3 uWind;
-out vec2 vU; out vec4 vC; flat out vec4 vF; out float vT;
+out vec2 vU; out vec4 vC; out vec4 vF; out float vT;
 void main(){
   float t=uTime-a0.w, L=a1.w, k=t/L; vU=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
   if(t<0.||k>=1.){ gl_Position=vec4(2,2,2,1); return; }
@@ -291,7 +313,7 @@ void main(){
   vC=vec4(a3.rgb,f); vF=vec4(float(ty),a4.x,k,a4.w); vT=k; gl_Position=uVP*vec4(w,1);
 }`;
 export const PART_FS = `${HEAD}
-in vec2 vU; in vec4 vC; flat in vec4 vF; in float vT; out vec4 o; uniform sampler2DArray uDet; uniform vec3 uSunC, uSkyC; uniform float uTime;
+in vec2 vU; in vec4 vC; in vec4 vF; in float vT; out vec4 o; uniform sampler2DArray uDet; uniform vec3 uSunC, uSkyC; uniform float uTime;
 vec3 hot(float t){ t=max(t,0.); return vec3(smoothstep(0.,.42,t), smoothstep(.2,.95,t)*.72, smoothstep(.6,1.25,t)*.6)*(t*t*5.5+t*.35); }
 void main(){
   int ty=int(vF.x+.5); float r=length(vU), k=vT; if(r>1.&&ty!=3) discard; vec3 c; float a;
@@ -311,10 +333,10 @@ void main(){
 
 /** Camera-facing ribbons: tracers, rays, lightning. */
 export const BEAM_VS = `${HEAD}
-layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; uniform mat4 uVP; uniform vec3 uEye; out vec2 vU; flat out vec4 vC; flat out float vK; out float vL;
+layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; uniform mat4 uVP; uniform vec3 uEye; out vec2 vU; out vec4 vC; out float vK; out float vL;
 void main(){ float x=float(gl_VertexID&1)*2.-1., y=float(gl_VertexID>>1); vec3 p=mix(a0.xyz,a1.xyz,y), d=a1.xyz-a0.xyz; vec3 s=normalize(cross(d,uEye-p)+vec3(1e-5)); float len=length(d); p+=s*x*a0.w+normalize(d+vec3(1e-6))*(y*2.-1.)*a0.w*.6; vU=vec2(x,y); vC=a2; vK=a1.w; vL=len; gl_Position=uVP*vec4(p,1); }`;
 export const BEAM_FS = `${HEAD}
-in vec2 vU; flat in vec4 vC; flat in float vK; in float vL; out vec4 o; uniform float uTime;
+in vec2 vU; in vec4 vC; in float vK; in float vL; out vec4 o; uniform float uTime;
 void main(){ float x=abs(vU.x), b; int k=int(vK+.5);
   if(k==0){ b=exp(-x*x*7.)*smoothstep(0.,.55,vU.y)*smoothstep(1.,.96,vU.y); o=vec4(vC.rgb*b*vC.a,0.); return; }
   if(k==1){ float core=exp(-x*x*38.), hal=exp(-x*x*4.)*.32; float f=.86+.14*sin(vU.y*vL*5.-uTime*38.); o=vec4((vC.rgb*hal+(vC.rgb*.5+.5)*core*1.7)*f*vC.a,0.); return; }
@@ -322,10 +344,10 @@ void main(){ float x=abs(vU.x), b; int k=int(vK+.5);
 
 /** Rings, ranges and light pools that hug the terrain. */
 export const GROUND_VS = `${HEAD}
-layout(location=0) in vec2 aP; layout(location=1) in vec4 a0; layout(location=2) in vec4 a1; layout(location=3) in vec4 a2; uniform mat4 uVP; uniform sampler2D uH; uniform vec2 uMap; uniform float uLiq; out vec2 vU; flat out vec4 vC, vP; out vec2 vX;
+layout(location=0) in vec2 aP; layout(location=1) in vec4 a0; layout(location=2) in vec4 a1; layout(location=3) in vec4 a2; uniform mat4 uVP; uniform sampler2D uH; uniform vec2 uMap; uniform float uLiq; out vec2 vU; out vec4 vC, vP; out vec2 vX;
 void main(){ vec2 q=aP*a0.z; float c=cos(a2.w),s=sin(a2.w); q=vec2(q.x*c-q.y*s,q.x*s+q.y*c); vec2 p=a0.xy+q; vX=p; float h=max(texture(uH,(clamp(p,vec2(0),uMap)+.5)/(uMap+1.)).r,uLiq); vU=aP; vC=a1; vP=vec4(a0.z,a2.xyz); gl_Position=uVP*vec4(p.x,h+a0.w,p.y,1); gl_Position.z-=.0012*gl_Position.w; }`;
 export const GROUND_FS = `${HEAD}
-in vec2 vU; flat in vec4 vC, vP; in vec2 vX; out vec4 o; uniform float uTime; uniform sampler2D uFow; uniform vec2 uMap;
+in vec2 vU; in vec4 vC, vP; in vec2 vX; out vec4 o; uniform float uTime; uniform sampler2D uFow; uniform vec2 uMap;
 void main(){ float r=length(vU), R=vP.x, t=vP.y; int k=int(vP.z+.5); float w=t/R, aa=fwidth(r)*1.2;
   if(k==0){ w*=.62; float b=smoothstep(w+aa,w,abs(r-1.+w)); float in_=step(r,1.)*.05; float a=(b+in_)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.75); return; }   // selection ring
   if(k==1){ if(r>1.) discard; float b=exp(-r*r*4.)*(1.-r)*vC.a; o=vec4(vC.rgb*b*smoothstep(.2,.8,texture(uFow,vX/uMap).r),0.); return; }        // light pool
@@ -336,10 +358,10 @@ void main(){ float r=length(vU), R=vP.x, t=vP.y; int k=int(vP.z+.5); float w=t/R
 
 /** Persistent marks painted into the map-space decal texture. */
 export const SPLAT_VS = `${HEAD}
-layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; uniform vec2 uMap; out vec2 vU; flat out vec4 vC; flat out float vK;
+layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; uniform vec2 uMap; out vec2 vU; out vec4 vC; out float vK;
 void main(){ vec2 u=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.; float c=cos(a0.w),s=sin(a0.w), k=floor(a1.w+.5); vec2 q=u*a0.z*(k==1.?vec2(1.,.5):vec2(1.)); q=vec2(q.x*c-q.y*s,q.x*s+q.y*c); vU=u; vC=vec4(a1.xyz,a0.w); vK=k; gl_Position=vec4((a0.xy+q)/uMap*2.-1.,0,1); }`;
 export const SPLAT_FS = `${HEAD}
-in vec2 vU; flat in vec4 vC; flat in float vK; out vec4 o; uniform sampler2DArray uDet;
+in vec2 vU; in vec4 vC; in float vK; out vec4 o; uniform sampler2DArray uDet;
 void main(){ float r=length(vU); if(vK>.5){ float t=smoothstep(.5,.25,abs(abs(vU.y)-.62))*smoothstep(1.,.7,abs(vU.x)); o=vec4(0.,0.,t*vC.b,0.); return; }
   float n=texture(uDet,vec3(vU*.17+vC.w,1.)).a, a=smoothstep(1.,.12,r+(n-.5)*1.25), ray=smoothstep(.42,.75,texture(uDet,vec3(atan(vU.y,vU.x)*.48,vC.w*.3,0.)).a)*smoothstep(1.,.35,r)*.6; o=vec4((a+ray*.5)*vC.r,smoothstep(.72,.0,r+(n-.5)*.7)*vC.g,0.,0.); }`;
 export const FLATC_FS = `${HEAD} uniform vec4 uCol; out vec4 o; void main(){ o=uCol; }`;
@@ -377,10 +399,10 @@ void main(){ vec3 m=texture(uT,vU).rgb; float a=L(texture(uT,vU+vec2(-1,-1)*uE).
 
 /** Screen-space sprites: strategic icons, health bars, selection box. */
 export const OVER_VS = `${HEAD}
-layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; uniform vec2 uRes; out vec2 vU, vT; flat out vec4 vC; flat out vec4 vP;
+layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; layout(location=2) in vec4 a2; uniform vec2 uRes; out vec2 vU, vT; out vec4 vC; out vec4 vP;
 void main(){ vec2 u=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); vU=u; vec2 p=a0.xy+(u-.5)*a0.zw; vT=u; vC=a1; vP=vec4(a2.xyz,a0.z/a0.w); gl_Position=vec4(p/uRes*2.-1.,0,1); gl_Position.y=-gl_Position.y; vT=(vec2(mod(a2.y,8.),floor(a2.y/8.))+u)/8.; }`;
 export const OVER_FS = `${HEAD}
-in vec2 vU, vT; flat in vec4 vC, vP; out vec4 o; uniform sampler2D uIcons;
+in vec2 vU, vT; in vec4 vC, vP; out vec4 o; uniform sampler2D uIcons;
 void main(){ int k=int(vP.x+.5);
   if(k==0){ vec4 t=texture(uIcons,vT); float a=max(t.a,0.)*vC.a; o=vec4(mix(vec3(.05,.045,.04),vC.rgb,t.r)*a,a); return; }   // icon: r = fill, a = coverage
   if(k==1){ vec2 b=vec2(.5)-abs(vU-.5); float ed=min(b.x*vP.w,b.y); vec3 c=vU.x<vP.y?vC.rgb*(vU.y<.45?1.12:.86):vec3(.06,.055,.05); if(ed<.2) c=vec3(.03,.028,.025); o=vec4(c*vC.a,vC.a); return; }  // bar

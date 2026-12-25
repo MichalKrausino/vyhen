@@ -93,8 +93,8 @@ export class Renderer {
     mk('air', S.QUAD_VS, S.AIR_FS);
     mk('terrain', S.TERRAIN_VS, S.TERRAIN_FS);
     mk('liquid', S.LIQUID_VS, S.LIQUID_FS);
-    mk('mesh', S.MESH_VS, S.MESH_FS);
-    mk('meshC', S.MESHC_VS, S.MESHC_FS);
+    mk('mesh', ...S.MESH(false, !!pv));
+    mk('meshC', ...S.MESH(true, !!pv));
     mk('shadow', S.SHADOW_VS, S.SHADOWT_FS);
     mk('shadowC', S.SHADOWC_VS, S.SHADOWC_FS);
     mk('shadowT', S.SHADOWT_VS, S.SHADOWT_FS);
