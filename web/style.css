@@ -470,7 +470,7 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 @media (orientation:portrait) and (max-width:700px){
   .dv-p{grid-template-columns:154px auto 154px}
   .dirs{grid-auto-flow:row;grid-template-columns:1fr;gap:8px} .b-dir,.b-tree{padding:14px 12px 14px} .b-dir .sub{font-size:var(--t2)}
-  .dir{grid-template:"h s" auto "g s" auto "m s" 1fr/1fr 128px;gap:6px 12px;padding:11px 12px} .dr-h{grid-area:h;grid-template-columns:44px 1fr;gap:10px} .dr-h .pk-p{width:44px;height:44px} .dr-t b{font-size:23px} .dr-t span{font-size:13px} .dr-g{font-size:var(--t2);line-height:1.14;grid-template-columns:11px 1fr;gap:7px} .dr-g .ic{width:10px;height:10px} .dr-g.plus{grid-area:g} .dr-g.minus{grid-area:m}
+  .dir{grid-template:"h s" auto "g s" auto "m s" 1fr/1fr 128px;gap:6px 12px;padding:11px 12px} .dr-h{grid-area:h;grid-template-columns:44px 1fr;gap:10px} .dr-h .pk-p{width:44px;height:44px} .dr-t b{font-size:23px} .dr-t span{font-size:13px} .dr-g{font-size:var(--t2);line-height:1.14;grid-template-columns:11px 1fr;gap:7px} .dr-g .ic{width:10px;height:10px} .dir .dr-g.plus{grid-area:g} .dir .dr-g.minus{grid-area:m}
   .dr-s{grid-area:s;grid-auto-flow:row;grid-auto-columns:minmax(0,1fr);gap:4px;align-self:center;padding:0;box-shadow:none} .dr-c{grid-template-columns:1fr 1fr;gap:4px} .dr-n,.dr-x{display:none} .dr-i .pk-p{aspect-ratio:1.75}
   .tree{grid-template-columns:1fr;gap:8px} .tr-t{grid-auto-flow:row;grid-auto-columns:auto;grid-template-rows:none;gap:7px;padding:9px 9px 10px} .tree .tr-r,.tree .druhy .tr-r{grid-column:1} .tr-s{grid-row:auto;gap:4px} .tr-p{grid-template:1fr/1fr auto 1fr;gap:5px} .tr-p .pk{min-height:60px;padding:5px 7px 7px 5px}
   /* What is done shrinks to one line, so that the open steps have room */
@@ -490,5 +490,6 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 /* Directions between battles */
 .smery{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:5px} .sm{display:flex;align-items:center;gap:7px;min-height:34px;padding:0 9px;font-size:15px;font-weight:600;line-height:1;border:0 solid transparent;background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .sm .ic{width:16px;height:16px;color:var(--zar-2)} .sm.ne{color:var(--smalt-3)} .sm.ne .ic{color:var(--smalt-3);width:13px;height:13px}
 .novy{display:grid;grid-template-columns:52px 1fr;gap:12px;align-items:center;padding:9px 14px 9px 9px;border:0 solid transparent;background:var(--f-key);border-image:var(--k-key) var(--s-key) fill/11px/3px stretch} .novy .pk-p,.novy .pk-t{grid-area:auto} .novy .pk-t{align-self:center} .novy b{font-size:21px;color:var(--zar-2)} .novy .pk-d{font-size:var(--t2)}
-.a-info .dr-g{font-size:var(--t3)} .a-info .t-why{display:flex;gap:8px;line-height:1.2} .a-info .dr-g+h4{margin-top:2px}
+.a-info:has(.pi){display:block} .pi{display:grid;gap:10px} .a-info .pi .role{margin-top:-7px} .pi .dr-g{font-size:var(--t3)} .pi .t-why{display:flex;gap:8px;line-height:1.2}
+.pi-r{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;padding-top:10px;border-top:1px solid rgb(0 0 0/.5);line-height:1.25} .pi-r b{color:var(--smalt-2);font-weight:500} .pi-r span{font-size:var(--t2)} .pi .dim{color:var(--smalt-3);line-height:1.25}
 @media (max-height:430px){.b-end>.novy{width:100%}}

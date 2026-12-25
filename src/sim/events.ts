@@ -29,9 +29,16 @@ export interface Life {
 export const LAB_R = 4.6, LAB_TIME = 8, WARN = 9, DROP_FALL = 15, DROP_LIFE = 110, METEOR_R = 2.7;
 const STORM = 50, SHOWER = 15;
 
+/** Cells one can drive to from the bases. */
+function reach(w: World): Uint8Array {
+  const n = w.map.w, tb = w.nav.tb[0], o = new Uint8Array(n * w.map.h), q: number[] = [];
+  for (const s of w.map.spawns) for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const c = (Math.floor(s.y) + j) * n + Math.floor(s.x) + i; if (!tb[c] && !o[c]) { o[c] = 1; q.push(c); } }
+  for (let k = 0; k < q.length; k++) for (const d of [1, -1, n, -n]) { const c = q[k] + d; if (c >= 0 && c < o.length && !o[c] && !tb[c]) { o[c] = 1; q.push(c); } }
+  return o;
+}
 /** Flat, dry, reachable, away from ore and vents. */
-function level(w: World, x: number, y: number, r: number): boolean {
-  if (x < 6 || y < 6 || x > w.map.w - 6 || y > w.map.h - 6) return false;
+function level(w: World, go: Uint8Array, x: number, y: number, r: number): boolean {
+  if (x < 6 || y < 6 || x > w.map.w - 6 || y > w.map.h - 6 || !go[Math.floor(y) * w.map.w + Math.floor(x)]) return false;
   for (let j = -Math.ceil(r); j <= r; j++) for (let i = -Math.ceil(r); i <= r; i++) {
     if (i * i + j * j > r * r + 0.5) continue;
     if (!w.nav.free(x + i, y + j, Nav.Ground, 0)) return false;
@@ -44,17 +51,17 @@ function level(w: World, x: number, y: number, r: number): boolean {
 
 export function newLife(w: World): Life {
   const L: Life = { labs: [], drops: [], now: null, dropAt: Math.round((200 + w.rng.next() * 50) * TPS), next: Math.round((290 + w.rng.next() * 70) * TPS), last: 0, veins: [] };
-  const N = w.map.w, mid = N / 2, four = w.cfg.map.slots === 4, solo = w.cfg.map.slots === 1, S = w.map.spawns, rng = new Rng(Math.imul(w.cfg.map.seed + 11, 69621));
+  const go = reach(w), N = w.map.w, mid = N / 2, four = w.cfg.map.slots === 4, solo = w.cfg.map.slots === 1, S = w.map.spawns, rng = new Rng(Math.imul(w.cfg.map.seed + 11, 69621));
   const put = (x: number, y: number): void => { L.labs.push({ x, y, team: -1, by: -1, p: 0 }); };
-  if (!solo && level(w, mid, mid, 2.4)) put(mid, mid);
+  if (!solo && level(w, go, mid, mid, 2.4)) put(mid, mid);
   // One more on every side of bigger maps, or when nothing fits into the middle.
   if ((solo || N >= 140 || !L.labs.length) && !(four && L.labs.length)) for (let t = 0; t < 700; t++) {
     const x = Math.round(rng.range(10, N - 10)) + 0.5, y = Math.round(rng.range(10, N - 10)) + 0.5;
     if (S.some(s => dist(s.x, s.y, x, y) < (solo ? 26 : 30)) || dist(x, y, mid, mid) < 16) continue;
-    if (!level(w, x, y, 2.9) || !level(w, N - x, N - y, 2.9)) continue;
+    if (!level(w, go, x, y, 2.9) || !level(w, go, N - x, N - y, 2.9)) continue;
     put(x, y);
     put(N - x, N - y);
-    if (four && level(w, N - y, x, 2.9) && level(w, y, N - x, 2.9)) { put(N - y, x); put(y, N - x); }
+    if (four && level(w, go, N - y, x, 2.9) && level(w, go, y, N - x, 2.9)) { put(N - y, x); put(y, N - x); }
     break;
   }
   return L;
@@ -62,11 +69,11 @@ export function newLife(w: World): Life {
 
 /** A fair place for supplies: about as far from everybody, never at anybody's door. */
 function spot(w: World): { x: number; y: number } | null {
-  const S = w.players.filter(p => p.kind !== 'horde' && p.alive), N = w.map.w;
+  const S = w.players.filter(p => p.kind !== 'horde' && p.alive), N = w.map.w, go = reach(w);
   let best: { x: number; y: number } | null = null, bs = 1e9;
   for (let t = 0, n = 0; t < 60 && n < 7; t++) {
     const x = 8 + w.rng.next() * (N - 16), y = 8 + w.rng.next() * (N - 16), d = S.map(p => dist(p.sx, p.sy, x, y));
-    if (Math.min(...d) < 19 || (S.length === 1 && d[0] > 40) || !level(w, x, y, 1.3)) continue;
+    if (Math.min(...d) < 19 || (S.length === 1 && d[0] > 40) || !level(w, go, x, y, 1.3)) continue;
     n++;
     const v = S.length > 1 ? Math.max(...d) - Math.min(...d) : w.rng.next();
     if (v < bs) { bs = v; best = { x, y }; }
@@ -164,9 +171,10 @@ function begin(w: World, L: Life): void {
   } else if (k === HK.Vein) {
     // A pair of veins, mirrored like the map itself.
     h.len = 4 * TPS;
+    const go = reach(w);
     for (let t = 0; t < 200 && !h.pts.length; t++) {
       const x = Math.round(12 + w.rng.next() * (N - 24)), y = Math.round(12 + w.rng.next() * (N - 24));
-      if (S.some(p => dist(p.sx, p.sy, x, y) < 17) || dist(x, y, N / 2, N / 2) < 6 || !level(w, x, y, 2) || !level(w, N - x, N - y, 2)) continue;
+      if (S.some(p => dist(p.sx, p.sy, x, y) < 17) || dist(x, y, N / 2, N / 2) < 6 || !level(w, go, x, y, 2) || !level(w, go, N - x, N - y, 2)) continue;
       if (L.labs.some(l => dist(l.x, l.y, x, y) < 6 || dist(l.x, l.y, N - x, N - y) < 6)) continue;
       h.pts.push(x, y, N - x, N - y);
     }

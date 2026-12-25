@@ -175,10 +175,9 @@ export const next = (race: number, dirs: readonly string[]): Path | null => { co
 
 /** Everything about a direction for the arsenal. */
 export function pathInfo(a: Path, open: boolean): HTMLElement[] {
-  const o = [h('h3', '', a.name), h('p', 'role', a.motto)];
-  if (!open) o.push(h('p', 't-why', icon('zamek'), h('span', '', 'Otevře se po některé z dalších dohraných bitev. Ve dvou ho máš hned.')));
-  o.push(h('p', 'dr-g plus', icon('plus'), h('span', '', a.plus)), h('p', 'dr-g minus', icon('minus'), h('span', '', a.minus)), h('h4', '', 'Hned po výběru'), h('p', 'txt', a.root.desc));
-  a.rows.forEach((r, i) => o.push(h('h4', '', ROW_NAMES[i + 1]), h('p', 'txt', r.map(k => PERKS[k].name).join(', '))));
-  o.push(h('p', 'txt dim', 'V každé bitvě padnou z každého stupně jen dvě možnosti a vyvineš jednu z nich.'));
-  return o;
+  const rows = h('div', 'pi-r', h('b', '', ROW_NAMES[0]), h('span', '', a.root.desc), ...a.rows.flatMap((r, i) => [h('b', '', ROW_NAMES[i + 1]), h('span', '', r.map(k => PERKS[k].name).join(', '))]));
+  return [h('div', 'pi', h('h3', '', a.name), h('p', 'role', a.motto),
+    ...(open ? [] : [h('p', 't-why', icon('zamek'), h('span', '', 'Otevře se po některé z dalších dohraných bitev. Ve dvou ho máš hned.'))]),
+    h('p', 'dr-g plus', icon('plus'), h('span', '', a.plus)), h('p', 'dr-g minus', icon('minus'), h('span', '', a.minus)), rows,
+    h('p', 'dim', 'V bitvě padnou z každého stupně jen dvě možnosti a vyvineš jednu z nich.'))];
 }

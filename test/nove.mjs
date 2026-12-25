@@ -5,7 +5,9 @@ import { KEY, TPS, DEFS } from '../dist/js/sim/defs.js';
 import { saveWorld, loadWorld } from '../dist/js/sim/save.js';
 let bad = 0; const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? ' ok ' : 'CHYBA', n, x); };
 const side = i => ({ kind: 'human', team: i, name: '', color: i, diff: 1, style: 0, spawn: i });
-const mk = (o = {}) => new World({ map: { size: 112, slots: 2, seed: 21, biome: o.biome ?? 0, liquid: o.liquid ?? 0.02, relief: o.relief ?? 0.1, ore: 1, shape: o.shape ?? 4 }, mode: 'bitva', metal: 90000, cap: 500, fog: o.fog ?? false, diff: 1, slots: [side(0), side(1)] });
+const mk = (o = {}) => all(new World({ map: { size: 112, slots: 2, seed: 21, biome: o.biome ?? 0, liquid: o.liquid ?? 0.02, relief: o.relief ?? 0.1, ore: 1, shape: o.shape ?? 4 }, mode: 'bitva', metal: 90000, cap: 500, fog: o.fog ?? false, diff: 1, slots: [side(0), side(1)] }));
+// Everything developed: this is about the machines, not about the tree.
+function all(w) { for (const p of w.players) p.open.fill(1); return w; }
 const run = (w, s, f) => { for (let i = 0; i < s * TPS; i++) { w.step([]); if (f && f(i)) return i / TPS; } return s; };
 const mid = w => w.map.w / 2;
 const free = (w, k, x, y, o = 0, d = 0) => w.spawn(KEY[k], o, x, y, d);

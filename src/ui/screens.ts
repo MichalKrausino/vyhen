@@ -181,7 +181,7 @@ export class Screens {
   private arsenal(): void {
     const sh = this.sh, cats: [string, (d: Def) => boolean][] = [
       ['Směry', () => false], ['Pozemní', d => !d.b && !d.giant && !d.alt && d.nav !== 2], ['Letadla', d => !d.b && !d.giant && d.alt > 0], ['Lodě', d => !d.b && !d.giant && d.nav === 2], ['Kolosy', d => d.giant],
-      ['Zdroje', d => d.b && d.tab === 'eko'], ['Výroba', d => d.b && d.tab === 'vyroba' && !d.sup], ['Obrana', d => d.b && d.tab === 'obrana'], ['Superzbraně', d => d.b && !!d.sup],
+      ['Základna', d => d.b && (d.tab === 'eko' || d.tab === 'vyroba') && !d.sup], ['Obrana', d => d.b && d.tab === 'obrana'], ['Superzbraně', d => d.b && !!d.sup],
     ];
     let cat = 0, cur: Def = KEY.svarog;
     const list = h('div', 'a-list'), tabs = h('div', 'a-tabs'), info = h('section', 'a-info'), hd = h('header', 'a-head', btn('back', () => { sh.click(); this.open('titul'); }, icon('zpet'), h('span', '', 'Zpět')), h('h2', '', 'Arzenál'));
@@ -366,7 +366,7 @@ export function news(stale: boolean, close: () => void): HTMLElement {
 export function cardPick(offer: readonly number[], left: number, take: (id: number) => void, later: () => void): HTMLElement {
   const row = h('div', 'picks', ...offer.map(id => {
     const c = CARDS[id];
-    return btn('pick' + (c.cd ? ' power' : ''), () => take(id), h('span', 'p-ic', icon(CARD_IC[c.key])), h('b', '', c.name), h('span', 'p-d', c.desc), h('span', 'p-k', c.cd ? 'Odpaluješ sám, dobíjí ' + c.cd + ' s' : 'Platí trvale'));
+    return btn('pick power', () => take(id), h('span', 'p-ic', icon(CARD_IC[c.key])), h('b', '', c.name), h('span', 'p-d', c.desc), h('span', 'p-k', 'Odpaluješ sám, dobíjí ' + c.cd + ' s'));
   }));
   return overlay('b-pick', left > 1 ? 'Vyber posilu, zbývají ' + left : 'Vyber posilu', row, btn('link', later, 'Vybrat později'));
 }

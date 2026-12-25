@@ -24,7 +24,7 @@ export default async ({ open, snap }) => {
   }
   if (want.includes('panely')) for (const d of ['mac', 'land', 'port']) {
     const p = await open(d); await common(p, { biome: 3, size: 112, seed: 9, sides: '1v1', diff: 0, style: 0, metal: 900, army: 1, fog: true });
-    await p.evaluate(() => { ai(true); fwd(20 * 60 * 6); ai(false); const P = W.players[0]; P.pick = 2; P.offer = [0, 7, 15]; step(4); vyhen.pick(); step(2); }); await snap(p, 'q-' + d + '-1');
+    await p.evaluate(() => { ai(true); fwd(20 * 60 * 6); ai(false); const P = W.players[0]; P.pick = 2; P.offer = [0, 3, 6]; step(4); vyhen.pick(); step(2); }); await snap(p, 'q-' + d + '-1');
     await p.evaluate(() => { vyhen.closePanel(); vyhen.pause(); step(2); }); await snap(p, 'q-' + d + '-2');
     await p.evaluate(() => { vyhen.closePanel(); M.s.paused = false; for (const e of W.ents) if (e.owner === 1 && e.def.key === 'velitelstvi') W.kill(e, null, 0); step(20); vyhen.finish(); step(3); }); await snap(p, 'q-' + d + '-3'); await p.close();
   }
