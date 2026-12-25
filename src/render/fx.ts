@@ -70,8 +70,10 @@ export class Fx {
     if (!this.near(x, z, 8)) { if (ground && s > 0.5) this.r.splat(x, z, s * 1.05, R() * 6, 0.5, heat * 0.6, 0); return; }
     const q = this.r, far = this.cam.dist > 70;
     this.load = Math.min(1, this.load + 0.03 + s * 0.02);
-    q.emit(2, x, y + s * 0.2, z, 0, 0.6, 0, 0.16 + s * 0.05, s * 2.2, s * 1.6, 4.2, 2.3, 0.9);
-    q.emit(2, x, y + s * 0.2, z, 0, 0.4, 0, 0.42 + s * 0.1, s * 1.5, s * 2.2, 1.0, 0.32, 0.07);
+    // Many blasts at once would melt into one white blot, so each of them shines less.
+    const b = 1 - this.load * 0.68;
+    q.emit(2, x, y + s * 0.2, z, 0, 0.6, 0, 0.16 + s * 0.05, s * 2.2, s * 1.6, 4.2 * b, 2.3 * b, 0.9 * b);
+    q.emit(2, x, y + s * 0.2, z, 0, 0.4, 0, 0.42 + s * 0.1, s * 1.5, s * 2.2, 1.0 * b, 0.32 * b, 0.07 * b);
     for (let i = this.n(4 + s * 5); i > 0; i--) { const a = R() * 6.28, v = rr(0.2, 2.2) * Math.sqrt(s) * 1.3; q.emit(1, x + Math.cos(a) * s * 0.2, y + rr(0, s * 0.3), z + Math.sin(a) * s * 0.2, Math.cos(a) * v, rr(0.6, 2.6) * Math.sqrt(s), Math.sin(a) * v, rr(0.3, 0.62) * (0.8 + s * 0.18), s * 0.34, s * rr(0.65, 1.0), 1, 1, 1, 2.8, -0.6); }
     for (let i = this.n(2 + s * 2.6); i > 0; i--) { const a = R() * 6.28, v = rr(0.2, 1.4) * Math.sqrt(s), c = this.smokeC, k = rr(0.7, 1.5); q.emit(0, x + Math.cos(a) * s * 0.25, y + rr(0, s * 0.4), z + Math.sin(a) * s * 0.25, Math.cos(a) * v, rr(0.7, 1.9) * Math.sqrt(s), Math.sin(a) * v, rr(1.1, 2.4) * (0.8 + s * 0.22), s * 0.4, s * rr(1.0, 1.6), c[0] * k, c[1] * k, c[2] * k, 1.7, -0.3, 1, -99, rr(0, 0.1)); }
     if (!far) this.sparks(x, y + 0.1, z, 5 + s * 7, 3.2 + s * 1.6);

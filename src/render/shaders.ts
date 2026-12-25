@@ -308,7 +308,7 @@ void main(){
   if(fl==2){ float s=step(.5,fract((vO.x+vO.y+vO.z)*4.6)); c=mix(vec3(.09,.085,.08),vec3(.86,.6,.1),s)*(.75+.3*g.b); em=0.; }
   if(fl==6){ metal=1.; rough=.12; }
   // Frozen: rime on everything that faces up, blue shade elsewhere.
-  if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.72,.85,.95),ice*.78); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
+  if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.66,.8,.92),ice*.62); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
   c*=c;
   float dmg=fS.z; float hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9*step(.02,dmg));
   float ao=vA*vA*.35+vA*.65, sh=shade(vW,n), nl=max(dot(n,uSun),0.);

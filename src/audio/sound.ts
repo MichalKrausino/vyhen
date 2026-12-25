@@ -1,7 +1,7 @@
 // Plays the synthesised effects with position and distance, limits voices, and runs the music.
 import { KOLOS } from '../sim/survival.js';
 import type { Camera } from '../render/camera.js';
-import { Arm, DEFS, Proj } from '../sim/defs.js';
+import { Arm, DEFS, Dmg, Proj } from '../sim/defs.js';
 import { EK, World } from '../sim/world.js';
 import { S } from '../ui/settings.js';
 import { Music } from './music.js';
@@ -120,7 +120,10 @@ export class Sound {
         case EK.Shot: {
           const d = DEFS[e.a].weapons[e.b];
           guns++;
-          if (d.proj === Proj.Bullet) this.play('kulomet', x, z, 0.75, 1, 0.05);
+          if (d.skin === 'torpedo') this.play('start', x, z, 0.35, 1.9, 0.2);
+          else if (d.skin === 'dron') this.play('raketa', x, z, 0.45, 1.75, 0.08);
+          else if (d.type === Dmg.Crush && d.dmg < 300) this.play('zdrc', x, z, 0.55, 1.9, 0.07);
+          else if (d.proj === Proj.Bullet) this.play(d.dmg > 14 ? 'delo' : 'kulomet', x, z, d.dmg > 14 ? 0.5 : 0.75, d.dmg > 14 ? 1.7 : 1, 0.05);
           else if (d.proj === Proj.Flak) this.play('flak', x, z, 0.8, 1, 0.06);
           else if (d.proj === Proj.Shell) { if (d.dmg > 300) this.play('zdrc', x, z, 1, 0.7); else if (d.dmg >= 60) this.play('delo2', x, z, 0.85, d.dmg > 100 ? 0.9 : 1.1, 0.06); else this.play('delo', x, z, 0.75, d.dmg < 30 ? 1.35 : 1.05, 0.05); }
           else if (d.proj === Proj.Arty) this.play('arty', x, z, d.dmg > 900 ? 1.7 : d.dmg < 100 ? 0.65 : 0.95, d.dmg > 900 ? 0.62 : d.dmg < 100 ? 1.3 : 1, 0.07);
@@ -128,14 +131,15 @@ export class Sound {
           else if (d.proj === Proj.Slag) { this.play('arty', x, z, 1.1, 0.8); this.play('plamen', x, z, 1.4, 0.7); }
           break;
         }
-        case EK.Flame: this.play('plamen', x, z, 0.8, 1, 0.3); break;
-        case EK.Beam: this.play('paprsek', x, z, 0.8, 1, 0.07); break;
+        case EK.Flame: { const q = w.byId[e.id], ice = q?.def.weapons.some(u => u.cold); this.play('plamen', x, z, ice ? 0.55 : 0.8, ice ? 1.8 : 1, 0.3); break; }
+        case EK.Beam: { const d = DEFS[e.a].weapons[e.b]; if (d.ramp) this.play('paprsek', x, z, 0.34, 0.75 + 0.6 * (w.byId[e.id]?.wp[e.b]?.heat ?? 0), 0.15); else this.play('paprsek', x, z, 0.8, 1, 0.07); break; }
         case EK.Arc: guns += 2; this.play('blesk', x, z, DEFS[e.a].giant ? 1.2 : 0.8, DEFS[e.a].giant ? 0.75 : 1, 0.08); break;
         case EK.Rail: guns += 2; this.play('prurazna', x, z, 1, 1, 0.06); break;
-        case EK.Boom: if (e.b === 1) this.play('vybuch2', x, z, 0.9, 1, 0.08); else if (e.a > 3) this.play('vybuch2', x, z, 1, 0.9, 0.08); else this.play('vybuch1', x, z, e.a > 0 ? 0.35 + e.a * 0.16 : 0.22, e.a > 1.4 ? 0.9 : 1.25, 0.06); break;
+        case EK.Deform: if (e.b === 2) this.play('zem', x, z, 0.5, 1.5, 0.7); break;
+        case EK.Boom: if (e.id && DEFS[e.id].weapons[e.x2]?.emp) this.play('blesk', x, z, 1, 0.62, 0.1); else if (e.b === 1) this.play('vybuch2', x, z, 0.9, 1, 0.08); else if (e.a > 3) this.play('vybuch2', x, z, 1, 0.9, 0.08); else this.play('vybuch1', x, z, e.a > 0 ? 0.35 + e.a * 0.16 : 0.22, e.a > 1.4 ? 0.9 : 1.25, 0.06); break;
         case EK.Death: {
           const d = DEFS[e.a];
-          if (e.x2) { if (mine) this.play('stavba', x, z, 0.8, 0.6); break; }
+          if (e.x2) { if (mine && !d.weapons[0]?.kami) this.play('stavba', x, z, 0.8, 0.6); break; }
           if (d.wall) this.play('zdrc', x, z, 0.7, 0.8);
           else if (d.giant) { this.play('vybuch3', x, z, 1.6, 0.85); this.ui('vybuch3', 0.35, 0.7); }
           else if (d.b) this.play(d.w >= 3 ? 'vybuch3' : 'vybuch2', x, z, 0.9, d.w >= 4 ? 0.9 : 1.1, 0.12);
