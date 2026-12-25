@@ -47,7 +47,7 @@ export const CARDS: readonly Card[] = [
 export const CARD: Readonly<Record<string, number>> = Object.fromEntries(CARDS.map(c => [c.key, c.id]));
 
 /** Command points needed for each promotion (metal value of destroyed enemies). */
-export const LEVELS: readonly number[] = [700, 2200, 5000, 9500, 16500, 27000, 42000];
+export const LEVELS: readonly number[] = [1500, 5000, 12000, 24000, 42000, 70000, 110000];
 
 export function applyCards(m: Mods, cards: readonly number[], techs: number): void {
   const all = (f: number, ...t: Dmg[]): void => { for (const k of t) m.dmg[k] *= f; };

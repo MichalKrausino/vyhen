@@ -451,6 +451,27 @@ bld('krtek', 'Krtek', 'Seismická zbraň', 'Otřes pod zemí srovná útesy, zbo
   tier: 4, w: 4, cost: 2400, time: 60, hp: 3600, tall: 3.4, power: -80, boom: 3, req: ['kancelar'], sup: 'krtek', charge: 150, shot: 800, tab: 'zbrane',
 });
 
+/*
+ * Pace of the big battles. Mines give far more and factories work far faster than a classic strategy would allow,
+ * so armies grow into hundreds; what decides the late game costs more, so that the masses come first.
+ */
+const INCOME = 2, r5 = (v: number): number => Math.max(5, Math.round(v / 5) * 5);
+for (const d of list) {
+  if (d.b) {
+    d.income *= INCOME;
+    const gun = d.weapons.length > 0 && d.key !== 'velitelstvi';
+    d.time *= d.wall ? 0.7 : d.sup ? 1.1 : 0.62;
+    // Defences have to stand up to many more guns.
+    if (gun || d.wall) d.hp = Math.round(d.hp * (d.wall ? 1.5 : 1.7));
+    if (gun) for (const w of d.weapons) w.dmg *= 1.3;
+    if (d.income === 0 && d.power <= 0 && !gun && !d.wall) d.cost = r5(d.cost * (d.sup ? 1.9 : d.tier >= 3 ? 1.6 : 1.2));
+    if (d.key === 'velitelstvi') d.hp = Math.round(d.hp * 1.7);
+  } else {
+    d.time *= d.tier === 1 ? 0.45 : d.tier === 2 ? 0.52 : d.tier === 3 ? 0.6 : 1.1;
+    d.cost = d.tier === 1 ? r5(d.cost * 0.85) : d.tier === 3 ? r5(d.cost * 1.15) : d.tier === 4 ? r5(d.cost * 2.1) : d.cost;
+  }
+}
+
 export const DEFS: readonly Def[] = list;
 export const KEY: Readonly<Record<string, Def>> = Object.fromEntries(list.map(d => [d.key, d]));
 
@@ -467,7 +488,7 @@ export const TECHS: readonly Tech[] = [
   { key: 'zamerovac', name: 'Zaměřovací počítač', desc: 'Věže dostřelí o 15 % dál.', cost: 650, time: 45 },
   { key: 'supravodic', name: 'Supravodiče', desc: 'Štíty a energetické zbraně jsou o 25 % silnější.', cost: 800, time: 55 },
   { key: 'turbina', name: 'Turbíny', desc: 'Pozemní stroje jezdí o 12 % rychleji.', cost: 550, time: 40 },
-].map((t, i) => ({ ...t, id: i }));
+].map((t, i) => ({ ...t, cost: t.cost * 2, id: i }));
 export const TECH: Readonly<Record<string, number>> = Object.fromEntries(TECHS.map(t => [t.key, t.id]));
 
 /** A rough strength value used by the AI, veterancy and command points. */

@@ -40,6 +40,8 @@ export interface AiState {
 }
 
 /** Damage per second of a unit type against each armour class, and a rough toughness. */
+/** Incomes are this many times higher than the thresholds below were written for. */
+const PACE = 2;
 const DPS: number[][] = DEFS.map(d => [0, 1, 2, 3, 4].map(a => d.weapons.reduce((s, w) => {
   if (!(w.tgt & (a === Arm.Air ? Tgt.Air : Tgt.Ground))) return s;
   const cyc = w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0);
@@ -52,7 +54,7 @@ export function newAi(w: World, p: Player, diff: number, style: number): AiState
   const gw = Math.ceil(w.map.w / BLK), z = (): number[] => new Array<number>(gw * gw).fill(0);
   return {
     diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
-    mode: 0, t: 0, tx: 0, ty: 0, need: [900, 520, 1500, 900][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
+    mode: 0, t: 0, tx: 0, ty: 0, need: [1900, 1200, 3200, 2000][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
     scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false,
   };
 }
@@ -164,7 +166,7 @@ function build(w: World, p: Player, s: AiState): void {
     }
   }
   const num = (k: string): number => p.all[KEY[k].id] + plan[KEY[k].id];
-  const T = w.tick / TPS, inc = p.inc, st = manner(s);
+  const T = w.tick / TPS, inc = p.inc / PACE, st = manner(s);
   const hq = mine.find(e => e.def.key === 'velitelstvi');
 
   /* Builders */
@@ -303,7 +305,7 @@ function build(w: World, p: Player, s: AiState): void {
   }
   /* More production when metal piles up */
   const lines = land + air + num('lodenice') + num('pristav');
-  if ((p.metal > 500 + lines * 120 || inc > lines * 24 + 12) && lines < 9) {
+  if ((p.metal > 500 + lines * 120 || inc > lines * 15 + 8) && lines < 16) {
     const wantAir = st === 3 ? 0.65 : st === 1 ? 0.2 : 0.3;
     if (s.naval && num('lodenice') + num('pristav') === 0 && inc > 24) { if (dock(w, p, s, go)) return; }
     if (T > 150 && air < lines * wantAir && near('letiste', s.bx, s.by, 6, 17)) return;
@@ -466,7 +468,11 @@ function command(w: World, p: Player, s: AiState): void {
   const ids = (a: Ent[]): number[] => a.map(e => e.id);
   const send = (c: C, a: Ent[], x: number, y: number): void => { if (a.length) w.apply(p.id, [c, 0, Math.round(x * 8), Math.round(y * 8), ...ids(a)]); };
   let cx = 0, cy = 0, cn = 0;
-  for (const e of land) { const k = might(e) + 10; cx += e.x * k; cy += e.y * k; cn += k; }
+  // Room a gathered army needs; hundreds of machines do not fit where twenty did.
+  const RG = 8 + Math.sqrt(land.length) * 0.75;
+  // On the march only the strike force counts, not the fresh machines at home.
+  const out = s.mode === 1 ? land.filter(e => dist(e.x, e.y, s.fx, s.fy) > RG * 1.1) : land, grp = out.length >= 4 ? out : land;
+  for (const e of grp) { const k = might(e) + 10; cx += e.x * k; cy += e.y * k; cn += k; }
   if (cn) { cx /= cn; cy /= cn; }
 
   if (hv > 0 && (s.mode !== 1 || hv > mine * 0.45 || dist(cx, cy, hx, hy) < 30)) {
@@ -480,9 +486,9 @@ function command(w: World, p: Player, s: AiState): void {
     }
   } else if (s.mode === 0) {
     /* Gather, then strike when strong enough. */
-    const away = land.filter(e => !e.orders.length && dist(e.x, e.y, s.fx, s.fy) > 9);
+    const away = land.filter(e => !e.orders.length && dist(e.x, e.y, s.fx, s.fy) > RG * 0.8);
     send(C.AMove, away, s.fx, s.fy);
-    const full = p.pop > p.cap * 0.88, home = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < 13);
+    const full = p.pop > p.cap * 0.88, home = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.15);
     let hm = 0;
     for (const e of home) hm += might(e);
     const bigger = Math.max(s.need, s.style === 1 && manner(s) === 0 ? 1100 : 0) * (s.diff === 0 ? 0.6 : 1);
@@ -492,18 +498,18 @@ function command(w: World, p: Player, s: AiState): void {
         const guard = Math.max(at(s, s.thr, t[0], t[1], 1), 150);
         if (hm > guard * (manner(s) === 1 ? 0.95 : 1.2) || full || (T - s.t > 240 * TPS && hm > guard * 0.7)) {
           s.mode = 1; s.t = T; s.tx = t[0]; s.ty = t[1]; s.atk++;
-          s.need = Math.min(9000, s.need * (s.style === 1 ? 1.22 : 1.4) + 150);
+          s.need = Math.min(34000, s.need * (s.style === 1 ? 1.22 : 1.38) + 350);
           send(C.AMove, home, s.tx, s.ty);
         }
       }
     }
   } else if (s.mode === 1) {
     /* Compare forces around the army and decide: press on or save the machines. */
-    const front = land.filter(e => dist(e.x, e.y, cx, cy) < 17);
+    const front = land.filter(e => dist(e.x, e.y, cx, cy) < RG * 1.3);
     let a = 0, b = 0;
     for (const e of front) a += might(e);
-    for (const e of w.ents) if (e.team !== p.team && e.seen & bit && e.build >= 1 && dist(e.x, e.y, cx, cy) < 17) b += might(e);
-    for (const e of w.ents) if (e.team === p.team && e.owner !== p.id && !e.def.b && dist(e.x, e.y, cx, cy) < 17) a += might(e);
+    for (const e of w.ents) if (e.team !== p.team && e.seen & bit && e.build >= 1 && dist(e.x, e.y, cx, cy) < RG * 1.3) b += might(e);
+    for (const e of w.ents) if (e.team === p.team && e.owner !== p.id && !e.def.b && dist(e.x, e.y, cx, cy) < RG * 1.3) a += might(e);
     if (front.length < 3 || (s.diff > 0 && b > a * (s.style === 1 ? 2.3 : 1.75))) {
       s.mode = 2; s.t = T;
       send(C.Move, land, s.fx, s.fy);
@@ -514,11 +520,13 @@ function command(w: World, p: Player, s: AiState): void {
     } else {
       const lost = land.filter(e => !e.orders.length && dist(e.x, e.y, s.tx, s.ty) > 5);
       // Late arrivals join only in groups.
-      const join = lost.filter(e => dist(e.x, e.y, cx, cy) < 22);
+      const join = lost.filter(e => dist(e.x, e.y, cx, cy) < RG * 1.7);
       send(C.AMove, join, s.tx, s.ty);
+      const fresh = lost.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.2);
+      if (fresh.length >= Math.max(8, out.length * 0.22)) send(C.AMove, fresh, s.tx, s.ty);
     }
   } else if (T - s.t > 12 * TPS) {
-    const back = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < 12).length;
+    const back = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.1).length;
     if (back > land.length * 0.6 || T - s.t > 40 * TPS) { s.mode = 0; s.t = T; }
   }
 

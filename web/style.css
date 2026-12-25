@@ -325,3 +325,5 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 .undo{display:flex;align-items:center;gap:8px;align-self:center;height:40px;margin-bottom:6px;padding:0 13px 0 11px;border-radius:20px;background:var(--smalt);color:#1d2720;font-weight:600;font-size:var(--t3);box-shadow:var(--stin);animation:vjezd .18s ease-out} .undo .ic{width:17px;height:17px} .undo b{font-weight:700}
 .sb.vyb{height:58px;background:var(--plech-2)} .sb.vyb.on{background:#a6ffe4;color:#0e2a22}
 @keyframes vjezd{from{opacity:0;transform:translateY(8px)}}
+
+.mult{position:sticky;left:-5px;z-index:2;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 6px 0 5px;margin-left:-5px;background:var(--plech)} .mult button{min-width:38px;min-height:34px;padding:0 6px;border-radius:var(--r1);background:var(--plech-2);font-weight:600;font-size:var(--t2);color:var(--smalt-2);display:grid;place-items:center} .mult button.on{background:var(--smalt);color:#1d2720} .mult .ic{width:16px;height:16px}

@@ -871,7 +871,7 @@ export class World {
           for (let i = 0; i < n; i++) {
             let best = f[0];
             for (const e of f) if (e.q.length < best.q.length) best = e;
-            if (best.q.length < 30) best.q.push(d.id);
+            if (best.q.length < 60) best.q.push(d.id);
           }
         } else for (let i = 0; i < -n; i++) {
           let best: Ent | null = null;

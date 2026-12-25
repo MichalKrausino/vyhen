@@ -40,7 +40,7 @@ const BASE: Setup = { biome: 0, size: 144, seed: 1, sides: '1v1', diff: 1, style
 export const roll = (): number => 1 + Math.floor(Math.random() * 99999);
 const AI_NAMES = ['Kovář', 'Tavič', 'Horník', 'Slévač', 'Strojník', 'Válcíř', 'Palič'];
 /** Army limits per number of players, so that phones keep up. */
-const CAPS: Record<number, number[]> = { 2: [200, 350, 500], 4: [120, 200, 280] };
+const CAPS: Record<number, number[]> = { 2: [250, 450, 800], 4: [150, 270, 420] };
 const RELIEF = [0.5, 0.65, 0.4, 0.6], LIQUID = [0.35, 0.45, 0.55, 0.5];
 export const mapOf = (q: Pick<Setup, 'biome' | 'size' | 'seed'>, slots: number): MapCfg => ({ size: q.size, slots, seed: q.seed, biome: q.biome, liquid: LIQUID[q.biome], relief: RELIEF[q.biome], ore: 1 });
 export const myName = (): string => S.name.trim() || 'Ty';
@@ -58,7 +58,7 @@ export function battle(q: Setup): MatchCfg {
 }
 export function survival(q: Setup, friends = 1): MatchCfg {
   return {
-    map: mapOf({ ...q, size: 128 }, 1), mode: 'preziti', metal: q.metal, cap: 300, fog: q.fog, diff: q.diff,
+    map: mapOf({ ...q, size: 128 }, 1), mode: 'preziti', metal: q.metal, cap: 500, fog: q.fog, diff: q.diff,
     slots: Array.from({ length: friends }, (_, i) => ({ kind: 'human' as const, team: 0, name: i ? 'Spoluhráč' : myName(), color: i ? (S.color === 1 ? 0 : 1) : S.color, diff: 1, style: 0, spawn: i })),
   };
 }

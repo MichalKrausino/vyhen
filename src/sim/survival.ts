@@ -34,7 +34,7 @@ export const WAVES: readonly WaveKind[] = [
 const BOSS = ['svarog', 'triglav', 'perun', 'vodnik', 'radegast'];
 const BREAK = 62;
 /** Metal value of a wave. Grows with what a decent economy can put up in the same time. */
-const grow = (n: number): number => 130 * n + 30 * n * n + 1.7 * n * n * n;
+const grow = (n: number): number => 200 * n + 54 * n * n + 3.1 * n * n * n;
 
 export function newHorde(w: World, pid: number): Horde {
   const h: Horde = { pid, wave: 0, next: 110 * TPS, queue: [], kind: 0, gates: [0], best: 0, scale: [0.7, 1, 1.35, 1.8][w.cfg.diff] ?? 1, cleared: 0 };
@@ -74,7 +74,7 @@ export function hordeTick(w: World, h: Horde): void {
     plan(w, h);
   }
   // Enter in small groups so the gates do not clog.
-  if (h.queue.length && w.tick % 5 === 0) for (let i = 0; i < 4 && h.queue.length; i++) {
+  if (h.queue.length && w.tick % 5 === 0) for (let i = 0; i < 7 && h.queue.length; i++) {
     const [id, g] = h.queue.shift()!;
     enter(w, h, id, g);
   }
@@ -99,7 +99,7 @@ function launch(w: World, h: Horde, me: Player): void {
   }
   let sum = 0;
   for (const m of mix) sum += m[1];
-  while (budget > 0 && h.queue.length < 240) {
+  while (budget > 0 && h.queue.length < 700) {
     let r = w.rng.next() * sum, d: Def = KEY[mix[0][0]];
     for (const m of mix) { r -= m[1]; if (r <= 0) { d = KEY[m[0]]; break; } }
     budget -= d.cost;

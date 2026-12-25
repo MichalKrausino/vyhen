@@ -464,9 +464,16 @@ export class Hud {
     const keys = new Set<string>();
     for (const e of all()) for (const k of e.def.builds) keys.add(k);
     if (!f && keys.size <= 1) this.strip.append(h('p', 'hint', 'Bojové stroje vyrábí Dílna, Letiště nebo Loděnice. Postav je v záložce Výroba.'));
+    if (keys.size > 1) {
+      /* How many at once, and whether the factories go on by themselves */
+      const box = h('div', 'mult');
+      for (const n of [1, 5, 20]) { const b = btn('', () => { S.batch = n; save(); this.app.click(); }, n + '×'); b.setAttribute('aria-label', 'Vyrábět po ' + n); this.live.push(() => { flag(b, 'on', S.batch === n); attr(b, 'aria-pressed', String(S.batch === n)); }); box.append(b); }
+      if (!f) { const b = btn('', () => { const a = all(), on = a.some(e => !e.rep); s.send([C.Repeat, on ? 1 : 0, ...a.map(e => e.id)]); this.app.click(); c.say(on ? 'Všechny továrny teď frontu pořád opakují.' : 'Továrny frontu jen dodělají.'); }, icon('opakovat')); b.setAttribute('aria-label', 'Opakovat výrobu ve všech továrnách'); b.title = 'Opakovat výrobu ve všech továrnách'; this.live.push(() => { const a = all(), on = a.length > 0 && a.every(e => e.rep); flag(b, 'on', on); attr(b, 'aria-pressed', String(on)); }); box.append(b); }
+      this.strip.append(box);
+    }
     for (const d of DEFS.filter(q => keys.has(q.key)).sort((a, b) => place(a) - place(b))) {
       const make = (n: number): void => { const why = c.locked(d); if (why) { c.say(why); c.beep('chyba'); return; } const ids = all().filter(e => e.def.builds.includes(d.key)).map(e => e.id); if (ids.length) { s.send([C.Produce, d.id, n, ...ids]); c.beep(n > 0 ? 'stavba' : 'klik'); } };
-      const card = new Card(d, this.P, p.color, { tap: e => make(e.shiftKey ? 5 : 1), info: (on, k, t) => this.info(on, k, t, make), less: () => make(-1) });
+      const card = new Card(d, this.P, p.color, { tap: e => make((d.pop > 4 ? Math.ceil(S.batch / 5) : S.batch) * (e.shiftKey ? 5 : 1)), info: (on, k, t) => this.info(on, k, t, make), less: () => make(-S.batch) });
       this.strip.append(card.el);
       this.cards.push({ c: card, key: '', up: () => {
         let n = 0, pr = -1;
@@ -704,7 +711,7 @@ export class Hud {
       const d = k.d, p = this.s.p, v = versus(d), row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b)), why = this.c.locked(d);
       this.tip.replaceChildren(h('div', 't-h', h('b', '', d.name), h('span', '', d.role)), h('p', '', d.desc));
       if (why) this.tip.append(h('p', 't-why', icon('zamek'), h('span', '', why)));
-      const g = h('div', 't-g', row('Cena', num(this.s.w.price(p, d)) + ' kovu'), row('Výroba', num(d.time / (d.b ? p.m.build : p.m.prod)) + ' s'), row('Výdrž', num(d.hp) + ', ' + ARMOR[d.arm]));
+      const g = h('div', 't-g', row('Cena', num(this.s.w.price(p, d)) + ' kovu'), row('Výroba', num1(d.time / (d.b ? p.m.build : p.m.prod)) + ' s'), row('Výdrž', num(d.hp) + ', ' + ARMOR[d.arm]));
       if (reach(d)) g.append(row('Dostřel', num1(reach(d))));
       if (d.pop > 1) g.append(row('Zabere v armádě', String(d.pop)));
       if (d.power) g.append(row('Elektřina', (d.power > 0 ? '+' : '−') + num(Math.abs(d.power))));

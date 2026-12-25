@@ -15,6 +15,8 @@ export interface Settings {
   right: 'postup' | 'presun';
   wheel: 'auto' | 'posun' | 'zoom';
   bars: number;
+  /** Machines ordered with one tap. */
+  batch: number;
   shake: boolean;
   edge: boolean;
   autopause: boolean;
@@ -25,7 +27,7 @@ export interface Settings {
 }
 const KEY = 'vyhen.nastaveni';
 const DEF: Settings = {
-  name: '', color: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, shake: true, edge: false,
+  name: '', color: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, batch: 5, shake: true, edge: false,
   autopause: true, guided: false, last: {}, best: {},
 };
 export const store = {
