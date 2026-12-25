@@ -45,7 +45,8 @@ export class Control {
 
   /* ───────────── Selection ───────────── */
 
-  mine(e: Ent | undefined): e is Ent { return !!e && !e.dead && e.owner === this.s.me; }
+  /** Mines and drones look after themselves. */
+  mine(e: Ent | undefined): e is Ent { return !!e && !e.dead && e.owner === this.s.me && !e.def.wild; }
   /** Living selected entities. */
   ents(): Ent[] {
     const o: Ent[] = [];

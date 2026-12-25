@@ -39,9 +39,12 @@ export class Minimap {
   constructor(readonly cv: HTMLCanvasElement, readonly w: World, readonly team: number) {
     this.fog.width = w.map.w; this.fog.height = w.map.h;
     this.fd = this.fog.getContext('2d')!.createImageData(w.map.w, w.map.h);
-    this.terrain();
+    this.base = paintMap(w.map, 2);
   }
-  terrain(): void { this.base = paintMap(this.w.map, 2); }
+  /** Repaint soon. While a giant drill works, not after every bite. */
+  terrain(): void { this.stale = true; }
+  private stale = false;
+  private last = -9;
   ping(x: number, y: number, c: string): void { this.pings.push({ x, y, t: this.time, c }); if (this.pings.length > 8) this.pings.shift(); }
   /** Map position under a point of the element. */
   at(e: { clientX: number; clientY: number }): { x: number; y: number } {
@@ -51,6 +54,7 @@ export class Minimap {
 
   draw(cam: Camera, dt: number, open: boolean, gates: { x: number; y: number }[] | null): void {
     this.time += dt;
+    if (this.stale && this.time - this.last > 1.6) { this.stale = false; this.last = this.time; this.base = paintMap(this.w.map, 2); }
     const { w, cv } = this, css0 = cv.clientWidth, q = Math.min(2, devicePixelRatio || 1), n = Math.max(32, Math.round(css0 * q));
     if (cv.width !== n) cv.width = cv.height = n;
     const g = cv.getContext('2d')!, k = n / w.map.w, T = this.team, bit = 1 << T;
@@ -70,10 +74,10 @@ export class Minimap {
     /* Everybody: buildings as squares, machines as dots, giants large */
     for (const pass of [0, 1]) for (const e of w.ents) {
       if (e.def.b !== (pass === 0) || (!open && !(e.seen & bit) && !(e.def.b && e.known & bit))) continue;
-      if (e.def.wall && e.team !== T) continue;
+      if ((e.def.wall && e.team !== T) || e.def.speed === 0 && !e.def.b) continue;
       g.fillStyle = COL[w.players[e.owner].color];
       if (e.def.b) { const s = Math.max(e.def.wall ? 1 : 2.4 * q, e.def.w * k); g.fillRect(e.x * k - s / 2, e.y * k - s / 2, s, s); }
-      else { const s = (e.def.giant ? 3.6 : e.def.tier > 1 ? 1.7 : 1.35) * q; g.beginPath(); g.arc(e.x * k, e.y * k, s, 0, 7); g.fill(); if (e.def.giant) { g.strokeStyle = '#fff4dc'; g.lineWidth = q; g.stroke(); } }
+      else { const s = (e.def.giant ? 3.6 : e.def.wild || e.def.litter > 1 ? 1 : e.def.tier > 1 ? 1.7 : 1.35) * q; g.beginPath(); g.arc(e.x * k, e.y * k, s, 0, 7); g.fill(); if (e.def.giant) { g.strokeStyle = '#fff4dc'; g.lineWidth = q; g.stroke(); } }
     }
     if (gates) for (const p of gates) { const a = 0.55 + 0.45 * Math.sin(this.time * 5); g.fillStyle = `rgb(255 96 48 / ${a})`; g.beginPath(); g.arc(p.x * k, p.y * k, 4.5 * q, 0, 7); g.fill(); }
     /* Current view */

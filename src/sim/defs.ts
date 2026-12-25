@@ -5,7 +5,7 @@ export const TPS = 20;
 
 export const enum Arm { Light, Heavy, Giant, Build, Air }
 export const enum Dmg { Bullet, Shell, HE, Missile, Laser, Flame, Arc, Rail, Crush }
-export const enum Nav { Ground, Hover, Naval, Legs, Air }
+export const enum Nav { Ground, Hover, Naval, Legs, Drill, Air }
 export const enum Proj { Bullet, Shell, Arty, Missile, Beam, Arc, Flame, Bomb, Rail, Flak, Slag, Nuke }
 export const enum Tgt { Ground = 1, Air = 2, Both = 3 }
 
@@ -55,11 +55,23 @@ export interface WeaponDef {
   volt: boolean;
   /** Must stop to fire. */
   still: boolean;
+  /** Seconds for which a hit machine moves and fires at half speed. */
+  cold: number;
+  /** Seconds for which everything in the blast stops working. */
+  emp: number;
+  /** Damage grows by up to this multiple while the weapon stays on one target. */
+  ramp: number;
+  /** The machine itself is the charge. */
+  kami: boolean;
+  /** Works only against what is on the water. */
+  sea: boolean;
+  /** Look of the projectile. */
+  skin: '' | 'dron' | 'torpedo';
 }
 
 const W = (o: Partial<WeaponDef> & Pick<WeaponDef, 'proj' | 'dmg' | 'type' | 'range' | 'reload'>): WeaponDef => ({
   min: 0, burst: 1, gap: 0.12, speed: 26, splash: 0, tgt: Tgt.Ground, turn: 3, arc: PI, m: [0, 0.5, 0], len: 0.6, sep: 0,
-  up: 0.05, spread: 0, chain: 0, burn: 0, volt: false, still: false, ...o,
+  up: 0.05, spread: 0, chain: 0, burn: 0, volt: false, still: false, cold: 0, emp: 0, ramp: 0, kami: false, sea: false, skin: '', ...o,
 });
 
 export const enum Site { Any, Ore, Vent, Water }
@@ -112,6 +124,20 @@ export interface Def {
   /** Which menu tab the building sits in. */
   tab: '' | 'eko' | 'vyroba' | 'obrana' | 'zbrane';
   hidden: boolean;
+  /** Machines that one order delivers. The price is for one of them. */
+  litter: number;
+  /** Makes these by itself: seconds between two, most alive at once. */
+  brood: { key: string; every: number; max: number } | null;
+  /** Invisible until somebody comes this close, or until it fires. */
+  stealth: number;
+  /** Uncovers hidden machines at this distance. */
+  sniff: number;
+  /** Levels the cliffs it drives through. */
+  digs: boolean;
+  /** Repairs itself by this share of its strength per second when nobody shoots at it. */
+  mend: number;
+  /** Has a will of its own: cannot be selected and does not count into the army. */
+  wild: boolean;
 }
 
 const list: Def[] = [];
@@ -119,7 +145,7 @@ const BASE: Omit<Def, 'id' | 'key' | 'name' | 'role' | 'desc'> = {
   b: false, tier: 1, cost: 100, time: 8, hp: 100, arm: Arm.Light, pop: 1, speed: 0, turn: 3, r: 0.5, nav: Nav.Ground, alt: 0,
   plane: false, vision: 8, w: 0, h: 0, tall: 0.7, power: 0, income: 0, weapons: [], builds: [], up: [], req: [], bp: 0,
   shield: null, heal: null, site: Site.Any, wall: false, gate: false, eye: false, giant: false, eats: false, boom: 0,
-  sup: '', charge: 0, shot: 0, tab: '', hidden: false,
+  sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false,
 };
 
 function unit(key: string, name: string, role: string, desc: string, o: Partial<Def>): void {
@@ -155,8 +181,8 @@ unit('stitonos', 'Štítonoš', 'Mobilní štít', 'Nese energetickou kopuli, kt
 
 /* ───────────── Units: land ───────────── */
 
-unit('cvrcek', 'Cvrček', 'Průzkumník', 'Nejrychlejší na zemi. Zjistí, co soupeř staví, a přepadne nechráněné doly.', {
-  cost: 45, time: 4, hp: 135, speed: 4.6, turn: 6, r: 0.42, vision: 12, tall: 0.6,
+unit('cvrcek', 'Cvrček', 'Průzkumník', 'Nejrychlejší na zemi. Zjistí, co soupeř staví, přepadne nechráněné doly a odhalí miny.', {
+  cost: 45, time: 4, hp: 135, speed: 4.6, turn: 6, r: 0.42, vision: 12, tall: 0.6, sniff: 6,
   weapons: [W({ proj: Proj.Bullet, dmg: 5, type: Dmg.Bullet, range: 5.6, reload: 0.7, burst: 3, gap: 0.08, tgt: Tgt.Both, turn: 7, m: [-0.1, 0.46, 0], len: 0.4 })],
 });
 unit('kladivo', 'Kladivo', 'Bojový tank', 'Páteř armády. Slušný pancíř, spolehlivé dělo, dobrý proti tankům i stavbám.', {
@@ -177,6 +203,14 @@ unit('hmozdir', 'Hmoždíř', 'Lehké dělostřelectvo', 'Střílí přes přek�
 unit('rejnok', 'Rejnok', 'Raketové vznášedlo', 'Přejede vodu i strusku, takže přijde, odkud ho nikdo nečeká.', {
   cost: 115, time: 8, hp: 340, speed: 3.6, turn: 3.2, r: 0.62, nav: Nav.Hover, vision: 9, tall: 0.7,
   weapons: [W({ proj: Proj.Missile, dmg: 38, type: Dmg.Missile, range: 7.8, reload: 2.7, burst: 2, gap: 0.2, speed: 13, splash: 0.5, turn: 3, m: [-0.1, 0.5, 0], len: 0.35, sep: 0.2 })],
+});
+unit('blecha', 'Blecha', 'Roj', 'Jedna objednávka, tři stroje. Sama nic neznamená, po stovkách zahltí každou obranu.', {
+  cost: 24, time: 5, hp: 95, speed: 4.0, turn: 7, r: 0.3, vision: 7, tall: 0.42, litter: 3,
+  weapons: [W({ proj: Proj.Bullet, dmg: 4.5, type: Dmg.Bullet, range: 4.9, reload: 0.45, burst: 2, gap: 0.07, tgt: Tgt.Both, turn: 9, m: [0, 0.3, 0], len: 0.26 })],
+});
+unit('petarda', 'Petarda', 'Valivá nálož', 'Rozjede se k cíli a vybuchne. Prorazí zeď i věž, ale rychlá palba ji odpálí předčasně.', {
+  cost: 85, time: 7, hp: 260, speed: 4.1, turn: 5, r: 0.46, vision: 7.5, tall: 0.6,
+  weapons: [W({ proj: Proj.Shell, dmg: 430, type: Dmg.HE, range: 1.05, reload: 1, splash: 2.3, turn: 9, m: [0, 0.3, 0], len: 0, kami: true })],
 });
 
 unit('kovadlina', 'Kovadlina', 'Těžký tank', 'Pomalá pevnost se dvěma děly. V první řadě snese palbu za celou četu.', {
@@ -202,6 +236,21 @@ unit('ostnac', 'Ostnáč', 'Raketová obrana', 'Rakety s dlouhým dosahem sestř
   tier: 2, cost: 250, time: 13, hp: 520, pop: 2, speed: 2.3, turn: 2.8, r: 0.72, vision: 12, tall: 1.0,
   weapons: [W({ proj: Proj.Missile, dmg: 95, type: Dmg.Missile, range: 14, reload: 2.4, burst: 2, gap: 0.3, speed: 17, splash: 0.8, tgt: Tgt.Air, turn: 3, m: [-0.25, 0.7, 0], len: 0.4, sep: 0.26 })],
 });
+unit('rosomak', 'Rosomák', 'Kolový autokanón', 'Rychlé osmikolo. Obejde frontu, sestřelí vrtulník a zmizí dřív, než dojedou tanky.', {
+  tier: 2, cost: 225, time: 11, hp: 700, pop: 2, speed: 3.6, turn: 3.2, r: 0.74, vision: 10, tall: 0.95,
+  weapons: [W({ proj: Proj.Bullet, dmg: 20, type: Dmg.Shell, range: 8, reload: 0.9, burst: 4, gap: 0.09, tgt: Tgt.Both, turn: 4, m: [-0.2, 0.72, 0], len: 0.85 })],
+});
+unit('kobra', 'Kobra', 'Laserový tank', 'Drží paprsek na jednom cíli a čím déle, tím víc pálí. Kolosa rozřízne, s rojem si neporadí.', {
+  tier: 2, cost: 390, time: 17, hp: 950, arm: Arm.Heavy, pop: 3, speed: 2.1, turn: 2.2, r: 0.88, vision: 9.5, tall: 1.0,
+  weapons: [W({ proj: Proj.Beam, dmg: 5.6, type: Dmg.Laser, range: 9, reload: 0.1, ramp: 3.2, tgt: Tgt.Both, turn: 2.8, m: [-0.15, 0.74, 0], len: 0.8 })],
+});
+unit('namraza', 'Námraza', 'Mrazicí vůz', 'Stříká chladivo. Zmrzlé stroje i věže jedou napůl, z kolosa je pomalý terč.', {
+  tier: 2, cost: 260, time: 12, hp: 760, arm: Arm.Heavy, pop: 2, speed: 2.6, turn: 2.8, r: 0.76, vision: 8.5, tall: 1.0,
+  weapons: [W({ proj: Proj.Flame, dmg: 2.4, type: Dmg.Laser, range: 5.4, reload: 0.1, turn: 3, m: [0.1, 0.62, 0], len: 0.7, cold: 2.6 })],
+});
+unit('jezek', 'Ježek', 'Minér', 'Kudy jede, tam klade neviditelné miny. Zaminuj průsmyk a počkej si.', {
+  tier: 2, cost: 230, time: 12, hp: 560, pop: 2, speed: 2.5, turn: 3, r: 0.74, vision: 8, tall: 0.9, brood: { key: 'mina', every: 0.9, max: 14 },
+});
 
 unit('golem', 'Golem', 'Útočný mech', 'Kráčející stroj s kanony a raketami. Poradí si se vším, i se vzduchem.', {
   tier: 3, cost: 950, time: 30, hp: 5200, arm: Arm.Heavy, pop: 6, speed: 1.8, turn: 2.2, r: 0.98, nav: Nav.Legs, vision: 10, tall: 2.3, req: ['kancelar'],
@@ -217,6 +266,21 @@ unit('pavouk', 'Pavouk', 'Šplhající mech', 'Vyleze i na útes. Blesky skáčo
 unit('hrom', 'Hrom', 'Salvový raketomet', 'Dvanáct raket najednou pokryje celou základnu. Mezi salvami dlouho nabíjí.', {
   tier: 3, cost: 880, time: 28, hp: 900, arm: Arm.Heavy, pop: 5, speed: 1.7, turn: 1.9, r: 1.0, vision: 9, tall: 1.3, req: ['kancelar'],
   weapons: [W({ proj: Proj.Arty, dmg: 86, type: Dmg.HE, range: 25, min: 8, reload: 11, burst: 12, gap: 0.12, speed: 15, splash: 1.7, turn: 1.2, m: [-0.35, 0.8, 0], len: 0.7, sep: 0.3, spread: 2.4, still: true })],
+});
+unit('kudlanka', 'Kudlanka', 'Šermířský mech', 'Přeskočí útes a rozseká dělostřelectvo dřív, než se otočí. Na dálku je bezbranná.', {
+  tier: 3, cost: 620, time: 22, hp: 2700, arm: Arm.Heavy, pop: 4, speed: 4.2, turn: 4.5, r: 0.85, nav: Nav.Legs, vision: 9, tall: 1.8, req: ['kancelar'],
+  weapons: [W({ proj: Proj.Shell, dmg: 165, type: Dmg.Crush, range: 1.3, reload: 0.45, speed: 60, splash: 0.9, turn: 6, arc: 1.2, m: [0.35, 0.95, 0], len: 0.6, sep: 0.35 })],
+});
+unit('ul', 'Úl', 'Nosič dronů', 'Vypouští malé drony, které si k cíli najdou cestu i přes hřeben. Na zem i do vzduchu.', {
+  tier: 3, cost: 820, time: 27, hp: 1150, arm: Arm.Heavy, pop: 5, speed: 1.8, turn: 2.0, r: 0.98, vision: 10, tall: 1.4, req: ['kancelar'],
+  weapons: [W({ proj: Proj.Missile, dmg: 44, type: Dmg.HE, range: 15, reload: 4.2, burst: 8, gap: 0.12, speed: 8.5, splash: 0.9, tgt: Tgt.Both, turn: 3, m: [-0.35, 0.95, 0], len: 0.1, sep: 0.36, up: 0.35, skin: 'dron' })],
+});
+unit('buldok', 'Buldok', 'Supertank', 'Dvě obří děla, rakety a pancíř na dva Golemy. V klidu si poškození sám zacelí.', {
+  tier: 3, cost: 1250, time: 36, hp: 8600, arm: Arm.Heavy, pop: 8, speed: 1.35, turn: 1.3, r: 1.3, vision: 9.5, tall: 1.5, req: ['kancelar'], mend: 0.012,
+  weapons: [
+    W({ proj: Proj.Shell, dmg: 118, type: Dmg.Shell, range: 8.8, reload: 1.9, burst: 2, gap: 0.14, turn: 1.5, m: [-0.15, 1.0, 0], len: 1.7, sep: 0.26, splash: 0.6 }),
+    W({ proj: Proj.Missile, dmg: 42, type: Dmg.Missile, range: 9.5, reload: 3.4, burst: 4, gap: 0.12, speed: 15, splash: 0.7, tgt: Tgt.Both, turn: 1.5, m: [-0.15, 1.0, 0], len: 0.1, sep: 0.78, up: 0.32 }),
+  ],
 });
 
 /* ───────────── Units: air ───────────── */
@@ -247,6 +311,18 @@ unit('sup', 'Sup', 'Těžký bombardér', 'Jeden průlet smaže čtvrť. Bez dop
     W({ proj: Proj.Bullet, dmg: 9, type: Dmg.Bullet, range: 6, reload: 0.3, tgt: Tgt.Air, turn: 6, m: [-0.6, 0.25, 0], len: 0.3, sep: 0.05 }),
   ],
 });
+unit('lisaj', 'Lišaj', 'Elektromagnetický bombardér', 'Jeho pumy nic nezboří, ale na pár vteřin vypnou věže, štíty i tanky. Ideální začátek útoku.', {
+  tier: 2, cost: 320, time: 15, hp: 560, arm: Arm.Air, pop: 2, speed: 6.8, turn: 2.2, r: 0.72, nav: Nav.Air, alt: 3.3, plane: true, vision: 10, tall: 0.5,
+  weapons: [W({ proj: Proj.Bomb, dmg: 34, type: Dmg.Arc, range: 1.7, reload: 5, burst: 3, gap: 0.16, speed: 8, splash: 2.4, turn: 0, arc: PI, m: [0, -0.15, 0], len: 0, sep: 0.1, emp: 4.5 })],
+});
+unit('cmelak', 'Čmelák', 'Létající pevnost', 'Pomalý, tlustý a ježatý hlavněmi. Drží se nad armádou a střílí na všechny strany.', {
+  tier: 3, cost: 1080, time: 32, hp: 3700, arm: Arm.Air, pop: 7, speed: 2.9, turn: 1.8, r: 1.25, nav: Nav.Air, alt: 3.2, vision: 11, tall: 1.2, req: ['kancelar'],
+  weapons: [
+    W({ proj: Proj.Arty, dmg: 105, type: Dmg.HE, range: 11, reload: 2.4, burst: 2, gap: 0.2, speed: 15, splash: 1.5, spread: 0.6, turn: 1.8, m: [0.35, -0.42, 0], len: 0.95, sep: 0.13, up: -0.05 }),
+    W({ proj: Proj.Bullet, dmg: 12, type: Dmg.Bullet, range: 7.5, reload: 0.14, tgt: Tgt.Both, turn: 5, m: [-0.35, 0.36, -0.52], len: 0.45 }),
+    W({ proj: Proj.Bullet, dmg: 12, type: Dmg.Bullet, range: 7.5, reload: 0.14, tgt: Tgt.Both, turn: 5, m: [-0.35, 0.36, 0.52], len: 0.45 }),
+  ],
+});
 
 /* ───────────── Units: naval ───────────── */
 
@@ -268,6 +344,21 @@ unit('sumec', 'Sumec', 'Bitevní loď', 'Plovoucí dělostřelectvo. Z moře roz
     W({ proj: Proj.Arty, dmg: 150, type: Dmg.HE, range: 21, min: 3, reload: 4.2, burst: 3, gap: 0.14, speed: 17, splash: 1.9, turn: 0.9, m: [-1.05, 0.68, 0], len: 1.05, sep: 0.2, spread: 0.9 }),
     W({ proj: Proj.Flak, dmg: 15, type: Dmg.HE, range: 9.5, reload: 0.4, splash: 1.2, tgt: Tgt.Air, turn: 5, m: [0, 1.05, 0.35], len: 0.4, sep: 0.06 }),
   ],
+});
+unit('uhor', 'Úhoř', 'Ponorka', 'Pod hladinou ho nikdo nevidí, dokud nevystřelí nebo nepřijede moc blízko. Torpéda trhají lodě i přístavy.', {
+  tier: 2, cost: 340, time: 16, hp: 850, arm: Arm.Heavy, pop: 3, speed: 2.7, turn: 1.8, r: 0.85, nav: Nav.Naval, vision: 8.5, tall: 0.5, stealth: 4,
+  weapons: [W({ proj: Proj.Shell, dmg: 230, type: Dmg.Shell, range: 9, reload: 4.2, burst: 2, gap: 0.5, speed: 6.5, splash: 0.9, turn: 1.4, arc: 0.9, m: [0.6, 0.02, 0], len: 0.35, sep: 0.14, sea: true, skin: 'torpedo' })],
+});
+
+/* ───────────── With a will of their own ───────────── */
+
+unit('mina', 'Mina', 'Past', 'Leží, dokud na ni někdo nenajede.', {
+  cost: 14, time: 1, hp: 45, pop: 0, speed: 0, r: 0.24, vision: 2, tall: 0.14, stealth: 1.4, hidden: true, wild: true,
+  weapons: [W({ proj: Proj.Shell, dmg: 290, type: Dmg.HE, range: 0.8, reload: 1, splash: 1.7, turn: 9, m: [0, 0.1, 0], len: 0, kami: true })],
+});
+unit('moucha', 'Moucha', 'Dron', 'Drží se své mateřské lodi a bodá všechno v okolí.', {
+  cost: 14, time: 1, hp: 120, arm: Arm.Air, pop: 0, speed: 6.8, turn: 6, r: 0.3, nav: Nav.Air, alt: 3, vision: 8, tall: 0.25, hidden: true, wild: true,
+  weapons: [W({ proj: Proj.Bullet, dmg: 11, type: Dmg.Shell, range: 4.6, reload: 0.55, burst: 2, gap: 0.08, tgt: Tgt.Both, turn: 6, arc: 1.4, m: [0.05, -0.04, 0], len: 0.2, sep: 0.08 })],
 });
 
 /* ───────────── Giants ───────────── */
@@ -313,6 +404,32 @@ unit('vodnik', 'Vodník', 'Obojživelný kolos', 'Krabí stroj, který vyleze z 
     W({ proj: Proj.Missile, dmg: 62, type: Dmg.Missile, range: 12, reload: 3.2, burst: 6, gap: 0.12, speed: 15, splash: 1.0, tgt: Tgt.Both, turn: 2.5, m: [-1.3, 2.0, 0], len: 0.2, sep: 0.5 }),
   ],
 });
+unit('jaga', 'Baba Jaga', 'Chodící dílna', 'Továrna na kuřích nohách. Cestou chrlí Blechy, opravuje okolí a z komína střílí ohnivé kule.', {
+  tier: 4, cost: 5500, time: 115, hp: 23000, arm: Arm.Giant, pop: 20, speed: 1.4, turn: 0.9, r: 2.1, nav: Nav.Legs, vision: 13, tall: 5.4, giant: true, boom: 5, req: ['kolosarna'],
+  brood: { key: 'blecha', every: 1.7, max: 24 }, heal: { r: 7, rate: 60, n: 4 },
+  weapons: [
+    W({ proj: Proj.Slag, dmg: 260, type: Dmg.HE, range: 17, min: 2, reload: 3.8, burst: 3, gap: 0.3, speed: 14, splash: 2.0, spread: 1.4, turn: 1.0, m: [-0.75, 5.1, 0.6], len: 0.35, burn: 24 }),
+    W({ proj: Proj.Bullet, dmg: 15, type: Dmg.Bullet, range: 9.5, reload: 0.12, tgt: Tgt.Both, turn: 5, m: [1.35, 3.35, -0.85], len: 0.6 }),
+    W({ proj: Proj.Bullet, dmg: 15, type: Dmg.Bullet, range: 9.5, reload: 0.12, tgt: Tgt.Both, turn: 5, m: [1.35, 3.35, 0.85], len: 0.6 }),
+  ],
+});
+unit('veles', 'Veles', 'Vrtný kolos', 'Projede skálou a nechá za sebou průjezd pro celou armádu. Vrták žere zdi, věže i jiné kolosy.', {
+  tier: 4, cost: 5700, time: 118, hp: 31000, arm: Arm.Giant, pop: 20, speed: 1.25, turn: 0.8, r: 2.3, nav: Nav.Drill, vision: 12, tall: 3.0, giant: true, digs: true, boom: 5, req: ['kolosarna'],
+  weapons: [
+    W({ proj: Proj.Shell, dmg: 460, type: Dmg.Shell, range: 2.3, reload: 0.45, speed: 60, splash: 1.8, turn: 3, arc: 0.8, m: [1.9, 1.15, 0], len: 1.3 }),
+    W({ proj: Proj.Flame, dmg: 27, type: Dmg.Flame, range: 6.4, reload: 0.1, turn: 2.4, m: [-0.35, 2.75, 0], len: 1.0, burn: 40 }),
+    W({ proj: Proj.Flak, dmg: 20, type: Dmg.HE, range: 10, reload: 0.4, splash: 1.4, tgt: Tgt.Air, turn: 5, m: [-1.75, 2.35, 0], len: 0.6, sep: 0.1 }),
+  ],
+});
+unit('stribog', 'Stribog', 'Vznášející se letiště', 'Obří vznášedlo s vlastní letkou dronů. Přejede moře i pevninu a nikdy nepřijde samo.', {
+  tier: 4, cost: 6000, time: 122, hp: 19000, arm: Arm.Giant, pop: 20, speed: 1.55, turn: 0.7, r: 2.4, nav: Nav.Hover, vision: 15, tall: 3.2, giant: true, boom: 5, req: ['kolosarna'],
+  brood: { key: 'moucha', every: 1.3, max: 22 },
+  weapons: [
+    W({ proj: Proj.Missile, dmg: 80, type: Dmg.Missile, range: 14, reload: 3.4, burst: 6, gap: 0.14, speed: 15, splash: 1.0, tgt: Tgt.Both, turn: 2.2, m: [1.55, 1.35, -1.0], len: 0.2, sep: 0.3, up: 0.2 }),
+    W({ proj: Proj.Flak, dmg: 22, type: Dmg.HE, range: 11, reload: 0.35, splash: 1.5, tgt: Tgt.Air, turn: 5, m: [-1.7, 1.35, -1.15], len: 0.6, sep: 0.1 }),
+    W({ proj: Proj.Shell, dmg: 90, type: Dmg.Shell, range: 11, reload: 1.3, burst: 2, gap: 0.14, turn: 1.8, m: [1.75, 1.35, 1.05], len: 1.1, sep: 0.14 }),
+  ],
+});
 
 /* ───────────── Buildings: economy ───────────── */
 
@@ -344,9 +461,9 @@ bld('tavirna', 'Tavírna', 'Kov z elektřiny', 'Taví hlušinu na kov. Nepotřeb
 
 /* ───────────── Buildings: production ───────────── */
 
-const T1_LAND = ['cvrcek', 'kladivo', 'dikobraz', 'hmozdir', 'rejnok', 'mravenec'];
-const T2_LAND = ['kovadlina', 'salamandr', 'perlik', 'prubojnik', 'ostnac', 'svarec', 'stitonos', 'bagr'];
-const T3_LAND = ['golem', 'pavouk', 'hrom'];
+const T1_LAND = ['cvrcek', 'blecha', 'kladivo', 'dikobraz', 'hmozdir', 'petarda', 'rejnok', 'mravenec'];
+const T2_LAND = ['kovadlina', 'rosomak', 'salamandr', 'kobra', 'namraza', 'perlik', 'prubojnik', 'ostnac', 'jezek', 'svarec', 'stitonos', 'bagr'];
+const T3_LAND = ['golem', 'kudlanka', 'pavouk', 'buldok', 'hrom', 'ul'];
 bld('dilna', 'Dílna', 'Pozemní stroje', 'První tanky, průzkum a flak. Dá se přestavět na Strojírnu.', {
   w: 4, cost: 320, time: 16, hp: 2000, tall: 2.0, power: -8, builds: T1_LAND, up: ['strojirna'], tab: 'vyroba',
 });
@@ -359,20 +476,20 @@ bld('zbrojovka', 'Zbrojovka', 'Pozemní stroje III', 'Mechové a salvové raketo
 bld('letiste', 'Letiště', 'Letadla', 'Vrtulníky, stíhače a bombardéry.', {
   w: 4, cost: 400, time: 20, hp: 1700, tall: 1.6, power: -12, builds: ['vazka', 'sokol', 'krkavec'], up: ['letecka'], tab: 'vyroba',
 });
-bld('letecka', 'Letecká základna', 'Letadla II', 'Bitevní letouny a po dostavbě kanceláře i těžké bombardéry.', {
-  tier: 2, w: 4, cost: 1000, time: 34, hp: 2800, tall: 2.2, power: -30, builds: ['vazka', 'sokol', 'krkavec', 'srsen', 'sup'], tab: 'vyroba', hidden: true,
+bld('letecka', 'Letecká základna', 'Letadla II', 'Bitevní letouny, elektromagnetické pumy a po dostavbě kanceláře i létající pevnosti.', {
+  tier: 2, w: 4, cost: 1000, time: 34, hp: 2800, tall: 2.2, power: -30, builds: ['vazka', 'sokol', 'krkavec', 'srsen', 'lisaj', 'cmelak', 'sup'], tab: 'vyroba', hidden: true,
 });
 bld('lodenice', 'Loděnice', 'Lodě', 'Staví se na vodě u břehu.', {
   w: 4, cost: 380, time: 18, hp: 1900, tall: 1.8, power: -10, builds: ['stika', 'rejnok'], up: ['pristav'], site: Site.Water, tab: 'vyroba',
 });
-bld('pristav', 'Válečný přístav', 'Lodě II', 'Torpédoborce a po dostavbě kanceláře i bitevní lodě.', {
-  tier: 2, w: 4, cost: 1000, time: 34, hp: 3200, tall: 2.6, power: -28, builds: ['stika', 'rejnok', 'jeseter', 'sumec'], site: Site.Water, tab: 'vyroba', hidden: true,
+bld('pristav', 'Válečný přístav', 'Lodě II', 'Ponorky, torpédoborce a po dostavbě kanceláře i bitevní lodě.', {
+  tier: 2, w: 4, cost: 1000, time: 34, hp: 3200, tall: 2.6, power: -28, builds: ['stika', 'rejnok', 'uhor', 'jeseter', 'sumec'], site: Site.Water, tab: 'vyroba', hidden: true,
 });
 bld('kancelar', 'Konstrukční kancelář', 'Technologie', 'Otevírá třetí úroveň, kolosárnu a superzbraně. Vyvíjí vylepšení pro celou armádu.', {
   tier: 2, w: 3, cost: 750, time: 30, hp: 1500, tall: 2.4, power: -25, req: ['strojirna|letecka|pristav'], tab: 'vyroba',
 });
 bld('kolosarna', 'Kolosárna', 'Kolosy', 'Hala, ze které vyjíždějí stroje větší než domy.', {
-  tier: 4, w: 6, cost: 3600, time: 70, hp: 7500, tall: 5.2, power: -110, builds: ['svarog', 'triglav', 'perun', 'radegast', 'vodnik'], req: ['kancelar'], boom: 4, tab: 'vyroba',
+  tier: 4, w: 6, cost: 3600, time: 70, hp: 7500, tall: 5.2, power: -110, builds: ['svarog', 'triglav', 'jaga', 'veles', 'perun', 'stribog', 'radegast', 'vodnik'], req: ['kancelar'], boom: 4, tab: 'vyroba',
 });
 
 /* ───────────── Buildings: defence ───────────── */
@@ -421,8 +538,8 @@ bld('brana', 'Brána', 'Průchod ve zdi', 'Vlastní a spojenecké stroje projedo
 bld('opravna', 'Opravna', 'Opravy v okolí', 'Ramena samočinně svařují stroje, věže i zdi v dosahu.', {
   w: 2, cost: 260, time: 14, hp: 1000, tall: 1.8, power: -12, heal: { r: 7.5, rate: 42, n: 3 }, tab: 'obrana',
 });
-bld('radar', 'Radar', 'Průzkum', 'Vidí přes útesy do velké dálky. Dělostřelectvu ukazuje cíle.', {
-  w: 2, cost: 190, time: 11, hp: 600, tall: 2.6, vision: 24, eye: true, power: -10, tab: 'obrana',
+bld('radar', 'Radar', 'Průzkum', 'Vidí přes útesy do velké dálky. Dělostřelectvu ukazuje cíle, odhalí miny i ponorky.', {
+  w: 2, cost: 190, time: 11, hp: 600, tall: 2.6, vision: 24, eye: true, power: -10, sniff: 14, tab: 'obrana',
 });
 bld('bleskojem', 'Bleskojem', 'Proti hustým rojům', 'Výboj přeskakuje mezi pěti cíli. Když dochází proud, slábne.', {
   tier: 2, w: 2, cost: 460, time: 18, hp: 1500, tall: 2.6, vision: 9, power: -30, req: ['strojirna|letecka|pristav'], tab: 'obrana',

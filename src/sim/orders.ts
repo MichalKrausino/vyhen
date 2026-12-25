@@ -1,7 +1,7 @@
 // What every mobile unit wants to do this tick.
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { DEFS, Dmg, KEY, Nav, Proj, Site, TPS, Tgt, WeaponDef } from './defs.js';
-import { acquire, canHit, rangeOf } from './combat.js';
+import { acquire, canHit, rangeOf, wet } from './combat.js';
 import { EK, Ent, Note, OT, World } from './world.js';
 
 const REACH = 1.7;
@@ -11,6 +11,7 @@ const MASK = DEFS.map(d => d.weapons.reduce((m, w) => m | w.tgt, 0));
 const EYES: WeaponDef = {
   proj: Proj.Bullet, dmg: 1, type: Dmg.Bullet, range: 9, min: 0, reload: 1, burst: 1, gap: 0, speed: 1, splash: 0, tgt: Tgt.Both,
   turn: 1, arc: 3.2, m: [0, 0, 0], len: 0, sep: 0, up: 0, spread: 0, chain: 0, burn: 0, volt: false, still: false,
+  cold: 0, emp: 0, ramp: 0, kami: false, sea: false, skin: '',
 };
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air;
@@ -61,11 +62,18 @@ export function think(w: World, e: Ent): void {
       const t = w.byId[o.id];
       if (!t || t.dead) { next(e); break; }
       e.hx = t.x; e.hy = t.y;
-      if (e.def.weapons.length && dist(e.x, e.y, t.x, t.y) < 9) {
+      const fly = e.def.wild;
+      if (e.def.weapons.length && dist(e.x, e.y, t.x, t.y) < (fly ? 13 : 9 + (t.def.giant ? 3 : 0))) {
         const f = foe(w, e, sight(e));
         if (f) { fight(w, e, f); break; }
       }
       const g = w.edge(t, e.x, e.y);
+      if (fly) {
+        // Drones circle around whoever sent them out.
+        const a = e.id * 2.4 + w.tick * (e.id % 2 ? 0.035 : -0.03), R = t.def.r + 0.8 + (e.id % 3) * 0.6;
+        e.mx = t.x + cos(a) * R; e.my = t.y + sin(a) * R; e.mv = 1;
+        break;
+      }
       if (g > 2.2) travel(w, e, t.x, t.y, Math.floor(t.x / 3) * 3 + 1.5, Math.floor(t.y / 3) * 3 + 1.5, 1.5, 3);
       if (e.def.bp && t.hp < t.hpm - 1 && g < REACH + 1) work(w, e, t);
       break;
@@ -103,6 +111,7 @@ function next(e: Ent): void {
 
 const sight = (e: Ent): number => {
   const r = e.def.weapons[0].range;
+  if (e.def.weapons[0].kami) return e.def.vision;
   return e.def.plane ? 13 : Math.max(r + 1.5, Math.min(e.def.vision, r + 4));
 };
 
@@ -128,7 +137,7 @@ function support(w: World, e: Ent): boolean {
 
 function usable(w: World, e: Ent, t: Ent): WeaponDef | null {
   const m = isAir(t) && !t.def.b ? 2 : 1;
-  for (const d of e.def.weapons) if (d.tgt & m) return d;
+  for (const d of e.def.weapons) if (d.tgt & m && (!d.sea || wet(w, t))) return d;
   return null;
 }
 
@@ -269,6 +278,7 @@ function travel(w: World, e: Ent, x: number, y: number, gx: number, gy: number, 
 
 function idle(w: World, e: Ent): void {
   const d = e.def;
+  if (d.speed === 0) return;
   if (d.bp > 0) { autoWork(w, e); return; }
   if (!d.weapons.length) {
     // A field repairer drives to damaged friends nearby.
@@ -290,7 +300,7 @@ function idle(w: World, e: Ent): void {
   let t = e.eng ? w.byId[e.eng] : undefined;
   if (t && (t.dead || t.team === e.team || !(t.seen & (1 << e.team)) || dist(t.x, t.y, e.hx, e.hy) > r + 8 || !(MASK[d.id] & (isAir(t) && !t.def.b ? 2 : 1)))) t = undefined;
   if (!t && (w.tick + e.id) % 8 === 0) {
-    t = acquire(w, e, d.weapons[0], e.hold ? r : d.plane ? 11 : r + 2, MASK[d.id], 0) ?? undefined;
+    t = acquire(w, e, d.weapons[0], e.hold ? r : d.plane ? 11 : d.weapons[0].kami ? 5.5 : r + 2, MASK[d.id], 0) ?? undefined;
     // Somebody shoots at us from afar: answer.
     if (!t && !e.hold && w.tick - e.hit < 40 && e.hitBy) {
       const a = w.byId[e.hitBy];

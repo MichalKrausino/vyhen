@@ -4,16 +4,16 @@ import { baseMods } from './doctrine.js';
 import { makeMap } from './map.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
-const V = 1;
+const V = 2;
 const r5 = (v: number): number => v;
 
 /** Entity fields that hold plain numbers or booleans. */
 const EF = [
   'id', 'owner', 'team', 'x', 'y', 'z', 'dir', 'spd', 'vx', 'vy', 'hp', 'hpm', 'build', 'morph', 'morphTo', 'mv', 'mx', 'my', 'cap', 'wx', 'wy', 'wt', 'stuck', 'lx', 'ly', 'hx', 'hy', 'eng', 'face',
   'hold', 'xp', 'rank', 'emp', 'sh', 'shm', 'shOff', 'inc', 'prog', 'rep', 'rx', 'ry', 'made', 'tech', 'techP', 'charge', 'beam', 'bmx', 'bmy', 'btx', 'bty', 'hit', 'hitBy', 'seen', 'known', 'exit',
-  'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size',
+  'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt',
 ] as const;
-const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay'] as const;
+const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
 const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'pick', 'offer', 'cards', 'cd', 'techs', 'alive', 'rate', 'hq', 'sx', 'sy', 'under', 'st', 'ai'] as const;
 
@@ -83,7 +83,7 @@ export function loadWorld(s: string): World {
     e.px = e.x; e.py = e.y; e.pz = e.z; e.pdir = e.dir;
     e.q = q;
     e.orders = or.map(a => ({ t: a[0], x: a[1], y: a[2], gx: a[3], gy: a[4], id: a[5], k: a[6], v: a[7], a: a[8] }));
-    e.wp = wp.map(a => ({ dir: a[0], pdir: a[0], rel: a[1], bl: a[2], gap: a[3], tgt: a[4], side: a[5], last: a[6], ax: a[7], ay: a[8] }));
+    e.wp = wp.map(a => ({ dir: a[0], pdir: a[0], rel: a[1], bl: a[2], gap: a[3], tgt: a[4], side: a[5], last: a[6], ax: a[7], ay: a[8], heat: a[9] }));
     w.ents.push(e);
     w.byId[e.id] = e;
     if (e.def.b) w.nav.occupy(e.bx, e.by, e.def.w, e.def.h, e.id, e.team, e.def.gate);

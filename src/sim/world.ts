@@ -5,7 +5,7 @@ import { BIOMES, GameMap, LIQ_Y, MapCfg, makeMap } from './map.js';
 import { NavGrid, sizeClass } from './nav.js';
 import { think } from './orders.js';
 import { moveAll } from './move.js';
-import { weapons, shots, fires, auras, Shot, Fire } from './combat.js';
+import { area, weapons, shots, fires, auras, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
 import { CARDS, LEVELS, Mods, baseMods, applyCards, powersTick, usePower, Zone, offerCards } from './doctrine.js';
 import { supersTick, useSuper } from './supers.js';
@@ -43,6 +43,8 @@ export interface Wpn {
   last: number;
   ax: number;
   ay: number;
+  /** How long a beam has been on its target, 0 to 1. */
+  heat: number;
 }
 
 export class Ent {
@@ -71,6 +73,10 @@ export class Ent {
   wp: Wpn[] = [];
   xp = 0; rank = 0;
   emp = 0;
+  /** Ticks of slowdown left, and the tick until which another outage has no effect. */
+  cold = 0; numb = 0;
+  /** The machine that made this one, and the clock of whoever makes them. */
+  mom = 0; bt = 0;
   sh = 0; shm = 0; shOff = 0;
   inc = 0;
   q: number[] = [];
@@ -301,14 +307,14 @@ export class World {
     this.arm(e);
     this.ents.push(e);
     this.byId[e.id] = e;
-    if (!this.cfg.fog) e.seen = e.known = 255;
+    if (!this.cfg.fog && !def.stealth) e.seen = e.known = 255;
     e.seen |= 1 << e.team;
     return e;
   }
 
   /** (Re)create weapon state, also after an upgrade. */
   arm(e: Ent): void {
-    e.wp = e.def.weapons.map(() => ({ dir: e.dir, pdir: e.dir, rel: 10, bl: 0, gap: 0, tgt: 0, side: 0, last: -99, ax: 0, ay: 0 }));
+    e.wp = e.def.weapons.map(() => ({ dir: e.dir, pdir: e.dir, rel: 10, bl: 0, gap: 0, tgt: 0, side: 0, last: -99, ax: 0, ay: 0, heat: 0 }));
     if (e.def.shield) {
       e.shm = e.def.shield.hp * this.players[e.owner].m.shield;
       e.sh = e.shm * 0.5;
@@ -426,7 +432,16 @@ export class World {
       if (src && !src.dead) this.addXp(src, val);
     }
     this.emit(EK.Death, t.x, t.y, t.z, d.id, t.dir, t.id, t.owner, quiet ? 1 : 0, t.build);
+    // Drones fall when nobody leads them any more.
+    if (d.brood && KEY[d.brood.key].nav === Nav.Air) for (const o of this.ents) if (o.mom === t.id && !o.dead) this.kill(o, null, -1);
     if (quiet) return;
+    const load = d.weapons[0];
+    if (load?.kami) {
+      // Shot before it got there: half the bang, still dangerous to those who stand close.
+      this.emit(EK.Boom, t.x, t.y, t.z + 0.3, load.splash * 0.8, 1);
+      area(this, t.x, t.y, load.splash * 0.8, load.dmg * 0.4, load.type, t.team, t.owner, null, false);
+      return;
+    }
     const share = d.wall ? 0 : d.b ? 0.25 : 0.4;
     const m = val * share, liq = this.nav.height(t.x, t.y) < LIQ_Y;
     if (m >= 8 && !liq) this.wrecks.push({
@@ -531,7 +546,8 @@ export class World {
     }
     for (const e of this.ents) {
       const p = this.players[e.owner], d = e.def;
-      p.pop += d.pop;
+      // Whatever a giant makes on the way does not take anybody's place.
+      if (!e.mom) p.pop += d.pop;
       p.all[d.id]++;
       if (e.build < 1) continue;
       p.cnt[d.id]++;
@@ -626,7 +642,7 @@ export class World {
 
   /** Unit prices after doctrines. */
   price(p: Player, d: Def): number {
-    return d.giant ? d.cost * p.m.costG : d.cost;
+    return (d.giant ? d.cost * p.m.costG : d.cost) * d.litter;
   }
 
   private produce(e: Ent): void {
@@ -641,7 +657,12 @@ export class World {
       if (this.nav.free(ox, oy, d.nav, e.team)) { best = s; break; }
     }
     const air = d.nav === Nav.Air;
-    const u = this.make(d, e.owner, e.x + best[0] * 0.6, e.y + best[1] * 0.6, best[2]);
+    for (let k = 0; k < d.litter; k++) this.roll(e, d, p, best, air, d.litter > 1 ? (k - (d.litter - 1) / 2) * d.r * 2.3 : 0);
+  }
+
+  /** One new machine drives out of the gate, a little to the side when there are more of them. */
+  private roll(e: Ent, d: Def, p: Player, best: readonly number[], air: boolean, side: number): void {
+    const u = this.make(d, e.owner, e.x + best[0] * 0.6 - best[1] * side, e.y + best[1] * 0.6 + best[0] * side, best[2]);
     const len = e.def.w / 2 + d.r + 0.6 - 0.6;
     u.exit = Math.ceil((len / Math.max(1.3, d.speed)) * TPS);
     u.pt = Math.max(1.3, d.speed);
@@ -699,7 +720,7 @@ export class World {
     }
     if (e.q.length && e.morph < 0) {
       const u = DEFS[e.q[0]];
-      if (p.pop + u.pop > p.cap) {
+      if (p.pop + u.pop * u.litter > p.cap) {
         if ((this.tick + e.id) % (TPS * 12) === 0) this.note(e.owner, Note.Cap);
       } else {
         const sp = d.key === 'zbrojovka' ? 1.35 : 1;
@@ -722,6 +743,7 @@ export class World {
       e.px = e.x; e.py = e.y; e.pz = e.z; e.pdir = e.dir;
       for (const s of e.wp) s.pdir = s.dir;
       if (e.emp > 0) e.emp--;
+      if (e.cold > 0) e.cold--;
     }
     this.grid();
     this.domes.length = 0;
@@ -1023,7 +1045,7 @@ export class World {
   }
 
   /** Change the terrain: crater or a flattened area. */
-  deform(kind: 'crater' | 'quake', x: number, y: number, r: number): void {
+  deform(kind: 'crater' | 'quake' | 'drill', x: number, y: number, r: number): void {
     const { nav, map } = this, W = map.w + 1, ht = map.ht;
     const R = r * 1.35, x0 = Math.max(1, Math.floor(x - R)), x1 = Math.min(map.w - 1, Math.ceil(x + R));
     const y0 = Math.max(1, Math.floor(y - R)), y1 = Math.min(map.h - 1, Math.ceil(y + R));
@@ -1041,6 +1063,15 @@ export class World {
           ht[k] = Math.min(ht[k], floor + (ht[k] - floor) * f);
         } else if (d < 1.3) ht[k] += 0.3 * (1 - Math.abs(d - 1.12) / 0.18 > 0 ? 1 - Math.abs(d - 1.12) / 0.18 : 0);
       }
+    } else if (kind === 'drill') {
+      // A gentle cone around the machine: cuts through mountains, fills steps.
+      const z = nav.height(x, y);
+      for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+        const d = dist(i, j, x, y), k = j * W + i;
+        if (d > r * 1.3 || ht[k] < LIQ_Y || held(i, j)) continue;
+        const f = d < r ? 1 : (r * 1.3 - d) / (r * 0.3);
+        ht[k] += (clamp(ht[k], z - d * 0.4, z + d * 0.4) - ht[k]) * f;
+      }
     } else {
       const nx = x1 - x0 + 1, tmp = new Float32Array(nx * (y1 - y0 + 1));
       for (let it = 0; it < 26; it++) {
@@ -1057,7 +1088,7 @@ export class World {
       }
     }
     nav.terrain(x0 - 1, y0 - 1, x1, y1);
-    this.emit(EK.Deform, x, y, 0, r, kind === 'crater' ? 1 : 0);
+    this.emit(EK.Deform, x, y, 0, r, kind === 'crater' ? 1 : kind === 'drill' ? 2 : 0);
   }
 
   /** Cheap state fingerprint for the two-player mode. */

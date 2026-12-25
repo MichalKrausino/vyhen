@@ -1,7 +1,8 @@
 // Weapons, projectiles, burning ground, repair auras.
 import { atan2, clamp, cos, sin, turnTo, wrap } from '../core/math.js';
-import { DEFS, DMG_TABLE, Dmg, Nav, Proj, TPS, Tgt, WeaponDef } from './defs.js';
-import { Dome, EK, Ent, Player, World, Wpn } from './world.js';
+import { DEFS, DMG_TABLE, Dmg, KEY, Nav, Proj, Site, TPS, Tgt, WeaponDef } from './defs.js';
+import { LIQ_Y } from './map.js';
+import { Dome, EK, Ent, OT, Player, World, Wpn, order } from './world.js';
 
 export interface Shot {
   k: Proj;
@@ -31,6 +32,8 @@ export interface Shot {
 export interface Fire { x: number; y: number; r: number; dps: number; t: number; owner: number; team: number }
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air && !e.def.b;
+/** Within reach of torpedoes. */
+export const wet = (w: World, t: Ent): boolean => (t.def.b ? t.def.site === Site.Water : t.def.nav !== Nav.Air && w.nav.height(t.x, t.y) < LIQ_Y);
 
 /** Weapon range with technologies and the high-ground bonus. */
 export function rangeOf(w: World, e: Ent, d: WeaponDef, t: Ent | null): number {
@@ -42,7 +45,7 @@ export function rangeOf(w: World, e: Ent, d: WeaponDef, t: Ent | null): number {
 
 export function canHit(w: World, e: Ent, d: WeaponDef, t: Ent, slack: number): boolean {
   if (t.dead || t.team === e.team || !(t.seen & (1 << e.team))) return false;
-  if (!(d.tgt & (isAir(t) ? Tgt.Air : Tgt.Ground))) return false;
+  if (!(d.tgt & (isAir(t) ? Tgt.Air : Tgt.Ground)) || (d.sea && !wet(w, t))) return false;
   const q = w.edge(t, e.x, e.y);
   return q <= rangeOf(w, e, d, t) + slack && (d.min === 0 || q >= d.min - slack);
 }
@@ -66,12 +69,13 @@ export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: num
         for (let i = s; i < q; i++) {
           const t = gi[i];
           if (t.team === team || t.dead || !(t.seen & bit)) continue;
-          if (!(mask & (isAir(t) ? Tgt.Air : Tgt.Ground))) continue;
+          if (!(mask & (isAir(t) ? Tgt.Air : Tgt.Ground)) || (d.sea && !wet(w, t))) continue;
           const g = w.edge(t, e.x, e.y);
           if (g > range + (e.z - t.z > 1.4 && !isAir(e) && !isAir(t) && d.range > 4 ? 1.4 : 0) || g < d.min) continue;
           const td = t.def;
           let v = row[td.arm] / (0.55 + g / range);
-          if (td.wall) v *= 0.12;
+          if (td.wall) v *= d.kami ? 0.5 : 0.12;
+          else if (td.wild) v *= 0.45;
           else if (td.weapons.length) v *= 1.7;
           else if (td.b) v *= 0.55;
           else v *= 1.25;
@@ -96,8 +100,9 @@ export function weapons(w: World): void {
 }
 
 function one(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef): void {
-  if (s.rel > 0) s.rel -= p.m.rate * (d.volt ? p.eff : 1);
+  if (s.rel > 0) s.rel -= p.m.rate * (d.volt ? p.eff : 1) * (e.cold > 0 ? 0.5 : 1);
   if (s.gap > 0) s.gap--;
+  const was = s.tgt;
   let t: Ent | undefined = s.tgt ? w.byId[s.tgt] : undefined;
   if (t && !canHit(w, e, d, t, 0.5)) t = undefined;
   if (e.eng && e.eng !== s.tgt && s.bl === 0) {
@@ -106,6 +111,8 @@ function one(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef): void
   }
   if (!t && s.bl === 0 && (w.tick + e.id * 3 + i * 2) % 8 === 0) t = acquire(w, e, d, rangeOf(w, e, d, null), d.tgt, s.tgt) ?? undefined;
   s.tgt = t ? t.id : 0;
+  if (d.ramp && s.tgt !== was) s.heat = 0;
+  if (d.kami) { if (t && e.exit <= 0) detonate(w, e, p, d); return; }
 
   if (d.proj === Proj.Bomb) {
     // Bombers release while flying over the target.
@@ -141,6 +148,22 @@ function one(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef): void
   if (d.burst > 1) { s.bl = d.burst - 1; s.gap = d.gap * TPS; }
   else s.rel = d.reload * TPS;
   fire(w, e, p, i, s, d, t);
+}
+
+/** A rolling charge or a mine goes off. */
+function detonate(w: World, e: Ent, p: Player, d: WeaponDef): void {
+  w.emit(EK.Boom, e.x, e.y, e.z + 0.3, d.splash, 1);
+  area(w, e.x, e.y, d.splash, d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1), d.type, e.team, e.owner, e, false);
+  w.kill(e, null, -1, true);
+}
+
+/** Outage: guns, engines and shields stop. Then they hold out for a while before it works again. */
+export function outage(w: World, x: number, y: number, r: number, sec: number, team: number): void {
+  for (const o of w.around(x, y, r + 3)) {
+    if (o.dead || o.team === team || w.tick < o.numb || w.edge(o, x, y) > r) continue;
+    o.emp = Math.max(o.emp, Math.round(sec * (o.def.giant ? 0.3 : 1) * TPS));
+    o.numb = w.tick + o.emp + 5 * TPS;
+  }
 }
 
 /** Does an enemy dome protect this point from a shooter outside of it? */
@@ -211,7 +234,8 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
   const x = e.x + c * d.m[0] - n * d.m[2] + tc * d.len - ts * off;
   const y = e.y + n * d.m[0] + c * d.m[2] + ts * d.len + tc * off;
   const z = e.z + d.m[1] + d.up;
-  const dmg = d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * (isAir(e) ? p.m.dmgA : 1) * (d.volt ? p.m.volt : 1);
+  const dmg = d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * (isAir(e) ? p.m.dmgA : 1) * (d.volt ? p.m.volt : 1) * (d.ramp ? 1 + d.ramp * s.heat : 1);
+  if (d.ramp) s.heat = Math.min(1, s.heat + d.reload / 4.5);
   const tx = t ? t.x : s.ax, ty = t ? t.y : s.ay, tz = t ? t.z + (isAir(t) ? 0 : t.def.tall * 0.4) : w.nav.height(tx, ty);
   const g = Math.sqrt((tx - x) * (tx - x) + (ty - y) * (ty - y));
   switch (d.proj) {
@@ -233,19 +257,20 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
       for (const o of w.around(e.x, e.y, d.range + 2.5)) {
         if (o.team === e.team || o.dead || isAir(o)) continue;
         if (w.edge(o, e.x, e.y) > d.range) continue;
-        if (Math.abs(wrap(atan2(o.y - e.y, o.x - e.x) - s.dir)) < 0.34 + o.def.r * 0.12) w.hurt(o, dmg, d.type, e, e.owner);
+        if (Math.abs(wrap(atan2(o.y - e.y, o.x - e.x) - s.dir)) < 0.34 + o.def.r * 0.12) { if (d.cold) o.cold = Math.max(o.cold, Math.round(d.cold * TPS)); w.hurt(o, dmg, d.type, e, e.owner); }
       }
-      if (s.side % 9 === 0) addFire(w, tx, ty, 1.1, d.burn, 3.5, e.owner, e.team);
+      if (d.burn && s.side % 9 === 0) addFire(w, tx, ty, 1.1, d.burn, 3.5, e.owner, e.team);
       break;
     }
     case Proj.Beam: {
       // The ray sweeps across the target.
-      const k = s.bl / Math.max(1, d.burst - 1) - 0.5, a = atan2(ty - y, tx - x), bx = tx - sin(a) * k * 3, by = ty + cos(a) * k * 3;
+      const k = d.burst > 1 ? s.bl / (d.burst - 1) - 0.5 : 0, a = atan2(ty - y, tx - x), bx = tx - sin(a) * k * 3, by = ty + cos(a) * k * 3;
       const bz = t && isAir(t) ? tz : w.nav.height(bx, by);
       const m2 = domeOver(w, e.team, x, y, bx, by, bz);
       w.emit(EK.Beam, x, y, z, e.def.id, i, e.id, e.owner, bx, by, bz);
       if (m2) { hitDome(w, m2, dmg * 1.4, x, y, z); break; }
-      area(w, bx, by, d.splash, dmg, d.type, e.team, e.owner, e, !!t && isAir(t));
+      if (d.splash) area(w, bx, by, d.splash, dmg, d.type, e.team, e.owner, e, !!t && isAir(t));
+      else if (t) w.hurt(t, dmg, d.type, e, e.owner);
       if (d.burn && s.bl % 5 === 0 && !(t && isAir(t))) addFire(w, bx, by, 0.9, d.burn, 2.5, e.owner, e.team);
       break;
     }
@@ -388,6 +413,8 @@ function impact(w: World, s: Shot, t: Ent | undefined): void {
   w.emit(EK.Boom, s.x, s.y, s.z, s.splash, s.k === Proj.Slag ? 2 : 0, s.def, s.owner, s.wi, s.air ? 1 : 0);
   if (s.splash > 0) area(w, s.x, s.y, s.splash, s.dmg, s.type, s.team, s.owner, src, s.air);
   else if (t) w.hurt(t, s.dmg, s.type, src, s.owner);
+  const cut = DEFS[s.def].weapons[s.wi]?.emp;
+  if (cut) outage(w, s.x, s.y, s.splash, cut, s.team);
   if (s.burn > 0 && !s.air) addFire(w, s.x, s.y, s.k === Proj.Slag ? s.splash * 0.8 : 1.6, s.burn, s.k === Proj.Slag ? 6 : 4, s.owner, s.team);
 }
 
@@ -433,6 +460,34 @@ export function auras(w: World): void {
         w.emit(EK.Eat, q.x, q.y, q.z, take, 0, e.id, e.owner, e.x, e.y, e.z);
       }
     }
+    if (e.def.brood) brood(w, e, e.def.brood);
+    if (e.def.mend && e.hp < e.hpm && w.tick - e.hit > 6 * TPS) e.hp = Math.min(e.hpm, e.hp + (e.hpm * e.def.mend * 5) / TPS);
     if (!e.def.b && e.hp < e.hpm && w.tick - e.hit > 7 * TPS && (e.rank >= 3 || p.m.regen)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.012 * (5 / TPS) * (e.rank >= 3 && p.m.regen ? 2 : 1));
   }
+}
+
+/** Mines laid on the way, fleas and drones made by giants. */
+function brood(w: World, e: Ent, b: { key: string; every: number; max: number }): void {
+  if (e.exit > 0) return;
+  e.bt += 5;
+  if (e.bt < b.every * TPS) return;
+  const d = KEY[b.key], mine = d.speed === 0;
+  let n = 0, x = e.x, y = e.y;
+  if (mine) { x -= cos(e.dir) * (e.def.r + 0.3); y -= sin(e.dir) * (e.def.r + 0.3); }
+  for (const o of w.ents) if (!o.dead && o.def === d && o.owner === e.owner) {
+    if (o.mom === e.id) n++;
+    // Mines keep their distance from each other, whoever laid them.
+    if (mine && (o.x - x) * (o.x - x) + (o.y - y) * (o.y - y) < 3.2) return;
+  }
+  if (n >= b.max) return;
+  if (mine && (!w.nav.free(x, y, Nav.Ground, e.team) || w.nav.occ[Math.floor(y) * w.nav.w + Math.floor(x)])) return;
+  if (!mine) { const a = w.tick * 0.7 + e.id; x += cos(a) * (e.def.r + 0.4); y += sin(a) * (e.def.r + 0.4); }
+  e.bt = 0;
+  const u = w.spawn(d, e.owner, x, y, e.dir);
+  u.mom = e.id;
+  if (mine) return;
+  if (d.nav === Nav.Air) u.z = u.pz = e.z + e.def.tall * 0.7;
+  const o = order(OT.Guard, e.x, e.y);
+  o.id = e.id;
+  u.orders.push(o);
 }

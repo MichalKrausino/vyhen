@@ -14,7 +14,7 @@ export function moveAll(w: World): void {
     const e = ents[i];
     IX[e.id] = i;
     PX[i] = PY[i] = 0;
-    if (e.def.b || e.dead) continue;
+    if (e.def.b || e.dead || e.def.speed === 0) continue;
     if (e.exit > 0) leave(w, e);
     else if (e.def.plane) plane(w, e);
     else drive(w, e);
@@ -24,7 +24,7 @@ export function moveAll(w: World): void {
   const { gs, gi, gw, gh } = w;
   for (let i = 0; i < n; i++) {
     const e = ents[i], d = e.def;
-    if (d.b || e.exit > 0 || e.dead || d.plane) continue;
+    if (d.b || e.exit > 0 || e.dead || d.plane || d.speed === 0) continue;
     const air = d.nav === Nav.Air, big = e.size === 2, R = d.r + (big ? 2.5 : 1.1);
     const x0 = clamp(Math.floor((e.x - R) / 2), 0, gw - 1), x1 = clamp(Math.floor((e.x + R) / 2), 0, gw - 1);
     const y0 = clamp(Math.floor((e.y - R) / 2), 0, gh - 1), y1 = clamp(Math.floor((e.y + R) / 2), 0, gh - 1);
@@ -33,7 +33,7 @@ export function moveAll(w: World): void {
       const s = gs[b * gw + x0 + 1], q = b * gw + x1 + 2 < gs.length ? gs[b * gw + x1 + 2] : gi.length;
       for (let k = s; k < q; k++) {
         const o = gi[k];
-        if (o === e || o.def.b || o.exit > 0 || o.dead || o.def.plane || (o.def.nav === Nav.Air) !== air) continue;
+        if (o === e || o.def.b || o.exit > 0 || o.dead || o.def.plane || o.def.speed === 0 || (o.def.nav === Nav.Air) !== air) continue;
         if (o.size === 2 && !big) continue;
         const rr = d.r + o.def.r + 0.05;
         let dx = e.x - o.x, dy = e.y - o.y;
@@ -66,7 +66,7 @@ export function moveAll(w: World): void {
 
   for (let i = 0; i < n; i++) {
     const e = ents[i], d = e.def;
-    if (d.b || e.exit > 0 || e.dead || d.plane) continue;
+    if (d.b || e.exit > 0 || e.dead || d.plane || d.speed === 0) continue;
     let ax = PX[i], ay = PY[i];
     const l = Math.sqrt(ax * ax + ay * ay);
     if (l > 0.0005) {
@@ -103,6 +103,7 @@ function drive(w: World, e: Ent): void {
   const d = e.def, { nav } = w, p = w.players[e.owner], air = d.nav === Nav.Air;
   let max = d.speed * (air ? p.m.spdA : p.m.spd);
   if (e.cap > 0 && e.cap < max) max = e.cap;
+  if (e.cold > 0) max *= d.giant ? 0.6 : 0.5;
   let dx = 0, dy = 0, want = 0;
   if (e.mv && e.emp <= 0) {
     dx = e.mx - e.x; dy = e.my - e.y;
@@ -150,9 +151,24 @@ function drive(w: World, e: Ent): void {
     if (air) { e.x += e.vx / TPS; e.y += e.vy / TPS; }
     else {
       // Climbing costs speed.
-      const g = nav.height(e.x + e.vx * 0.3, e.y + e.vy * 0.3) - e.z, s = d.nav === Nav.Legs ? 1 : g > 0.02 ? Math.max(0.6, 1 - g * 0.9) : 1;
+      const g = nav.height(e.x + e.vx * 0.3, e.y + e.vy * 0.3) - e.z, s = d.nav === Nav.Legs || d.nav === Nav.Drill ? 1 : g > 0.02 ? Math.max(0.6, 1 - g * 0.9) : 1;
       if (!step(w, e, (e.vx * s) / TPS, (e.vy * s) / TPS)) { e.spd *= 0.6; e.stuck++; }
+      if (d.digs) dig(w, e);
     }
+  }
+}
+
+/** The drill cuts and fills whatever is too steep around it. The road stays for the others. */
+function dig(w: World, e: Ent): void {
+  if (e.bt > 0) { e.bt--; return; }
+  e.bt = 3;
+  const { nav } = w, c = cos(e.dir), s = sin(e.dir);
+  for (const k of [-1.5, 0.5, 2, 3.4]) for (const q of [-1.4, 0, 1.4]) {
+    const x = Math.floor(e.x + c * k - s * q), y = Math.floor(e.y + s * k + c * q);
+    if (x < 3 || y < 3 || x >= nav.w - 3 || y >= nav.h - 3 || nav.slope[y * nav.w + x] <= 0.6 || nav.liq[y * nav.w + x]) continue;
+    w.deform('drill', e.x, e.y, 4.4);
+    e.bt = 9;
+    return;
   }
 }
 

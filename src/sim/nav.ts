@@ -36,7 +36,7 @@ export class NavGrid {
   readonly w: number;
   readonly h: number;
   readonly ht: Float32Array;
-  /** Terrain blocks movement, per class Ground/Hover/Naval/Legs. */
+  /** Terrain blocks movement, per class Ground/Hover/Naval/Legs/Drill. */
   readonly tb: Uint8Array[];
   /** Distance to the nearest obstacle in cells, capped, per class. */
   readonly clr: Uint8Array[];
@@ -66,8 +66,8 @@ export class NavGrid {
     this.w = map.w;
     this.h = map.h;
     this.ht = map.ht;
-    this.tb = [0, 1, 2, 3].map(() => new Uint8Array(n));
-    this.clr = [0, 1, 2, 3].map(() => new Uint8Array(n));
+    this.tb = [0, 1, 2, 3, 4].map(() => new Uint8Array(n));
+    this.clr = [0, 1, 2, 3, 4].map(() => new Uint8Array(n));
     this.liq = new Uint8Array(n);
     this.lvl = new Uint8Array(n);
     this.slope = new Float32Array(n);
@@ -97,6 +97,7 @@ export class NavGrid {
       this.tb[Nav.Hover][i] = rim || (steep && !(wet || lo < LIQ_Y)) ? 1 : 0;
       this.tb[Nav.Naval][i] = rim || !wet ? 1 : 0;
       this.tb[Nav.Legs][i] = rim || wet || s > 2.1 || av > 3.9 ? 1 : 0;
+      this.tb[Nav.Drill][i] = rim || wet ? 1 : 0;
     }
     this.clearance(x0, y0, x1, y1);
   }
@@ -105,7 +106,7 @@ export class NavGrid {
     const { w, h, occ } = this;
     x0 = Math.max(0, x0 - CAP); y0 = Math.max(0, y0 - CAP);
     x1 = Math.min(w - 1, x1 + CAP); y1 = Math.min(h - 1, y1 + CAP);
-    for (let c = 0; c < 4; c++) {
+    for (let c = 0; c < 5; c++) {
       const tb = this.tb[c], v = this.clr[c];
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const i = y * w + x;

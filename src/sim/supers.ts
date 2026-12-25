@@ -1,6 +1,6 @@
 // Superweapons: Morana (missile), Slunovrat (orbital mirror), Krtek (seismic charge), Deštník (interceptor).
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
-import { Dmg, KEY, Proj, TPS } from './defs.js';
+import { Dmg, KEY, Nav, Proj, TPS } from './defs.js';
 import { addFire, hitDome } from './combat.js';
 import { EK, Player, World } from './world.js';
 
@@ -91,7 +91,7 @@ export function supersTick(w: World): void {
   for (const z of w.zones) if (z.k === 'krtek' && z.t === 12) {
     for (const o of w.around(z.x, z.y, z.r + 4.5)) {
       const g = w.edge(o, z.x, z.y);
-      if (g > z.r || o.dead || (o.def.nav === 4 && !o.def.b)) continue;
+      if (g > z.r || o.dead || (o.def.nav === Nav.Air && !o.def.b)) continue;
       w.hurt(o, (o.def.b ? 3400 : 420) * (1 - (0.55 * g) / z.r), Dmg.Crush, null, z.owner);
     }
     w.deform('quake', z.x, z.y, z.r);

@@ -44,7 +44,8 @@ export interface AiState {
 const PACE = 2;
 const DPS: number[][] = DEFS.map(d => [0, 1, 2, 3, 4].map(a => d.weapons.reduce((s, w) => {
   if (!(w.tgt & (a === Arm.Air ? Tgt.Air : Tgt.Ground))) return s;
-  const cyc = w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0);
+  // A charge works once, a laser only gets going after a while.
+  const cyc = w.kami ? 7 : w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0) + w.ramp * 0.4;
   return s + ((w.dmg * w.burst) / cyc) * DMG_TABLE[w.type][a] * spl;
 }, 0)));
 
@@ -372,11 +373,14 @@ function produce(w: World, p: Player, s: AiState): void {
   for (let i = 0; i < 5; i++) if (i !== Arm.Build) tot += s.comp[i];
   const frac = [s.comp[0] / tot, s.comp[1] / tot, s.comp[2] / tot, 0, s.comp[4] / tot];
   let army = 0, aaV = 0, sup = 0, arty = 0, airV = 0, scouts = 0, bag = 0;
+  const have: Record<string, number> = {};
   const f: Ent[] = [];
   for (const e of w.ents) {
     if (e.owner !== p.id) continue;
     if (e.def.b) { if (e.build >= 1 && e.def.builds.length && e.def.key !== 'velitelstvi') f.push(e); continue; }
+    if (e.def.wild || e.mom) continue;
     if (e.def.bp) { if (e.def.key === 'bagr') bag++; continue; }
+    have[e.def.key] = (have[e.def.key] ?? 0) + 1;
     if (!armed(e)) { sup++; continue; }
     army += e.def.cost;
     if (DPS[e.def.id][Arm.Air] > 20) aaV += e.def.cost;
@@ -406,6 +410,11 @@ function produce(w: World, p: Player, s: AiState): void {
       if (d.key === 'bagr') v = bag < 2 && p.inc > 35 ? 1.2 : 0;
       else if (d.key === 'svarec') v = sup * 700 < army && army > 1600 ? 1.1 : 0;
       else if (d.key === 'stitonos') v = sup * 900 < army && army > 2600 ? 0.9 : 0;
+      else if (d.key === 'jezek') v = (have.jezek ?? 0) < (s.style === 2 ? 4 : 2) && army > 1800 ? 0.8 : 0;
+      else if (d.key === 'namraza') v = (have.namraza ?? 0) * 1500 < army && army > 2200 ? 1.2 : 0;
+      else if (d.key === 'lisaj') v = (have.lisaj ?? 0) < (s.style === 3 ? 5 : 2) && army > 3000 ? 1 : 0;
+      else if (d.key === 'petarda') v = (have.petarda ?? 0) * d.cost < army * (s.style === 1 ? 0.12 : 0.06) ? 0.9 : 0;
+      else if (d.key === 'uhor') v = w.ents.some(o => o.team !== p.team && o.seen & (1 << p.team) && (o.def.nav === Nav.Naval || o.def.nav === Nav.Hover)) ? 1.1 : 0.12;
       else {
         const q = DPS[d.id];
         let o = 0;
@@ -415,6 +424,7 @@ function produce(w: World, p: Player, s: AiState): void {
         if (d.weapons[0].min > 0) v *= arty > army * 0.24 ? 0.05 : 1.7;
         // Air only pays off against what cannot shoot back.
         if (d.nav === Nav.Air) v *= s.style === 3 ? 1.5 : 1;
+        if (d.key === 'blecha') v *= p.pop > p.cap * 0.55 ? 0.15 : s.style === 1 ? 0.85 : 0.6;
         if (d.key === 'cvrcek') v = scouts < 2 || (s.style === 1 && T < 300 && scouts < 7) ? v * 1.3 : v * 0.25;
         if (d.weapons[0].tgt === Tgt.Air) v = aaV < army * ((s.style === 1 ? 0.12 : 0.07) + frac[4] * (s.style === 1 ? 1 : 0.8)) ? 2.6 : 0.03;
         // Heavier machines as soon as they are affordable.
@@ -435,12 +445,15 @@ function produce(w: World, p: Player, s: AiState): void {
 /* ───────────── War ───────────── */
 
 function command(w: World, p: Player, s: AiState): void {
-  const T = w.tick, land: Ent[] = [], air: Ent[] = [], navy: Ent[] = [], raid: Ent[] = [];
+  const T = w.tick, land: Ent[] = [], air: Ent[] = [], navy: Ent[] = [], raid: Ent[] = [], lay: Ent[] = [];
   let hqs = false;
   for (const q of w.players) if (q.team !== p.team && q.alive && q.kind !== 'horde' && dist(q.sx, q.sy, s.ex, s.ey) < 1) hqs = true;
   if (!hqs) aim(w, p, s);
   for (const e of w.ents) {
-    if (e.owner !== p.id || e.def.b || e.def.bp || e.exit > 0) continue;
+    if (e.owner !== p.id || e.def.b || e.def.bp || e.exit > 0 || e.def.wild) continue;
+    // Fleas stay with the giant that made them.
+    if (e.mom && w.byId[e.mom]) continue;
+    if (e.def.brood && !e.def.giant) { lay.push(e); continue; }
     if (s.raid.includes(e.id)) raid.push(e);
     else if (flies(e) && !e.def.giant) air.push(e);
     else if (e.def.nav === Nav.Naval) navy.push(e);
@@ -585,6 +598,12 @@ function command(w: World, p: Player, s: AiState): void {
   }
   const lone = ready.filter(e => dist(e.hx, e.hy, s.bx, s.by) > 14);
   if (lone.length) send(C.Move, lone, s.bx, s.by);
+
+  /* Minelayers wander in front of the gathering point */
+  for (const e of lay) if (!e.orders.length) {
+    const a = w.rng.next() * 6.283, r = 3 + w.rng.next() * 11, out = atan2(s.ey - s.fy, s.ex - s.fx);
+    send(C.Move, [e], clamp(s.fx + cos(out) * 6 + cos(a) * r, 3, w.map.w - 3), clamp(s.fy + sin(out) * 6 + sin(a) * r, 3, w.map.h - 3));
+  }
 
   /* Navy patrols towards the enemy coast */
   if (navy.length >= 3 && T % 3 === 0) {

@@ -248,7 +248,7 @@ FLAT out vec2 fC;
 uint pk(vec4 v){ uvec4 u=uvec4(clamp(v,0.,1.)*255.+.5); return u.x|(u.y<<8)|(u.z<<16)|(u.w<<24); }
 void main(){ vec4 p=vec4(aP,1); vW=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vN=vec3(dot(i0.xyz,aN.xyz),dot(i1.xyz,aN.xyz),dot(i2.xyz,aN.xyz)); vO=vec4(aP,aN.w);
   vL=points(vW,normalize(vN)); vF=air(vW.xz);
-  vec4 s=vec4((iA.x+(iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y)); vec2 hs=vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182));
+  vec4 s=vec4((iA.x+(iA.w<-1.5?32.:iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y)); vec2 hs=vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182));
 #ifdef PACKED
   fI=uvec4(pk(aC),pk(aM),pk(s),packHalf2x16(hs));
 #else
@@ -307,6 +307,8 @@ void main(){
   if(fl==1){ float s=fract((vO.x*(vO.y>.17?-1.:1.)+fH.y)*5.5); c*=.45+.9*smoothstep(.12,.3,s)*smoothstep(1.,.82,s); }
   if(fl==2){ float s=step(.5,fract((vO.x+vO.y+vO.z)*4.6)); c=mix(vec3(.09,.085,.08),vec3(.86,.6,.1),s)*(.75+.3*g.b); em=0.; }
   if(fl==6){ metal=1.; rough=.12; }
+  // Frozen: rime on everything that faces up, blue shade elsewhere.
+  if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.72,.85,.95),ice*.78); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
   c*=c;
   float dmg=fS.z; float hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9*step(.02,dmg));
   float ao=vA*vA*.35+vA*.65, sh=shade(vW,n), nl=max(dot(n,uSun),0.);
@@ -322,7 +324,7 @@ void main(){
   if(fl==3) fli=.72+.28*sin(uTime*7.+seed*40.+vO.x*5.)*sin(uTime*11.3+vO.z*7.);
   if(fl==4) fli=.35+.65*step(.32,fract(seed*7.3+floor(vO.x*2.1)*.37+floor(vO.z*2.3)*.61));
   if(fl==5) fli=step(.5,fract(uTime*.8+seed));
-  float on=st>15?.06:1.;
+  float on=(st&16)!=0?.06:1.;
   if(em>0.) e+=(fl==3?hot(.5+.34*fli*em):vC.rgb*vC.rgb*3.6*em*fli)*on;
   // Forged steel: red-hot when new, embers in the holes when burning.
   float heat=fH.x; if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;

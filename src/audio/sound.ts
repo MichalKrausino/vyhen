@@ -1,4 +1,5 @@
 // Plays the synthesised effects with position and distance, limits voices, and runs the music.
+import { KOLOS } from '../sim/survival.js';
 import type { Camera } from '../render/camera.js';
 import { Arm, DEFS, Proj } from '../sim/defs.js';
 import { EK, World } from '../sim/world.js';
@@ -153,7 +154,7 @@ export class Sound {
         case EK.Intercept: this.ui('vybuch2', 0.8, 0.8); break;
         case EK.Quake: this.play('zem', x, z, 1.5); break;
         case EK.Level: if (mine) this.ui('povyseni', 0.9); break;
-        case EK.Wave: this.ui('vlna', 1, e.b === 7 ? 0.7 : 1); break;
+        case EK.Wave: this.ui('vlna', 1, e.b === KOLOS ? 0.7 : 1); break;
         case EK.Weld: this.play('svar', x, z, 0.8, 1, 0.11); break;
         case EK.Salvage: this.play('svar', x, z, 0.8, 0.7, 0.13); break;
         case EK.Crush: this.play('zdrc', x, z, 0.8); break;

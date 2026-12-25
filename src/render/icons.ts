@@ -78,6 +78,7 @@ export function drawIcons(): HTMLCanvasElement {
 
 const KEYI: Record<string, number> = {
   mravenec: 5, bagr: 5, svarec: 6, stitonos: 26, cvrcek: 2, kladivo: 0, dikobraz: 3, hmozdir: 4, rejnok: 8, kovadlina: 1, salamandr: 7, perlik: 4, prubojnik: 1,
+  blecha: 2, petarda: 34, rosomak: 0, kobra: 1, namraza: 7, jezek: 6, kudlanka: 9, ul: 4, buldok: 1, lisaj: 12, cmelak: 10, uhor: 14, mina: 34, moucha: 11,
   ostnac: 3, golem: 9, pavouk: 9, hrom: 4, vazka: 10, sokol: 11, krkavec: 12, srsen: 10, sup: 12, stika: 13, jeseter: 14, sumec: 14,
   velitelstvi: 16, dul: 17, dul2: 17, dul3: 17, parni: 18, geo: 18, fuze: 18, tavirna: 17, dilna: 19, strojirna: 19, zbrojovka: 19, letiste: 20, letecka: 20,
   lodenice: 21, pristav: 21, kancelar: 22, kolosarna: 31, kulomet: 23, rotak: 23, plamen: 23, delo: 24, dvojdelo: 24, prurazna: 24, flak: 25, raketova: 25,

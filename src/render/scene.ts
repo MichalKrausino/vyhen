@@ -10,7 +10,9 @@ import { Fx } from './fx.js';
 import { iconOf } from './icons.js';
 import { Model, PK, model } from './kit.js';
 import './units.js';
+import './units2.js';
 import './giants.js';
+import './giants2.js';
 import './buildings.js';
 import { COLORS, lin, rgb } from './looks.js';
 import type { Renderer } from './renderer.js';
@@ -78,6 +80,8 @@ export class Scene {
   private vis = new Map<number, Vis>();
   private mid = new Map<string, number[]>();
   private props: Prop[] = [];
+  /** Team of whoever is looking. */
+  private my = 0;
   private mats: Float32Array[] = Array.from({ length: 48 }, M12);
   private fowCur: Float32Array = new Float32Array(0);
   private fowOut: Uint8Array = new Uint8Array(0);
@@ -284,11 +288,16 @@ export class Scene {
     } else if (d.nav === Nav.Naval || (d.nav === Nav.Hover && !d.giant)) {
       nx = Math.sin(this.time * 1.1 + v.ph) * 0.02; nz = Math.cos(this.time * 0.9 + v.ph) * 0.025;
       h += Math.sin(this.time * 1.4 + v.ph) * 0.025 + (d.nav === Nav.Hover ? 0.05 : 0);
+      // Submarines come up only to fire.
+      if (d.stealth) { const up = e.wp[0] && this.w.tick - e.wp[0].last < 45 ? -0.06 : -0.3; v.bob += (up - v.bob) * Math.min(1, dt * 2.5); h += v.bob; }
     }
     if (M.legs.length) {
       this.walk(e, M, v, x, z, h, yaw, spd, dt);
       h += v.bob;
     }
+    // The owner sees where the mines lie.
+    if (d.speed === 0 && !d.b && e.team === this.my && this.cam.dist < 70) r.disc(x, z, 0.62, 0, 0.9, 0.5, 0.2, 0.42, 0.1, 0.05);
+    if (e.cold > 0 && close && Math.random() < dt * 5) r.emit(0, x + (Math.random() - 0.5) * d.r, h + d.tall * 0.5, z + (Math.random() - 0.5) * d.r, 0, 0.25, 0, 1.1, d.r * 0.3, d.r * 0.9, 0.62, 0.74, 0.86, 1, 0, 0.35);
     if (d.boom && d.giant && spd > 0.1 && !M.legs.length) h += Math.sin(v.tr * 9) * 0.015;
 
     const A = this.mats, R = A[0];
@@ -297,7 +306,7 @@ export class Scene {
     const cut = e.build < 1 ? h + 0.05 + (d.tall * 1.12) * e.build : 1000, seed = (e.id * 0.618) % 1;
     let heat = v.heat;
     if (e.morph >= 0) heat = Math.max(heat, 0.16 + 0.1 * Math.sin(this.time * 5));
-    const flash = e.emp > 0 || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : v.flash;
+    const flash = e.emp > 0 || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : e.cold > 0 ? -2 : v.flash;
     const work = on && (!WORKS.has(d.key) || e.q.length > 0 || e.tech >= 0);
     v.spin += dt * (on ? (work ? 1 : 0.12) * (d.power < 0 ? p.eff : 1) : 0);
 
@@ -487,9 +496,19 @@ export class Scene {
           else if (d.proj === Proj.Missile) { fx.muzzle(x, h, z, -ux * 0.4, -uz * 0.4, 0.4); }
           break;
         }
-        case EK.Flame: if (seen) fx.flame(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); break;
+        case EK.Flame: if (seen) { const q = w.byId[e.id]; if (q && q.def.weapons.some(u => u.cold)) fx.frost(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); else fx.flame(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); } break;
         case EK.Beam: {
           if (!seen) break;
+          const bw = DEFS[e.a].weapons[e.b];
+          if (bw.ramp) {
+            // The longer it burns, the wider and whiter.
+            const u = w.byId[e.id], q = u?.wp[e.b]?.heat ?? 0;
+            fx.ray(x, h, z, e.x2, e.z2, e.y2, [2.6, 0.7 + q * 1.4, 0.25 + q * 1.9], 0.045 + q * 0.085, 0.13);
+            if (Math.random() < 0.35 + q * 0.5) fx.sparks(e.x2, e.z2, e.y2, 2 + q * 4, 2 + q * 2.4, [3, 1.4 + q, 0.5 + q]);
+            r.emit(2, e.x2, e.z2, e.y2, 0, 0, 0, 0.13, 0.5 + q * 0.7, 0.4 + q * 0.4, 3, 1.2 + q, 0.4 + q);
+            if (Math.random() < 0.12) fx.lamp(e.x2, e.z2 + 0.5, e.y2, 3 + q * 2, [2.6, 0.9, 0.3], 0.7 + q * 0.6, 0.16);
+            break;
+          }
           fx.ray(x, h, z, e.x2, e.z2, e.y2, [0.55, 1.5, 3.4], 0.13, 0.075);
           r.emit(2, x, h, z, 0, 0, 0, 0.08, 0.7, 0.6, 1, 2.2, 4);
           r.emit(2, e.x2, e.z2 + 0.15, e.y2, 0, 0, 0, 0.12, 1.1, 0.7, 1.6, 2.4, 3.6);
@@ -510,6 +529,7 @@ export class Scene {
         }
         case EK.Boom: {
           if (!seen && e.a < 4) break;
+          if (e.id && DEFS[e.id].weapons[e.x2]?.emp) { fx.pulse(x, h, z, e.a); break; }
           const s = e.b === 1 ? e.a * 0.62 : e.a > 0 ? 0.35 + e.a * 0.42 : 0.38, fire = e.b === 2;
           fx.boom(x, h, z, fire ? 1.7 : s, e.y2 === 0, fire ? 1 : 0.5);
           if (fire) { r.splat(x, z, 2.8, Math.random() * 6, 0.8, 1, 0); fx.sparks(x, h + 0.3, z, 26, 7, [3.2, 1.1, 0.2]); }
@@ -552,7 +572,7 @@ export class Scene {
         }
         case EK.Nuke: fx.nuke(x, h, z, e.a); break;
         case EK.Intercept: { fx.ray(e.x2, e.z2, e.y2, x, h, z, [3, 2, 1], 0.16, 0.7); fx.boom(x, Math.min(h, 26), z, 3.4, false); fx.boom(x, 13, z, 2.6, false); fx.white = Math.max(fx.white, 0.45); break; }
-        case EK.Deform: r.reshape(x, z, e.a * 1.6); for (const p of this.props) if (Math.hypot(p.x - x, p.z - z) < e.a * 1.4) p.h = r.sample(p.x, p.z) - (e.b === 1 ? 9 : 0.1); break;
+        case EK.Deform: r.reshape(x, z, e.a * 1.6); if (e.b === 2 && seen) { fx.dust(x, z, 2.4, 9); fx.sparks(x, r.sample(x, z) + 0.6, z, 8, 4); for (let k = 0; k < 3; k++) fx.chunk(x + (Math.random() - 0.5) * 3, r.sample(x, z) + 0.3, z + (Math.random() - 0.5) * 3, 1.3, 0); fx.bump(x, z, 0.12); } for (const p of this.props) if (Math.hypot(p.x - x, p.z - z) < e.a * 1.4) p.h = r.sample(p.x, p.z) - (e.b === 1 ? 9 : 0.1); break;
         case EK.Quake: break;
         case EK.Power: {
           const c = CARDS[e.a];
@@ -724,6 +744,19 @@ export class Scene {
         r.emit(2, x - dx * 1.6, h - dy * 1.6, z - dz * 1.6, 0, 0, 0, 0.08, 2.4, 2, 4, 2, 0.7);
         const left = (s.T - s.t) / TPS;
         if (left < 9 && (this.open || s.team === T || w.fog.exp[T][Math.floor(s.ty) * w.map.w + Math.floor(s.tx)])) { r.disc(s.tx, s.ty, 11, 2, 1.5, 0.25, 0.1, 1, 0.12, 0.2); r.disc(s.tx, s.ty, 11 * Math.max(0.05, left / 9), 0, 1.5, 0.25, 0.1, 0.8, 0.12, 0.2); }
+        continue;
+      }
+      const skin = DEFS[s.def].weapons[s.wi]?.skin;
+      if (skin === 'torpedo') {
+        // Only the wake shows on the water.
+        r.emit(5, x, LIQ_Y + 0.05, z, (Math.random() - 0.5) * 0.4, 0.04, (Math.random() - 0.5) * 0.4, 1.5, 0.12, 0.55, 0.72, 0.8, 0.82, 1.2, 0, 0);
+        if (!far) { this.root(m, x, LIQ_Y - 0.02, z, Math.atan2(dz, dx), 0, 0, 0); this.put(this.ids('torpedo')[0], m, 11, 0, 0, 0, 0, 0, 0, 1000); }
+        continue;
+      }
+      if (skin === 'dron') {
+        this.root(m, x, h, z, Math.atan2(dz, dx), dx * 0.35, dz * 0.35, Math.sin(this.time * 9 + s.id) * 0.2);
+        if (this.cam.dist < 85) this.put(this.ids('dron')[0], m, w.players[s.owner].color, 0, 0, 0, 0, (s.id * 0.37) % 1, 0, 1000, 1.2);
+        if (Math.random() < 0.5) r.emit(2, x - dx * 0.12, h, z - dz * 0.12, 0, 0, 0, 0.09, 0.26, 0.2, 0.7, 1.7, 3);
         continue;
       }
       const big = s.dmg > 500, key = s.k === Proj.Missile ? 'missile' : s.k === Proj.Bomb ? 'bomb' : big ? 'bigshell' : 'shell';

@@ -134,6 +134,23 @@ export class Fx {
     if (R() < 0.3) this.lamp(x + dx * range * 0.5, y + 0.4, z + dz * range * 0.5, range * 1.1, ORANGE, 1.1, 0.14);
   }
 
+  /** Coolant spray. */
+  frost(x: number, y: number, z: number, dx: number, dz: number, range: number): void {
+    if (!this.near(x, z)) return;
+    for (let i = this.n(3); i > 0; i--) { const v = range * rr(1.5, 2.1), a = rr(-0.15, 0.15), c = Math.cos(a), s = Math.sin(a), k = rr(0.75, 1.1); this.r.emit(0, x, y, z, (dx * c - dz * s) * v, rr(-0.4, 0.3), (dx * s + dz * c) * v, rr(0.45, 0.75), 0.09, rr(0.6, 1.05), 0.6 * k, 0.78 * k, 0.95 * k, 1.5, 0.2, 0.2); }
+    if (R() < 0.6) { const v = range * rr(1.2, 1.9); this.r.emit(6, x, y, z, dx * v + rr(-0.7, 0.7), rr(-0.2, 0.7), dz * v + rr(-0.7, 0.7), rr(0.5, 0.9), 0.045, 0.02, 1.4, 2.0, 2.6, 0.8, 2, 0); }
+    if (R() < 0.2) this.lamp(x + dx * range * 0.5, y + 0.4, z + dz * range * 0.5, range, [0.35, 0.8, 1.6], 0.5, 0.14);
+  }
+  /** Electromagnetic bomb: a ring, a flash and stray lightning. */
+  pulse(x: number, y: number, z: number, r: number): void {
+    if (!this.near(x, z, 6)) return;
+    const h = this.r.sample(x, z);
+    this.r.emit(4, x, h + 0.25, z, 0, 0, 0, 0.55, 0.4, r * 1.25, 0.8, 2, 4, 0);
+    this.r.emit(2, x, y + 0.3, z, 0, 0, 0, 0.3, r * 1.1, r * 0.6, 0.8, 2, 4);
+    for (let i = this.n(4); i > 0; i--) { const a = R() * 6.28, d = rr(0.5, 1) * r; this.bolt([x, h + 0.7, z, x + Math.cos(a) * d, h + rr(0.1, 0.9), z + Math.sin(a) * d], 0.045, 0.24); }
+    this.lamp(x, h + 1, z, r * 2.4, BLUE, 1.6, 0.35);
+  }
+
   weld(x: number, y: number, z: number, x1: number, y1: number, z1: number, blue: boolean): void {
     if (!this.near(x1, z1) || this.cam.dist > 75) return;
     const c: [number, number, number] = blue ? [0.6, 1.5, 3] : [2.8, 1.5, 0.5];

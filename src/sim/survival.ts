@@ -22,16 +22,20 @@ export interface Horde {
 export interface WaveKind { name: string; hint: string; from: number; mix: readonly (readonly [string, number, number])[] }
 /** mix: unit, weight, first wave in which it appears. */
 export const WAVES: readonly WaveKind[] = [
-  { name: 'Hlídka', hint: 'Lehké stroje, stačí kulomety.', from: 1, mix: [['cvrcek', 3, 1], ['kladivo', 1, 2]] },
-  { name: 'Obrněná kolona', hint: 'Tanky. Postav dělové věže.', from: 3, mix: [['kladivo', 4, 1], ['kovadlina', 3, 9], ['hmozdir', 1, 5]] },
-  { name: 'Roj', hint: 'Desítky lehkých strojů. Pomůžou plameny a Bleskojem.', from: 5, mix: [['cvrcek', 5, 1], ['salamandr', 1, 12]] },
-  { name: 'Letka', hint: 'Letadla. Zkontroluj protiletadlovou obranu.', from: 6, mix: [['vazka', 3, 1], ['krkavec', 3, 7], ['srsen', 3, 13], ['sup', 2, 22]] },
-  { name: 'Obléhání', hint: 'Dělostřelectvo střílí zdaleka. Vyjeď mu naproti.', from: 8, mix: [['hmozdir', 3, 1], ['kladivo', 2, 1], ['perlik', 3, 12], ['hrom', 2, 20]] },
-  { name: 'Mechové', hint: 'Těžké kráčející stroje, někteří přelezou útes.', from: 15, mix: [['golem', 3, 1], ['pavouk', 3, 1], ['kovadlina', 2, 1]] },
-  { name: 'Smíšený útok', hint: 'Všechno najednou.', from: 10, mix: [['kladivo', 3, 1], ['cvrcek', 2, 1], ['srsen', 1, 14], ['kovadlina', 2, 11], ['prubojnik', 1, 14], ['stitonos', 0.6, 16], ['golem', 1, 19]] },
+  { name: 'Hlídka', hint: 'Lehké stroje, stačí kulomety.', from: 1, mix: [['cvrcek', 3, 1], ['blecha', 2, 2], ['kladivo', 1, 2]] },
+  { name: 'Obrněná kolona', hint: 'Tanky. Postav dělové věže.', from: 3, mix: [['kladivo', 4, 1], ['kovadlina', 3, 9], ['hmozdir', 1, 5], ['buldok', 1, 21]] },
+  { name: 'Roj', hint: 'Desítky lehkých strojů. Pomůžou plameny a Bleskojem.', from: 5, mix: [['cvrcek', 4, 1], ['blecha', 4, 1], ['petarda', 1, 7], ['salamandr', 1, 12]] },
+  { name: 'Letka', hint: 'Letadla. Zkontroluj protiletadlovou obranu.', from: 6, mix: [['vazka', 3, 1], ['krkavec', 3, 7], ['lisaj', 0.7, 11], ['srsen', 3, 13], ['cmelak', 1.2, 19], ['sup', 2, 22]] },
+  { name: 'Obléhání', hint: 'Dělostřelectvo střílí zdaleka. Vyjeď mu naproti.', from: 8, mix: [['hmozdir', 3, 1], ['kladivo', 2, 1], ['perlik', 3, 12], ['ul', 1.2, 16], ['hrom', 2, 20]] },
+  { name: 'Mechové', hint: 'Těžké kráčející stroje, někteří přelezou útes.', from: 15, mix: [['golem', 3, 1], ['pavouk', 3, 1], ['kudlanka', 3, 1], ['kovadlina', 2, 1]] },
+  { name: 'Nálože', hint: 'Výbušná vozítka. Odstřel je dřív, než dojedou ke zdi.', from: 4, mix: [['petarda', 4, 1], ['cvrcek', 1, 1], ['blecha', 1, 6], ['rosomak', 1, 13]] },
+  { name: 'Lovci', hint: 'Rychlá kola a lasery. Drž pohromadě a nenech se obejít.', from: 12, mix: [['rosomak', 4, 1], ['kobra', 2, 1], ['kudlanka', 1, 17], ['namraza', 0.8, 14]] },
+  { name: 'Smíšený útok', hint: 'Všechno najednou.', from: 10, mix: [['kladivo', 3, 1], ['cvrcek', 2, 1], ['srsen', 1, 14], ['kovadlina', 2, 11], ['prubojnik', 1, 14], ['kobra', 1, 15], ['rosomak', 1.5, 12], ['namraza', 0.5, 17], ['stitonos', 0.6, 16], ['golem', 1, 19]] },
   { name: 'Kolos', hint: 'Obří stroj s doprovodem. Drž ho pod palbou všeho, co máš.', from: 10, mix: [['kladivo', 2, 1], ['kovadlina', 3, 1], ['ostnac', 1, 1]] },
 ];
-const BOSS = ['svarog', 'triglav', 'perun', 'vodnik', 'radegast'];
+const BOSS = ['svarog', 'jaga', 'triglav', 'perun', 'veles', 'vodnik', 'stribog', 'radegast'];
+/** The last kind is the giant that comes every tenth wave. */
+export const KOLOS = WAVES.length - 1;
 const BREAK = 62;
 /** Metal value of a wave. Grows with what a decent economy can put up in the same time. */
 const grow = (n: number): number => 200 * n + 54 * n * n + 3.1 * n * n * n;
@@ -44,10 +48,10 @@ export function newHorde(w: World, pid: number): Horde {
 
 function plan(w: World, h: Horde): void {
   const n = h.wave + 1;
-  if (n % 10 === 0) h.kind = 7;
+  if (n % 10 === 0) h.kind = KOLOS;
   else {
     const c: number[] = [];
-    for (let i = 0; i < 7; i++) if (n >= WAVES[i].from && i !== h.kind) c.push(i);
+    for (let i = 0; i < KOLOS; i++) if (n >= WAVES[i].from && i !== h.kind) c.push(i);
     h.kind = n <= 2 ? 0 : c[w.rng.int(c.length)];
   }
   const g = [0, 1, 2, 3], k = n < 4 ? 1 : n < 12 ? 1 + w.rng.int(2) : 1 + w.rng.int(4);
@@ -70,7 +74,7 @@ export function hordeTick(w: World, h: Horde): void {
     h.wave++;
     launch(w, h, me);
     w.emit(EK.Wave, 0, 0, 0, h.wave, h.kind);
-    h.next = w.tick + (BREAK + (h.kind === 7 ? 45 : 0) + Math.min(20, h.wave)) * TPS;
+    h.next = w.tick + (BREAK + (h.kind === KOLOS ? 45 : 0) + Math.min(20, h.wave)) * TPS;
     plan(w, h);
   }
   // Enter in small groups so the gates do not clog.
@@ -79,7 +83,7 @@ export function hordeTick(w: World, h: Horde): void {
     enter(w, h, id, g);
   }
   // Stragglers get a new order.
-  if (w.tick % 100 === 0) for (const e of w.ents) if (e.owner === h.pid && !e.orders.length && e.exit <= 0) send(w, e.id);
+  if (w.tick % 100 === 0) for (const e of w.ents) if (e.owner === h.pid && !e.orders.length && e.exit <= 0 && !e.def.wild) send(w, e.id);
 }
 
 function launch(w: World, h: Horde, me: Player): void {
@@ -89,7 +93,7 @@ function launch(w: World, h: Horde, me: Player): void {
   if (n > 24) { me.m = baseMods(); const f = 1 + (n - 24) * 0.03; me.m.hpV = me.m.hpA = f; me.m.dmg = me.m.dmg.map(v => v * (1 + (n - 24) * 0.015)); }
   const k = WAVES[h.kind], mix = k.mix.filter(m => n >= m[2]);
   let g = 0;
-  if (h.kind === 7) {
+  if (h.kind === KOLOS) {
     const c = Math.max(1, Math.floor(n / 20) + (h.scale > 1.5 ? 1 : 0));
     for (let i = 0; i < c; i++) {
       const b = BOSS[(n / 10 - 1 + i) % BOSS.length];
