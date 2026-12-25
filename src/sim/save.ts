@@ -3,21 +3,22 @@ import { DEFS } from './defs.js';
 import { baseMods } from './doctrine.js';
 import { makeMap } from './map.js';
 import { harden } from './survival.js';
+import { refreshTree } from './tree.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
 /** Grows whenever an older battle could not be played on. */
-export const V = 2;
+export const V = 3;
 const r5 = (v: number): number => v;
 
 /** Entity fields that hold plain numbers or booleans. */
 const EF = [
   'id', 'owner', 'team', 'x', 'y', 'z', 'dir', 'spd', 'vx', 'vy', 'hp', 'hpm', 'build', 'morph', 'morphTo', 'mv', 'mx', 'my', 'cap', 'wx', 'wy', 'wt', 'stuck', 'lx', 'ly', 'hx', 'hy', 'eng', 'face',
-  'hold', 'xp', 'rank', 'emp', 'sh', 'shm', 'shOff', 'inc', 'prog', 'rep', 'rx', 'ry', 'made', 'tech', 'techP', 'charge', 'beam', 'bmx', 'bmy', 'btx', 'bty', 'hit', 'hitBy', 'seen', 'known', 'exit',
+  'hold', 'xp', 'rank', 'emp', 'sh', 'shm', 'shOff', 'inc', 'prog', 'rep', 'rx', 'ry', 'made', 'charge', 'beam', 'bmx', 'bmy', 'btx', 'bty', 'hit', 'hitBy', 'seen', 'known', 'exit',
   'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt',
 ] as const;
 const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
-const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'pick', 'offer', 'cards', 'cd', 'techs', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai'] as const;
+const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'pick', 'offer', 'cards', 'cd', 'race', 'mask', 'draw', 'pre', 'rolls', 'want', 'main', 'side', 'tree', 'tree2', 'got', 'got2', 'devW', 'devA', 'devP', 'devF', 'boost', 'wit', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai'] as const;
 
 const b64 = (u: Uint8Array): string => {
   let s = '';
@@ -44,7 +45,7 @@ export function saveWorld(w: World): string {
     V, cfg: w.cfg, tick: w.tick, rng: w.rng.s, next: w.nextId, dh, winner: w.winner, endAt: w.endAt, ore: w.oreUse, vent: w.ventUse,
     pl: w.players.map(p => PF.map(k => p[k])),
     en: w.ents.map(e => [e.def.id, EF.map(k => { const v = e[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : r5(v); }), e.q, e.orders.map(o => OF.map(k => o[k])), e.wp.map(s => WF.map(k => s[k]))]),
-    sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, al: w.alarms, ho: w.horde,
+    sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, al: w.alarms, li: w.life, sg: w.sight, wi: w.wind, ho: w.horde,
     fog: w.cfg.fog ? teams.map(t => [t, bits(w.fog.exp[t]), bits(w.fog.vis[t])]) : [],
   });
 }
@@ -52,7 +53,7 @@ export function saveWorld(w: World): string {
 export function loadWorld(s: string): World {
   const d = JSON.parse(s) as {
     V: number; cfg: MatchCfg; tick: number; rng: number; next: number; dh: number[]; winner: number; endAt: number; ore: number[]; vent: number[];
-    pl: unknown[][]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; ho: World['horde']; fog: [number, string, string][];
+    pl: unknown[][]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; li: World['life']; sg: number; wi: number; ho: World['horde']; fog: [number, string, string][];
   };
   if (d.V !== V) throw new Error('Uložená hra je z jiné verze.');
   const w = new World(d.cfg);
@@ -73,6 +74,11 @@ export function loadWorld(s: string): World {
   w.fires = d.fi;
   w.zones = d.zo;
   w.alarms = d.al;
+  w.life = d.li;
+  w.sight = d.sg;
+  w.wind = d.wi;
+  // Veins that opened during the match are not in the map the seed gives.
+  if (d.li) for (let i = 0; i < d.li.veins.length; i += 2) w.map.ores.push({ x: d.li.veins[i], y: d.li.veins[i + 1] });
   w.horde = d.ho;
   w.players = d.pl.map(a => {
     const p = new Player();
@@ -93,7 +99,7 @@ export function loadWorld(s: string): World {
   }
   for (const [t, a, b] of d.fog) { unbits(a, w.fog.exp[t]); unbits(b, w.fog.vis[t]); }
   // Hit points already include the bonuses, so only the multipliers are rebuilt.
-  for (const p of w.players) w.refreshMods(p);
+  for (const p of w.players) { refreshTree(w, p); w.refreshMods(p); }
   if (w.horde) harden(w, w.players[w.horde.pid], w.horde.wave);
   w.count();
   w.grid();

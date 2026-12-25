@@ -1,6 +1,6 @@
-// Command level: every promotion offers three cards. Some are passive, some are powers with a cooldown.
+// Command level: every promotion offers three powers to choose from. Lasting bonuses belong to the tree of development.
 import { atan2, cos, dist, sin } from '../core/math.js';
-import { Dmg, KEY, Nav, Proj, TECH, TPS } from './defs.js';
+import { KEY, Nav, Proj, Dmg, TPS } from './defs.js';
 import type { Shot } from './combat.js';
 import { EK, Player, World } from './world.js';
 
@@ -8,17 +8,22 @@ export interface Mods {
   /** Damage per damage type. */
   dmg: number[];
   rate: number;
-  hpV: number; hpB: number; hpA: number; hpG: number;
+  /** Strength of ground machines and ships, buildings, aircraft, giants, and whatever swims or hovers. */
+  hpV: number; hpB: number; hpA: number; hpG: number; hpN: number;
   spd: number; spdA: number; dmgA: number;
   ore: number; build: number; prod: number; power: number; shield: number;
   /** Turret and artillery range. */
   rT: number; rA: number;
-  loot: number; scrap: number; costG: number; volt: number;
+  loot: number; scrap: number;
+  /** Prices of giants, and of towers with walls. */
+  costG: number; costT: number; volt: number;
+  /** How far everybody sees. */
+  eye: number;
   vets: boolean; regen: boolean;
 }
 export const baseMods = (): Mods => ({
-  dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
-  power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, volt: 1, vets: false, regen: false,
+  dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, hpN: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
+  power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, eye: 1, vets: false, regen: false,
 });
 
 export interface Card { id: number; key: string; name: string; desc: string; cd: number; r: number }
@@ -30,63 +35,15 @@ export const CARDS: readonly Card[] = [
   { key: 'druzice', name: 'Průzkumná družice', desc: 'Na dvacet vteřin odhalí velkou oblast.', cd: 45, r: 16 },
   { key: 'stit', name: 'Nouzový štít', desc: 'Rozprostře kopuli, která osmnáct vteřin drží palbu.', cd: 130, r: 6 },
   { key: 'nalet', name: 'Kobercový nálet', desc: 'Bombardéry vysypou pás bomb směrem od tvé základny.', cd: 150, r: 3 },
-  { key: 'ocel', name: 'Kalená ocel', desc: 'Pozemní stroje a lodě vydrží o 15 % víc.', cd: 0, r: 0 },
-  { key: 'hlavne', name: 'Přehřáté hlavně', desc: 'Všechny zbraně střílí o 12 % rychleji.', cd: 0, r: 0 },
-  { key: 'motor', name: 'Turbodiesel', desc: 'Pozemní stroje jezdí o 15 % rychleji.', cd: 0, r: 0 },
-  { key: 'vrty', name: 'Hluboké vrty', desc: 'Doly vynášejí o 20 % víc kovu.', cd: 0, r: 0 },
-  { key: 'serie', name: 'Sériová výroba', desc: 'Dílny, letiště a loděnice vyrábí o 30 % rychleji.', cd: 0, r: 0 },
-  { key: 'beton', name: 'Železobeton', desc: 'Stavby a věže vydrží o 30 % víc.', cd: 0, r: 0 },
-  { key: 'srot', name: 'Sběrači šrotu', desc: 'Vraky dají o 75 % víc kovu a část ceny zničeného stroje dostaneš hned.', cd: 0, r: 0 },
-  { key: 'dalka', name: 'Dlouhé hlavně', desc: 'Věže a dělostřelectvo dostřelí o 12 % dál.', cd: 0, r: 0 },
-  { key: 'generatory', name: 'Záložní generátory', desc: 'Elektrárny dají o 35 % víc proudu.', cd: 0, r: 0 },
-  { key: 'kolos', name: 'Kolosální projekt', desc: 'Kolosy jsou o čtvrtinu levnější a o 12 % odolnější.', cd: 0, r: 0 },
-  { key: 'kridla', name: 'Letecká škola', desc: 'Letadla mají o 15 % silnější zbraně, trup i motor.', cd: 0, r: 0 },
-  { key: 'veterani', name: 'Veteráni', desc: 'Nové stroje vyjíždějí se zkušenou posádkou.', cd: 0, r: 0 },
-  { key: 'stavari', name: 'Mistři stavaři', desc: 'Stavby i přestavby jdou o 35 % rychleji.', cd: 0, r: 0 },
 ].map((c, i) => ({ ...c, id: i }));
 export const CARD: Readonly<Record<string, number>> = Object.fromEntries(CARDS.map(c => [c.key, c.id]));
 
 /** Command points needed for each promotion (metal value of destroyed enemies). */
-export const LEVELS: readonly number[] = [1500, 5000, 12000, 24000, 42000, 70000, 110000];
-
-export function applyCards(m: Mods, cards: readonly number[], techs: number): void {
-  const all = (f: number, ...t: Dmg[]): void => { for (const k of t) m.dmg[k] *= f; };
-  for (const c of cards) switch (CARDS[c].key) {
-    case 'ocel': m.hpV *= 1.15; break;
-    case 'hlavne': m.rate *= 1.12; break;
-    case 'motor': m.spd *= 1.15; break;
-    case 'vrty': m.ore *= 1.2; break;
-    case 'serie': m.prod *= 1.3; break;
-    case 'beton': m.hpB *= 1.3; break;
-    case 'srot': m.scrap *= 1.75; m.loot += 0.12; break;
-    case 'dalka': m.rT *= 1.12; m.rA *= 1.12; break;
-    case 'generatory': m.power *= 1.35; break;
-    case 'kolos': m.costG *= 0.75; m.hpG *= 1.12; break;
-    case 'kridla': m.hpA *= 1.15; m.dmgA *= 1.15; m.spdA *= 1.1; break;
-    case 'veterani': m.vets = true; break;
-    case 'stavari': m.build *= 1.35; break;
-  }
-  const t = (k: string): boolean => (techs & (1 << TECH[k])) !== 0;
-  if (t('tvrdokov')) all(1.15, Dmg.Bullet, Dmg.Shell, Dmg.HE, Dmg.Missile, Dmg.Rail);
-  if (t('pancir')) m.hpV *= 1.15;
-  if (t('samooprava')) m.regen = true;
-  if (t('zamerovac')) m.rT *= 1.15;
-  if (t('supravodic')) { m.shield *= 1.25; m.volt *= 1.25; all(1.25, Dmg.Arc, Dmg.Laser); }
-  if (t('turbina')) m.spd *= 1.12;
-}
+export const LEVELS: readonly number[] = [1800, 7000, 20000, 48000];
 
 export function offerCards(w: World, p: Player): void {
   const free = CARDS.filter(c => !p.cards.includes(c.id)), out: number[] = [];
-  const act = p.cards.filter(c => CARDS[c].cd > 0).length;
-  // The first two promotions always include a power.
-  if (act < 2) {
-    const a = free.filter(c => c.cd > 0);
-    out.push(a[w.rng.int(a.length)].id);
-  }
-  while (out.length < 3) {
-    const c = free[w.rng.int(free.length)].id;
-    if (!out.includes(c)) out.push(c);
-  }
+  while (out.length < 3 && free.length) out.push(free.splice(w.rng.int(free.length), 1)[0].id);
   p.offer = out;
 }
 

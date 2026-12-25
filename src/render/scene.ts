@@ -307,7 +307,7 @@ export class Scene {
     let heat = v.heat;
     if (e.morph >= 0) heat = Math.max(heat, 0.16 + 0.1 * Math.sin(this.time * 5));
     const flash = e.emp > 0 || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : e.cold > 0 ? -2 : v.flash;
-    const work = on && (!WORKS.has(d.key) || e.q.length > 0 || e.tech >= 0);
+    const work = on && (!WORKS.has(d.key) || e.q.length > 0 || (d.key === 'kancelar' && p.devW >= 0));
     v.spin += dt * (on ? (work ? 1 : 0.12) * (d.power < 0 ? p.eff : 1) : 0);
 
     for (let i = 0; i < M.parts.length; i++) {
@@ -864,7 +864,7 @@ export class Scene {
       if (d.shield) r.sprite(p[0], p[1] + H, W, 3 * q, 1, 0.35, 0.7, 0.95, 0.9, e.shOff > 0 ? 0 : e.sh / e.shm);
       if (e.rank && !foe) r.sprite(p[0] - W / 2 - 7 * q, p[1], 13 * q, 13 * q, 0, 0.98, 0.8, 0.3, 1, 34 + e.rank);
     }
-    const mineP = e.build < 1 ? e.build : e.morph >= 0 ? e.morph : e.tech >= 0 ? e.techP : e.q.length && !foe ? e.prog : -1;
+    const mineP = e.build < 1 ? e.build : e.morph >= 0 ? e.morph : e.q.length && !foe ? e.prog : -1;
     if (mineP >= 0 && icon < 0.6 && (!foe || e.build < 1) && cam.dist < 70) r.sprite(p[0], p[1] + 6 * q, Math.max(18 * q, d.w * 0.6 * cam.scale), 4 * q, 1, 0.94, 0.55, 0.16, 0.9, mineP);
     if (d.sup && e.build >= 1 && !foe && icon < 0.6) r.sprite(p[0], p[1] + 11 * q, d.w * 0.6 * cam.scale, 4 * q, 1, 0.95, 0.9, 0.7, 0.95, e.beam > 0 ? e.beam / SUN_T : e.charge);
   }

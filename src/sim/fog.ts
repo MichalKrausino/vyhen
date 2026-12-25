@@ -63,9 +63,10 @@ export class Fog {
       for (const e of w.ents) {
         if (e.team !== t || e.dead) continue;
         const c = Math.floor(e.y) * W + Math.floor(e.x), high = e.def.eye || e.def.nav === Nav.Air;
-        this.stamp(w, t, e.x, e.y, e.build < 1 ? 3 : e.def.vision, high ? 9 : w.nav.lvl[c]);
+        this.stamp(w, t, e.x, e.y, e.build < 1 ? 3 : e.def.vision * (e.def.b ? 1 : w.players[e.owner].m.eye) * w.sight, high ? 9 : w.nav.lvl[c]);
       }
       for (const z of w.zones) if (z.team === t && (z.k === 'druzice' || z.k === 'palba' || z.k === 'nalet' || z.k === 'emp')) this.stamp(w, t, z.x, z.y, z.r + (z.k === 'druzice' ? 0 : 2), 9);
+      if (w.life) for (const l of w.life.labs) if (l.team === t) this.stamp(w, t, l.x, l.y, 9, 9);
       this.ver[t]++;
       for (const e of w.ents) {
         if (e.team === t) { e.seen |= bit; continue; }

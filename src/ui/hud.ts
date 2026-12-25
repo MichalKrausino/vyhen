@@ -1,7 +1,8 @@
 // In-game interface. Refreshes about ten times a second; every change of the game goes through Control or Session.send.
 import { COLORS, css } from '../render/looks.js';
 import type { Scene } from '../render/scene.js';
-import { DEFS, Def, KEY, TECHS, TPS, reqMet } from '../sim/defs.js';
+import { DEFS, Def, KEY, TPS } from '../sim/defs.js';
+import { PATHS, PERKS } from '../sim/tree.js';
 import { CARDS, LEVELS } from '../sim/doctrine.js';
 import { SUN_T } from '../sim/supers.js';
 import { WAVES, early } from '../sim/survival.js';
@@ -232,7 +233,7 @@ export class Hud {
         case EK.Built: if (mine && d.cost >= 300) this.news('dobre', 'Dokončeno: ' + d.name, at, 'b' + d.key); break;
         case EK.Morph: if (mine) this.news('dobre', 'Přestavěno: ' + d.name, at, 'm' + d.key); break;
         case EK.Made: if (d.giant && (mine || w.players[e.o].team === T)) this.news('dobre', 'Z kolosárny vyjíždí ' + d.name + '.', at); break;
-        case EK.Tech: if (mine) this.news('dobre', 'Vyvinuto: ' + TECHS[e.a].name, at); break;
+        case EK.Tech: if (mine) this.news('dobre', 'Vyvinuto: ' + PERKS[e.a].name, at); break;
         case EK.Level: if (mine) this.news('dobre', 'Povýšení. Vyber si posilu.', undefined, 'lvl'); break;
         case EK.Wave: this.news('pozor', 'Vlna ' + e.a + ': ' + WAVES[e.b].name, w.map.gates[w.horde?.gates[0] ?? 0] ? undefined : undefined, 'vlna'); break;
         case EK.Launch: {
@@ -378,7 +379,7 @@ export class Hud {
     const us = own.filter(e => !e.def.b);
     if (us.length) { const k = [...new Set((us.length > 1 || c.base.length > 1 ? c.basis() : us).map(e => e.def.id))].sort((p, q) => p - q); return 'stroje:' + (us.length > 1 ? 'n' : '1') + k.join() + '|' + (us.some(e => e.def.bp > 0) ? 'b' + this.tab : '') + w + arm; }
     const d = own[0].def;
-    return 'stavba-' + own.map(e => e.id + (e.build < 1 ? 'r' : '') + (e.morph >= 0 ? 'p' : '') + (e.tech >= 0 ? 't' : '')).join() + ':' + d.key + w + arm + this.s.p.techs;
+    return 'stavba-' + own.map(e => e.id + (e.build < 1 ? 'r' : '') + (e.morph >= 0 ? 'p' : '')).join() + ':' + d.key + w + arm + this.s.p.perks.length;
   }
   /** Which factories exist: decides what the "Stroje" tab offers. */
   private facKey(): string {
@@ -436,7 +437,7 @@ export class Hud {
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(this.tab === q.k));
       flag(b, 'on', this.tab === q.k);
-      if (q.k === 'zbrane') { const lock = icon('zamek', 'mini-lock'); b.append(lock); this.live.push(() => { flag(b, 'dim', !this.s.p.has('kancelar')); }); }
+      
       t.append(b);
     }
     return t;
@@ -592,7 +593,6 @@ export class Hud {
       let f = hp / mx, t = d.role;
       if (e.build < 1) { f = e.build; t = 'Staví se, ' + Math.floor(e.build * 100) + '\u00a0%'; }
       else if (e.morph >= 0) { f = e.morph; t = 'Přestavba na ' + short(DEFS[e.morphTo]) + ', ' + Math.floor(e.morph * 100) + '\u00a0%'; }
-      else if (e.tech >= 0) { f = e.techP; t = TECHS[e.tech].name + ', ' + Math.floor(e.techP * 100) + '\u00a0%'; }
       else if (d.sup && d.sup !== 'destnik') t = e.beam > 0 ? 'Paprsek hoří' : e.charge >= 1 ? 'Nabito' : 'Nabíjí, ' + Math.floor(e.charge * 100) + '\u00a0%';
       else if (d.sup === 'destnik') t = e.charge >= 1 ? 'Střela připravena' : 'Nabíjí, ' + Math.floor(e.charge * 100) + '\u00a0%';
       else if (d.shield) t = e.shOff > 0 ? 'Štít padl, obnovuje se' : 'Štít ' + num(e.sh) + '/' + num(e.shm);
@@ -601,11 +601,11 @@ export class Hud {
       else if (d.power > 0) t = '+' + num(d.power * p.m.power) + ' elektřiny';
       put(hd.sub, t);
       hd.fill.style.transform = `scaleX(${Math.min(1, f).toFixed(3)})`;
-      hd.el.dataset.hp = e.build < 1 || e.morph >= 0 || e.tech >= 0 ? 'hot' : f > 0.6 ? 'ok' : f > 0.3 ? 'mid' : 'low';
+      hd.el.dataset.hp = e.build < 1 || e.morph >= 0 ? 'hot' : f > 0.6 ? 'ok' : f > 0.3 ? 'mid' : 'low';
     });
     const acts = h('div', 'acts');
-    if (e.build < 1 || e.morph >= 0 || e.tech >= 0) {
-      acts.append(this.act('zavrit', e.build < 1 ? 'Zrušit stavbu' : e.morph >= 0 ? 'Zrušit přestavbu' : 'Zrušit vývoj', () => { s.send([C.Cancel, ...alive().map(q => q.id)]); this.app.click(); }), this.closer());
+    if (e.build < 1 || (e.morph >= 0 && d.up.includes(DEFS[e.morphTo].key))) {
+      acts.append(this.act('zavrit', e.build < 1 ? 'Zrušit stavbu' : 'Zrušit přestavbu', () => { s.send([C.Cancel, ...alive().map(q => q.id)]); this.app.click(); }), this.closer());
       this.bar.append(acts);
       return;
     }
@@ -615,7 +615,7 @@ export class Hud {
       this.strip.append(card.el);
       this.cards.push({ c: card, key: '', up: () => card.set({ cost: u.cost, afford: p.metal >= u.cost * 0.25, lock: !w.allowed(p, u) }) });
     }
-    if (d.up.length && (d.builds.length || d.key === 'kancelar')) this.strip.append(h('span', 'div'));
+    if (d.up.length && d.builds.length) this.strip.append(h('span', 'div'));
     if (d.builds.length) {
       this.stripMake(a);
       const q = h('div', 'queue'), sig = { v: '' };
@@ -642,13 +642,6 @@ export class Hud {
       const rep = this.act('opakovat', 'Opakovat', () => { s.send([C.Repeat, alive()[0]?.rep ? 0 : 1, ...alive().map(z => z.id)]); this.app.click(); });
       this.live.push(() => { const on = !!alive()[0]?.rep; flag(rep, 'on', on); attr(rep, 'aria-pressed', String(on)); });
       acts.append(q, rep, this.order('vlajka', 'vlajka', 'Sraz'));
-    }
-    if (d.key === 'kancelar') {
-      for (const t of TECHS) {
-        const b = btn('tech', () => { s.send([C.Tech, t.id, e.id]); c.beep('stavba'); }, h('b', '', t.name), h('span', '', t.desc), h('span', 'c-cost', icon('kov'), h('b', '', num(t.cost))));
-        this.live.push(() => { const done = (p.techs & (1 << t.id)) !== 0; b.disabled = done; flag(b, 'done', done); flag(b, 'poor', !done && p.metal < t.cost * 0.25); });
-        this.strip.append(b);
-      }
     }
     if (d.sup && d.sup !== 'destnik') {
       const f = this.act('cil', 'Zamířit', () => c.startSuper(e.id), 'main');
@@ -745,6 +738,5 @@ export class Hud {
     const p = this.s.p, next = LEVELS[p.lvl];
     this.news('info', next ? 'Do povýšení zbývá zničit stroje a stavby za ' + num(next - p.xp) + ' kovu.' : 'Máš nejvyšší hodnost.', undefined, 'hod');
   }
-  static req = reqMet;
   static add = add;
 }

@@ -169,7 +169,7 @@ export class Screens {
   private arsenal(): void {
     const sh = this.sh, cats: [string, (d: Def) => boolean][] = [
       ['Pozemní', d => !d.b && !d.giant && !d.alt && d.nav !== 2], ['Letadla', d => !d.b && !d.giant && d.alt > 0], ['Lodě', d => !d.b && !d.giant && d.nav === 2], ['Kolosy', d => d.giant],
-      ['Zdroje', d => d.b && d.tab === 'eko'], ['Výroba', d => d.b && d.tab === 'vyroba'], ['Obrana', d => d.b && d.tab === 'obrana'], ['Superzbraně', d => d.b && d.tab === 'zbrane'],
+      ['Zdroje', d => d.b && d.tab === 'eko'], ['Výroba', d => d.b && d.tab === 'vyroba' && !d.sup], ['Obrana', d => d.b && d.tab === 'obrana'], ['Superzbraně', d => d.b && !!d.sup],
     ];
     let cat = 3, cur: Def = KEY.svarog;
     const list = h('div', 'a-list'), tabs = h('div', 'a-tabs'), info = h('section', 'a-info'), hd = h('header', 'a-head', btn('back', () => { sh.click(); this.open('titul'); }, icon('zpet'), h('span', '', 'Zpět')), h('h2', '', 'Arzenál'));
@@ -189,7 +189,6 @@ export class Screens {
       if (d.power) g.append(row('Elektřina', (d.power > 0 ? '+' : '−') + num(Math.abs(d.power))));
       if (d.income) g.append(row('Příjem', '+' + d.income + ' kovu/s'));
       if (d.shield) g.append(row('Štít', num(d.shield.hp)));
-      if (d.req.length) g.append(row('Potřebuje', d.req.map(r => KEY[r.split('|')[0]].name).join(', ')));
       info.append(g);
       if (D.some(x => x > 0)) { const t = h('div', 'bars'); ARMS.forEach((n, i) => { const f = h('span', 'fill'); f.style.transform = `scaleX(${(D[i] / top).toFixed(3)})`; t.append(h('span', '', n), h('span', 'meter', f), h('b', '', D[i] ? num(D[i]) : '0')); }); info.append(h('h4', '', d.weapons[0].kami ? 'Poškození výbuchem' : 'Poškození za sekundu'), t); }
       if (v.good.length && D.filter(x => x > 0).length > 1) info.append(h('p', 'txt t-ok', 'Silný proti ' + v.good.join(', ') + '.'));

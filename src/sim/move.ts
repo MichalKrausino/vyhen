@@ -101,7 +101,7 @@ function step(w: World, e: Ent, dx: number, dy: number): boolean {
 
 function drive(w: World, e: Ent): void {
   const d = e.def, { nav } = w, p = w.players[e.owner], air = d.nav === Nav.Air;
-  let max = d.speed * (air ? p.m.spdA : p.m.spd);
+  let max = d.speed * (air ? p.m.spdA * w.wind : p.m.spd);
   if (e.cap > 0 && e.cap < max) max = e.cap;
   if (e.cold > 0) max *= d.giant ? 0.6 : 0.5;
   let dx = 0, dy = 0, want = 0;
@@ -192,7 +192,7 @@ function leave(w: World, e: Ent): void {
 
 function plane(w: World, e: Ent): void {
   const d = e.def, p = w.players[e.owner];
-  let tx: number, ty: number, sp = d.speed * p.m.spdA;
+  let tx: number, ty: number, sp = d.speed * p.m.spdA * w.wind;
   if (e.mv && e.emp <= 0) { tx = e.mx; ty = e.my; }
   else {
     // Circle over the post.

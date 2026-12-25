@@ -142,7 +142,7 @@ function send(w: World, id: number): void {
   if (!e) return;
   // Head for the closest headquarters.
   let t = null, bd = 1e9;
-  for (const o of w.ents) if (o.def.key === 'velitelstvi' && o.team !== e.team && !o.dead) {
+  for (const o of w.ents) if (o.def.hq && o.team !== e.team && !o.dead) {
     const d = dist(o.x, o.y, e.x, e.y);
     if (d < bd) { bd = d; t = o; }
   }

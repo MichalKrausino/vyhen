@@ -1,16 +1,18 @@
 // World state and the fixed 20 Hz tick. Everything here must stay deterministic.
 import { Rng, clamp, dist, wrap, atan2, cos, sin, PI, HPI } from '../core/math.js';
-import { Arm, DEFS, DMG_TABLE, Def, Dmg, KEY, Nav, Site, TECH, TECHS, TPS, reqMet } from './defs.js';
+import { Arm, DEFS, DMG_TABLE, Def, Dmg, KEY, Nav, Site, TPS } from './defs.js';
 import { BIOMES, GameMap, LIQ_Y, MapCfg, makeMap } from './map.js';
 import { NavGrid, sizeClass } from './nav.js';
 import { think } from './orders.js';
 import { moveAll } from './move.js';
 import { area, weapons, shots, fires, auras, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
-import { CARDS, LEVELS, Mods, baseMods, applyCards, powersTick, usePower, Zone, offerCards } from './doctrine.js';
+import { CARDS, LEVELS, Mods, baseMods, powersTick, usePower, Zone, offerCards } from './doctrine.js';
 import { supersTick, useSuper } from './supers.js';
 import { AiState, SKILL, aiTick, newAi } from './ai.js';
+import { Life, lifeTick, newLife, onLab } from './events.js';
 import { Horde, callWave, hordeTick, newHorde } from './survival.js';
+import { PERKS, RACES, SECOND, choosePath, devOf, devRate, drawPaths, nextRow, refreshTree } from './tree.js';
 
 export const enum OT { Move = 1, AMove, Attack, Patrol, Guard, Build, Repair, Reclaim }
 export interface Order {
@@ -84,7 +86,6 @@ export class Ent {
   rep = false;
   rx = -1; ry = -1;
   made = 0;
-  tech = -1; techP = 0;
   charge = 0;
   /** Active superweapon beam. */
   beam = 0; bmx = 0; bmy = 0; btx = 0; bty = 0;
@@ -106,6 +107,12 @@ export interface Wreck { id: number; x: number; y: number; z: number; dir: numbe
 export const enum EK {
   Shot = 1, Tracer, Beam, Arc, Rail, Flame, Boom, Death, Built, Made, Morph, Tech, Under, ShieldHit, ShieldDown, Launch, Nuke,
   Deform, Level, Wave, Note, Place, Rank, Power, Crush, Eat, Weld, Intercept, Over, Quake, SunOn, Salvage, Hot, Gift,
+  /** Directions to choose from; a direction chosen. */
+  Offer, Path,
+  /** Supplies announced or landed, a crate opened, a laboratory taken, weather, a new vein. */
+  Drop, Found, Lab, Weather, Vein,
+  /** The planet heats up: buildings crack more easily, a = percent. */
+  Heat,
 }
 export interface Ev {
   k: EK;
@@ -118,7 +125,14 @@ export interface Ev {
 }
 export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo }
 
-export interface SlotCfg { kind: 'human' | 'ai' | 'off'; team: number; name: string; color: number; diff: number; style: number; spawn: number }
+export interface SlotCfg {
+  kind: 'human' | 'ai' | 'off'; team: number; name: string; color: number; diff: number; style: number; spawn: number;
+  race?: number;
+  /** Bit mask of directions this player may be offered, 0 or nothing for all. */
+  paths?: number;
+  /** Direction this player surely gets offered first; a computer takes it. */
+  first?: number;
+}
 export interface MatchCfg {
   map: MapCfg;
   slots: SlotCfg[];
@@ -128,6 +142,8 @@ export interface MatchCfg {
   fog: boolean;
   /** Survival difficulty 0..4. */
   diff: number;
+  /** Supply drops, laboratories, storms and meteors. */
+  events?: boolean;
 }
 
 export interface Stats { made: number; lost: number; killed: number; built: number; metal: number; dmg: number; kv: number; lv: number }
@@ -146,7 +162,30 @@ export class Player {
   cards: number[] = [];
   /** Cooldown in ticks, parallel to cards. */
   cd: number[] = [];
-  techs = 0;
+  /* Development. */
+  race = 0;
+  mask = 0;
+  /** Directions on offer right now, with the tree each would have. */
+  draw: number[] = [];
+  pre: number[][][] = [];
+  rolls = 1;
+  want = -1;
+  /** Main and second direction, -1 until chosen; the two alternatives of every step; which of them was taken. */
+  main = -1; side = -1;
+  tree: number[][] = []; tree2: number[][] = [];
+  got: number[] = []; got2: number[] = [];
+  /** Step in work: tree 0 or 1, alternative, share done. */
+  devW = -1; devA = 0; devP = 0;
+  /** The part of it that was free. */
+  devF = 0;
+  /** Head start found on the map, spent on the next step. */
+  boost = 0;
+  /** Speed of development given by the difficulty. */
+  wit = 1;
+  stage = 1;
+  perks: number[] = [];
+  /** 1 for everything the player may build now. */
+  open: Uint8Array = new Uint8Array(DEFS.length);
   m: Mods = baseMods();
   alive = true;
   rate = 1;
@@ -154,6 +193,8 @@ export class Player {
   /** Including unfinished buildings and queued production. */
   all: Uint16Array = new Uint16Array(DEFS.length);
   hq = 0;
+  /** One of the headquarters. */
+  home = 0;
   /** An easy opponent in its first attacks: its machines leave the headquarters alone. */
   mercy = false;
   sx = 0; sy = 0;
@@ -164,17 +205,21 @@ export class Player {
 }
 
 interface Job { k: number; e: Ent; t: Ent | null; rate: number; cost: number; p: number }
-const enum JK { Site, Prod, Morph, Tech, Charge, Repair }
+const enum JK { Site, Prod, Morph, Dev, Charge, Repair }
 
 export interface Dome { e: Ent | null; x: number; y: number; z: number; r: number; team: number; zone: Zone | null }
 
 export type Cmd = number[];
 export const enum C {
-  Move = 1, AMove, Patrol, Attack, Stop, Hold, Build, Produce, Rally, Morph, Repair, Reclaim, Sell, Power, Card, Super, Tech,
+  Move = 1, AMove, Patrol, Attack, Stop, Hold, Build, Produce, Rally, Morph, Repair, Reclaim, Sell, Power, Card, Super,
+  /** Choose a direction; start a step of a tree, or stop it; draw the directions again. */
+  Path, Dev, Redraw,
   Repeat, Guard, Wall, GiveUp, Cancel, NextWave, Gift,
 }
 
 const GS = 2;
+/** Seconds of a battle after which the planet starts to heat up. */
+export const HEAT_FROM = 1200;
 
 /** Cells of a wall drawn from one point to another, without diagonal gaps. Shared with the placement preview. */
 export function wallLine(x: number, y: number, x1: number, y1: number): [number, number][] {
@@ -207,10 +252,16 @@ export class World {
   domes: Dome[] = [];
   fog: Fog;
   horde: Horde | null = null;
+  /** What happens on the map by itself. */
+  life: Life | null = null;
+  /** A storm shortens the view and slows whatever flies. */
+  sight = 1; wind = 1;
   /** Winning team, -1 while the match runs. */
   winner = -1;
   endAt = 0;
   slag: boolean;
+  /** Water that leads from one base to another. */
+  sea = false;
   /** Free ore spots: id of the mine or 0. */
   oreUse: number[];
   ventUse: number[];
@@ -244,12 +295,16 @@ export class World {
       p.color = s.color;
       p.metal = cfg.metal;
       p.cap = cfg.cap;
+      p.race = s.race ?? 0;
+      p.mask = s.paths ?? 0;
+      p.want = s.first ?? -1;
       const sp = this.map.spawns[s.spawn];
       p.sx = sp.x;
       p.sy = sp.y;
       this.players.push(p);
       if (s.kind === 'ai') {
         p.rate = SKILL[s.diff].rate;
+        p.wit = SKILL[s.diff].wit;
         p.ai = newAi(this, p, s.diff, s.style);
       }
     }
@@ -267,16 +322,31 @@ export class World {
     for (const p of this.players) {
       if (p.kind === 'horde') continue;
       const out = atan2(this.map.h / 2 - p.sy, this.map.w / 2 - p.sx);
-      this.place(KEY.velitelstvi, p.id, p.sx - 2, p.sy - 2, 1);
+      const R = RACES[p.race];
+      this.place(KEY[R.hq], p.id, p.sx - 2, p.sy - 2, 1);
       const n = cfg.mode === 'preziti' ? 4 : 3;
       for (let i = 0; i < n; i++) {
         const a = out + (i - (n - 1) / 2) * 0.5;
-        this.spawn(KEY.mravenec, p.id, p.sx + cos(a) * 3.6, p.sy + sin(a) * 3.6, out);
+        this.spawn(KEY[R.worker], p.id, p.sx + cos(a) * 3.6, p.sy + sin(a) * 3.6, out);
       }
     }
+    if (!this.slag && cfg.mode === 'bitva') this.sea = this.findSea();
+    if (cfg.events) this.life = newLife(this);
+    for (const p of this.players) refreshTree(this, p);
     this.count();
     this.grid();
     for (let t = 0; t < 8; t++) this.fog.update(this, t);
+  }
+
+  /** Is there water by at least two bases that ships can use to get from one to the other? */
+  private findSea(): boolean {
+    const at = this.players.filter(p => p.kind !== 'horde').map(p => this.nav.nearest(p.sx, p.sy, Nav.Naval, p.team, 26, 3)).filter(q => !!q);
+    for (let i = 0; i + 1 < at.length; i++) {
+      this.nav.budget = 5;
+      const g = this.nav.field(at[i]!.x, at[i]!.y, Nav.Naval, 1, 0, 0);
+      if (g) for (let j = i + 1; j < at.length; j++) if (this.nav.distAt(g, at[j]!.x, at[j]!.y) < 60000) return true;
+    }
+    return false;
   }
 
   /* ───────────── Events ───────────── */
@@ -325,7 +395,9 @@ export class World {
   }
 
   hpMul(p: Player, d: Def): number {
-    return d.b ? p.m.hpB : d.arm === Arm.Air ? p.m.hpA : d.giant ? p.m.hpV * p.m.hpG : p.m.hpV;
+    if (d.b) return p.m.hpB;
+    if (d.arm === Arm.Air) return p.m.hpA;
+    return p.m.hpV * (d.giant ? p.m.hpG : 1) * (d.nav === Nav.Naval || d.nav === Nav.Hover ? p.m.hpN : 1);
   }
 
   baseZ(e: Ent): number {
@@ -393,6 +465,7 @@ export class World {
         if (x > 0 && y > 0 && x < w && y < nav.h && !nav.tb[0][y * w + x]) { shore = true; break; }
       if (!shore) return 1;
     }
+    if (this.life && onLab(this, bx + def.w / 2, by + def.h / 2, def.w / 2)) return 3;
     if (def.site === Site.Any && !def.wall) {
       // Keep ore and vents free, and leave a lane around bigger buildings.
       for (const a of [this.map.ores, this.map.vents]) for (const o of a) {
@@ -478,7 +551,7 @@ export class World {
     if (t.dead) return;
     let d = raw * DMG_TABLE[type][t.def.arm];
     if (t.rank) d *= 1 - t.rank * 0.07;
-    if (t.def.b && t.build < 1) d *= 1.25;
+    if (t.def.b) d *= t.build < 1 ? 1.25 * this.heat : this.heat;
     t.hp -= d;
     t.hit = this.tick;
     if (src) t.hitBy = src.id;
@@ -542,7 +615,7 @@ export class World {
   /** Population, power and building counts, recomputed every tick. */
   count(): void {
     for (const p of this.players) {
-      p.sup = p.dem = p.pop = p.hq = 0;
+      p.sup = p.dem = p.pop = p.hq = p.home = 0;
       p.cnt.fill(0);
       p.all.fill(0);
     }
@@ -553,7 +626,7 @@ export class World {
       p.all[d.id]++;
       if (e.build < 1) continue;
       p.cnt[d.id]++;
-      if (d.key === 'velitelstvi') p.hq++;
+      if (d.hq) { p.hq++; p.home = e.id; }
       if (d.power > 0) p.sup += d.power * p.m.power;
       else p.dem -= d.power;
     }
@@ -568,7 +641,7 @@ export class World {
   }
   /** Builder works on a site. */
   jobSite(e: Ent, t: Ent): void {
-    this.job(JK.Site, e, t, (e.def.bp * this.players[e.owner].m.build) / (t.def.time * TPS), t.def.cost);
+    this.job(JK.Site, e, t, (e.def.bp * this.players[e.owner].m.build) / (t.def.time * TPS), this.price(this.players[t.owner], t.def));
   }
   jobRepair(e: Ent, t: Ent, hps: number): void {
     this.job(JK.Repair, e, t, hps / TPS, (t.def.cost / t.hpm) * 0.22);
@@ -605,6 +678,7 @@ export class World {
             t.build = 1;
             p.st.built++;
             this.emit(EK.Built, t.x, t.y, t.z, t.def.id, 0, t.id, t.owner);
+            this.offer(this.players[t.owner]);
           }
           break;
         }
@@ -616,15 +690,9 @@ export class World {
           e.morph += r;
           if (e.morph >= 1) this.finishMorph(e);
           break;
-        case JK.Tech:
-          e.techP += r;
-          if (e.techP >= 1) {
-            p.techs |= 1 << e.tech;
-            this.emit(EK.Tech, e.x, e.y, e.z, e.tech, 0, e.id, e.owner);
-            e.tech = -1;
-            e.techP = 0;
-            this.refreshMods(p);
-          }
+        case JK.Dev:
+          p.devP += r;
+          if (p.devP >= 1) this.developed(p, e);
           break;
         case JK.Charge:
           if (e.charge < 1) {
@@ -642,9 +710,9 @@ export class World {
     this.jobN = 0;
   }
 
-  /** Unit prices after doctrines. */
+  /** What this player pays for one order. */
   price(p: Player, d: Def): number {
-    return (d.giant ? d.cost * p.m.costG : d.cost) * d.litter;
+    return d.cost * d.litter * (d.giant ? p.m.costG : d.b && !d.hq && (d.wall || d.weapons.length > 0) ? p.m.costT : 1);
   }
 
   private produce(e: Ent): void {
@@ -698,7 +766,7 @@ export class World {
 
   refreshMods(p: Player): void {
     p.m = baseMods();
-    applyCards(p.m, p.cards, p.techs);
+    for (const i of p.perks) PERKS[i].mod?.(p.m);
     for (const e of this.ents) {
       if (e.owner !== p.id) continue;
       const m = e.def.hp * this.hpMul(p, e.def);
@@ -709,27 +777,62 @@ export class World {
 
   /** Can this player build or produce it now? */
   allowed(p: Player, d: Def): boolean {
-    for (const r of d.req) if (!reqMet(r, p.has)) return false;
-    return true;
+    return p.open[d.id] === 1;
+  }
+
+  /* ───────────── Development ───────────── */
+
+  labsOf(team: number): number { let n = 0; if (this.life) for (const l of this.life.labs) if (l.team === team) n++; return n; }
+
+  /** The first works stands, or the main direction is far enough: time to choose. */
+  offer(p: Player): void {
+    if (p.kind === 'horde' || p.draw.length || p.side >= 0) return;
+    if (p.main < 0 ? !this.ents.some(e => e.owner === p.id && e.def.b && e.build >= 1 && !e.def.hq && e.def.builds.length > 0) : p.got.length < SECOND) return;
+    drawPaths(this, p);
+    if (p.draw.length) this.emit(EK.Offer, p.sx, p.sy, 0, p.main < 0 ? 0 : 1, 0, 0, p.id);
+  }
+  /** One step at a time; metal flows in while it runs. */
+  private develop(): void {
+    for (const p of this.players) {
+      if (p.devW < 0 || !p.alive) continue;
+      const d = devOf(p), hq = this.byId[p.home];
+      if (d && hq) this.job(JK.Dev, hq, null, devRate(this, p) / (d.time * TPS), d.cost);
+    }
+  }
+  private developed(p: Player, hq: Ent): void {
+    const d = devOf(p)!, w = p.devW;
+    (w ? p.got2 : p.got).push(p.devA);
+    p.devW = -1;
+    p.devP = p.devF = 0;
+    refreshTree(this, p);
+    this.refreshMods(p);
+    this.emit(EK.Tech, hq.x, hq.y, hq.z, d.perk.id, w, hq.id, p.id);
+    this.offer(p);
+  }
+  /** What the building turns into by itself at the present level of the base. */
+  grown(e: Ent): Def | null {
+    const p = this.players[e.owner], g = p.kind === 'horde' ? undefined : RACES[p.race].grow[e.def.key];
+    return g && p.stage >= g.at ? KEY[g.to] : null;
   }
 
   private thinkBuilding(e: Ent): void {
     if (e.build < 1 || e.emp > 0) return;
     const p = this.players[e.owner], d = e.def;
+    // Halls and mines grow with the base, free of charge and without stopping; one after another, so that it runs through the base like a wave.
+    const self = e.morph >= 0 ? !d.up.includes(DEFS[e.morphTo].key) : false;
+    if (e.morph < 0 && (this.tick + e.id * 13) % 60 === 0) { const g = this.grown(e); if (g) { e.morph = 0; e.morphTo = g.id; } }
     if (e.morph >= 0) {
       const t = DEFS[e.morphTo];
-      this.job(JK.Morph, e, null, (p.m.build * 1.4) / (t.time * TPS), t.cost);
+      this.job(JK.Morph, e, null, (p.m.build * 1.4) / (t.time * TPS), self ? 0 : this.price(p, t));
     }
-    if (e.q.length && e.morph < 0) {
+    if (e.q.length && (e.morph < 0 || self)) {
       const u = DEFS[e.q[0]];
       if (p.pop + u.pop * u.litter > p.cap) {
         if ((this.tick + e.id) % (TPS * 12) === 0) this.note(e.owner, Note.Cap);
       } else {
-        const sp = d.key === 'zbrojovka' ? 1.35 : 1;
-        this.job(JK.Prod, e, null, (p.eff * p.m.prod * sp) / (u.time * TPS), this.price(p, u));
+        this.job(JK.Prod, e, null, (p.eff * p.m.prod * d.pace) / (u.time * TPS), this.price(p, u));
       }
     }
-    if (e.tech >= 0) this.job(JK.Tech, e, null, p.eff / (TECHS[e.tech].time * TPS), TECHS[e.tech].cost);
     if (d.sup && e.charge < 1 && e.beam <= 0) this.job(JK.Charge, e, null, p.eff / (d.charge * TPS), d.shot);
   }
 
@@ -749,6 +852,7 @@ export class World {
     }
     this.grid();
     if (this.tick % 10 === 0) this.watch();
+    if (this.tick >= HEAT_FROM * TPS && this.tick % (300 * TPS) === 0 && this.cfg.mode === 'bitva') this.emit(EK.Heat, 0, 0, 0, Math.round(this.heat * 100 - 100));
     this.domes.length = 0;
     for (const e of this.ents) {
       if (e.def.b) this.thinkBuilding(e);
@@ -763,6 +867,7 @@ export class World {
       }
     }
     for (const z of this.zones) if (z.k === 'stit') this.domes.push({ e: null, x: z.x, y: z.y, z: this.nav.height(z.x, z.y), r: z.r, team: z.team, zone: z });
+    this.develop();
     this.economy();
     moveAll(this);
     weapons(this);
@@ -776,8 +881,12 @@ export class World {
     this.fog.update(this, this.tick);
     for (const p of this.players) if (p.ai && p.alive) aiTick(this, p);
     if (this.horde) hordeTick(this, this.horde);
+    if (this.life) lifeTick(this);
     if (this.tick % 10 === 0) this.judge();
   }
+
+  /** No battle for ever: from the twentieth minute every building gets weaker, an eighth of the damage more each minute. */
+  get heat(): number { return this.cfg.mode === 'bitva' ? 1 + Math.max(0, this.tick / TPS - HEAT_FROM) / 480 : 1; }
 
   /** Places where somebody shoots at our homes, as team, x, y, attacker. A player's idle machines nearby come to help. */
   alarms: number[] = [];
@@ -833,7 +942,7 @@ export class World {
   }
   private hqOf(p: Player): number {
     let n = 0;
-    for (const e of this.ents) if (e.owner === p.id && e.def.key === 'velitelstvi') n++;
+    for (const e of this.ents) if (e.owner === p.id && e.def.hq) n++;
     return n;
   }
   private finish(team: number): void {
@@ -951,37 +1060,40 @@ export class World {
       }
       case C.Sell:
         for (const e of this.mine(pi, c, 1)) {
-          if (e.def.key === 'velitelstvi') continue;
-          p.metal += e.def.cost * 0.5 * (e.build < 1 ? e.build : 1) * (e.hp / e.hpm);
+          if (e.def.hq) continue;
+          p.metal += this.price(p, e.def) * 0.5 * (e.build < 1 ? e.build : 1) * (e.hp / e.hpm);
           this.kill(e, null, -1, true);
         }
         break;
       case C.Cancel:
         for (const e of this.mine(pi, c, 1)) {
-          if (e.build < 1) { p.metal += e.def.cost * e.build * 0.9; this.kill(e, null, -1, true); }
-          else if (e.morph >= 0) { p.metal += DEFS[e.morphTo].cost * e.morph; e.morph = e.morphTo = -1; }
-          else if (e.tech >= 0) { p.metal += TECHS[e.tech].cost * e.techP; e.tech = -1; e.techP = 0; }
+          if (e.build < 1) { p.metal += this.price(p, e.def) * e.build * 0.9; this.kill(e, null, -1, true); }
+          else if (e.morph >= 0 && e.def.up.includes(DEFS[e.morphTo].key)) { p.metal += this.price(p, DEFS[e.morphTo]) * e.morph; e.morph = e.morphTo = -1; }
         }
         break;
       case C.Repeat:
         for (const e of this.mine(pi, c, 2)) if (e.def.b) e.rep = c[1] === 1;
         break;
-      case C.Tech: {
-        const e = this.byId[c[2]], t = TECHS[c[1]];
-        if (!e || e.owner !== pi || e.def.key !== 'kancelar' || e.build < 1 || e.tech >= 0 || !t || p.techs & (1 << t.id)) break;
-        if (this.ents.some(o => o.owner === pi && o.tech === t.id)) break;
-        e.tech = t.id;
-        e.techP = 0;
+      case C.Path: if (choosePath(this, p, c[1])) { this.refreshMods(p); this.emit(EK.Path, p.sx, p.sy, 0, c[1], p.side >= 0 ? 1 : 0, 0, pi); this.offer(p); } break;
+      case C.Redraw: if (p.rolls > 0 && p.draw.length) { p.rolls--; drawPaths(this, p); } break;
+      case C.Dev: {
+        // Which tree, which alternative; a negative tree stops the work and returns the metal.
+        if (c[1] < 0) { const d = devOf(p); if (d) { p.metal += d.cost * Math.max(0, p.devP - p.devF); p.boost = Math.min(p.devF, p.devP); p.devW = -1; p.devP = p.devF = 0; } break; }
+        const t = c[1] ? 1 : 0;
+        if (p.devW >= 0 || nextRow(p, t) < 0) break;
+        p.devW = t;
+        p.devA = c[2] ? 1 : 0;
+        p.devP = p.devF = p.boost;
+        p.boost = 0;
         break;
       }
       case C.Card: {
         const i = p.offer.indexOf(c[1]);
         if (i < 0 || p.pick <= 0) break;
         p.cards.push(c[1]);
-        p.cd.push(CARDS[c[1]].cd ? 5 * TPS : 0);
+        p.cd.push(5 * TPS);
         p.pick--;
         p.offer = [];
-        this.refreshMods(p);
         break;
       }
       case C.Power: usePower(this, p, c[1], c[2] / 8, c[3] / 8); break;
@@ -1129,4 +1241,3 @@ export class World {
   }
 }
 
-export { TECH };

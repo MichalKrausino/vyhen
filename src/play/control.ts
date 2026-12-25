@@ -4,6 +4,7 @@ import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, Nav, Site } from '../sim/defs.js';
 import { CARDS } from '../sim/doctrine.js';
 import { NUKE_R, QUAKE_R, SUN_R } from '../sim/supers.js';
+import { PATHS, PERKS, RACES } from '../sim/tree.js';
 import { C, Ent, OT, wallLine } from '../sim/world.js';
 import { S } from '../ui/settings.js';
 import type { Rig } from './rig.js';
@@ -315,8 +316,8 @@ export class Control {
   locked(d: Def): string {
     const p = this.s.p;
     if (this.w.allowed(p, d)) return '';
-    const miss = d.req.find(r => !r.split('|').some(p.has))!;
-    return 'Nejdřív postav: ' + miss.split('|').map(k => KEY[k].name).join(' nebo ') + '.';
+    const at = RACES[p.race].base.findIndex(b => b.includes(d.key)), in_ = PATHS.filter(q => q.race === p.race && (q.root.open.includes(d.key) || q.rows.some(r => r.some(i => PERKS[i].open.includes(d.key))))).map(q => q.name);
+    return at > 0 ? 'Otevře se na ' + (at + 1) + '. stupni základny.' : in_.length ? 'Odemyká se ve Vývoji, směr ' + in_.join(' nebo ') + '.' : 'Tohle tvoje rasa nestaví.';
   }
   startBuild(d: Def, now: { x: number; y: number } | null = null): void {
     const why = this.locked(d);

@@ -68,7 +68,7 @@ export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: num
         const c = Y * gw + X, s = gs[c + 1], q = c + 2 < gs.length ? gs[c + 2] : gi.length;
         for (let i = s; i < q; i++) {
           const t = gi[i];
-          if (t.team === team || t.dead || !(t.seen & bit) || (mercy && t.def.key === 'velitelstvi')) continue;
+          if (t.team === team || t.dead || !(t.seen & bit) || (mercy && t.def.hq)) continue;
           if (!(mask & (isAir(t) ? Tgt.Air : Tgt.Ground)) || (d.sea && !wet(w, t))) continue;
           const g = w.edge(t, e.x, e.y);
           if (g > range + (e.z - t.z > 1.4 && !isAir(e) && !isAir(t) && d.range > 4 ? 1.4 : 0) || g < d.min) continue;
