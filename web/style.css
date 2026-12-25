@@ -284,6 +284,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
   .sheet>footer{flex-direction:column;align-items:stretch;gap:8px} .f-note{text-align:center;padding:0;margin:0}
   .picks{grid-template-columns:1fr} .pick{min-height:0;grid-template:auto auto auto/44px 1fr;column-gap:14px;row-gap:4px;padding:12px} .p-ic{grid-row:1/4} .pick b{font-size:19px}
   .b-end h2{font-size:32px} .b-end th:nth-child(5),.b-end td:nth-child(5){display:none}
+  .b-end th,.b-end td{padding-inline:4px} .b-end th{font-size:13px} .b-end th:first-child,.b-end td:first-child{padding-left:0} .b-end th:last-child,.b-end td:last-child{padding-right:0} .b-end td:first-child{max-width:112px;overflow:hidden;text-overflow:ellipsis} .b-end .dot{margin-right:6px}
 }
 @media (max-height:430px){
   .plates{width:min(320px,40vw);gap:6px} .plate{min-height:46px;padding:5px 14px 6px} .plate b{font-size:19px} .plate.main{min-height:54px} .plate.main b{font-size:23px} .plate.s{min-height:46px;grid-auto-flow:column;padding:4px 8px;gap:6px} .plate.s .ic{width:15px;height:15px} .small{gap:6px}
