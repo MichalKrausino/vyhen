@@ -17,7 +17,7 @@ const EF = [
 ] as const;
 const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
-const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'pick', 'offer', 'cards', 'cd', 'techs', 'alive', 'rate', 'hq', 'sx', 'sy', 'under', 'st', 'ai'] as const;
+const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'pick', 'offer', 'cards', 'cd', 'techs', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai'] as const;
 
 const b64 = (u: Uint8Array): string => {
   let s = '';

@@ -154,6 +154,8 @@ export class Player {
   /** Including unfinished buildings and queued production. */
   all: Uint16Array = new Uint16Array(DEFS.length);
   hq = 0;
+  /** An easy opponent in its first attacks: its machines leave the headquarters alone. */
+  mercy = false;
   sx = 0; sy = 0;
   under = -999;
   st: Stats = { made: 0, lost: 0, killed: 0, built: 0, metal: 0, dmg: 0, kv: 0, lv: 0 };

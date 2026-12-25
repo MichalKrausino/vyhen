@@ -54,7 +54,7 @@ export function canHit(w: World, e: Ent, d: WeaponDef, t: Ent, slack: number): b
 export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: number, last: number): Ent | null {
   const { gs, gi, gw, gh } = w, bit = 1 << e.team, team = e.team;
   const cx = clamp(Math.floor(e.x / 2), 0, gw - 1), cy = clamp(Math.floor(e.y / 2), 0, gh - 1), R = Math.ceil((range + 3) / 2);
-  const row = DMG_TABLE[d.type];
+  const row = DMG_TABLE[d.type], mercy = w.players[e.owner].mercy;
   let best: Ent | null = null, bs = 0, found = -1;
   for (let r = 0; r <= R; r++) {
     if (found >= 0 && r > found + 2) break;
@@ -68,7 +68,7 @@ export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: num
         const c = Y * gw + X, s = gs[c + 1], q = c + 2 < gs.length ? gs[c + 2] : gi.length;
         for (let i = s; i < q; i++) {
           const t = gi[i];
-          if (t.team === team || t.dead || !(t.seen & bit)) continue;
+          if (t.team === team || t.dead || !(t.seen & bit) || (mercy && t.def.key === 'velitelstvi')) continue;
           if (!(mask & (isAir(t) ? Tgt.Air : Tgt.Ground)) || (d.sea && !wet(w, t))) continue;
           const g = w.edge(t, e.x, e.y);
           if (g > range + (e.z - t.z > 1.4 && !isAir(e) && !isAir(t) && d.range > 4 ? 1.4 : 0) || g < d.min) continue;

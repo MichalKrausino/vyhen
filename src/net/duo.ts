@@ -3,7 +3,7 @@ import { COLORS, css } from '../render/looks.js';
 import { TPS } from '../sim/defs.js';
 import { BIOME_NAMES, SHAPES } from '../sim/map.js';
 import { newAi } from '../sim/ai.js';
-import { loadWorld, pack, saveWorld, unpack } from '../sim/save.js';
+import { V as RULES, loadWorld, pack, saveWorld, unpack } from '../sim/save.js';
 import { MatchCfg, World } from '../sim/world.js';
 import { btn, clock, flag, h, icon, num, put } from '../ui/dom.js';
 import { seg, toggle } from '../ui/forms.js';
@@ -238,11 +238,12 @@ export class Duo {
   autosave(): void {
     const m = this.sh.match;
     if (!m || !this.ls || m.over || m.s.w.tick < TPS * 30) return;
-    const w = m.s.w, hd = { t: Date.now(), name: this.name, sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    const w = m.s.w, hd = { v: RULES, t: Date.now(), name: this.name, sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
     void pack(saveWorld(w)).then(z => store.set(KEY, JSON.stringify({ ...hd, me: this.me, z })));
   }
   dropSave(): void { store.del(KEY); }
-  private saved(): { name: string; sub: string; me: number; z: string } | null { try { return JSON.parse(store.get(KEY) ?? 'null') as { name: string; sub: string; me: number; z: string } | null; } catch { return null; } }
+  /** Only from this version of the rules: an older match could not be played on. */
+  private saved(): { name: string; sub: string; me: number; z: string } | null { try { const d = JSON.parse(store.get(KEY) ?? 'null') as { v?: number; name: string; sub: string; me: number; z: string } | null; return d?.v === RULES ? d : null; } catch { return null; } }
   private async resume(mate: Peer): Promise<void> {
     const s = this.saved();
     if (!s) return;
