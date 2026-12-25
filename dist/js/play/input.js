@@ -38,7 +38,7 @@ export class Input {
         };
         L(cv, 'pointerdown', e => this.down(e));
         L(cv, 'pointermove', e => this.move(e));
-        L(cv, 'pointerup', e => this.up(e));
+        L(cv, 'pointerup', e => { this.up(e); this.hk.acted(); });
         L(cv, 'pointercancel', e => this.lose(e));
         L(cv, 'pointerleave', () => { this.x = this.y = -1; this.hover = 0; });
         L(cv, 'contextmenu', e => e.preventDefault());

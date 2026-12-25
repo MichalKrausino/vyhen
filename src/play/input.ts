@@ -16,6 +16,8 @@ export interface InputHooks {
   touch(): void;
   esc(): void;
   alertJump(): void;
+  /** Something may have changed: refresh the panel at once. */
+  acted(): void;
 }
 
 const HOLD = 260, SLOP = 9;
@@ -44,7 +46,7 @@ export class Input {
     };
     L<PointerEvent>(cv, 'pointerdown', e => this.down(e));
     L<PointerEvent>(cv, 'pointermove', e => this.move(e));
-    L<PointerEvent>(cv, 'pointerup', e => this.up(e));
+    L<PointerEvent>(cv, 'pointerup', e => { this.up(e); this.hk.acted(); });
     L<PointerEvent>(cv, 'pointercancel', e => this.lose(e));
     L<PointerEvent>(cv, 'pointerleave', () => { this.x = this.y = -1; this.hover = 0; });
     L<Event>(cv, 'contextmenu', e => e.preventDefault());

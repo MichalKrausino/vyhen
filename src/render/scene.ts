@@ -48,6 +48,8 @@ export interface View {
   marks?: { x: number; y: number; t: number; k: number }[];
   /** Ordered buildings that nobody started yet. */
   plans?: { def: Def; x: number; y: number }[];
+  /** Places the player should notice. */
+  beacons?: { x: number; y: number }[];
 }
 /** Free-standing model for menu scenes. */
 export interface Extra { key: string; x: number; z: number; h: number; a: number; s: number; heat: number; team: number; full?: boolean; spin?: number }
@@ -587,6 +589,7 @@ export class Scene {
     }
     if (V.plans) for (const g of V.plans) if (inside(g.x, g.y, 3)) { r.disc(g.x + g.def.w / 2, g.y + g.def.h / 2, g.def.w / 2, 3, 0.95, 0.85, 0.6, 0.42, 0.06); }
     if (V.marks) for (const q of V.marks) { const k: [number, number, number] = q.k === 1 ? [1.4, 0.3, 0.12] : q.k === 2 ? [1.2, 0.95, 0.4] : [0.55, 1.15, 0.7], f = 1 - q.t, g = Math.max(0.5, cam.dist * 0.022); r.disc(q.x, q.y, g * (0.35 + f * 0.8), 0, k[0], k[1], k[2], f, 0.16, 0.12); r.disc(q.x, q.y, g * 0.18, 1, k[0], k[1], k[2], f * 0.9, 0, 0.12); }
+    if (V.beacons) for (const q of V.beacons) { const g = Math.max(2.2, cam.dist * 0.05), hh = r.sample(q.x, q.y); r.disc(q.x, q.y, g, 4, 2.6, 1.3, 0.35, 1, 0.1, 0.14); r.disc(q.x, q.y, g, 4, 2.6, 1.3, 0.35, 1, 0.1, 0.14, 0, 0.5); r.disc(q.x, q.y, g * 0.3, 1, 2.6, 1.2, 0.3, 1, 0, 0.14); r.beam(q.x, hh, q.y, q.x, hh + 7, q.y, 0.35, 0, 2.6, 1.2, 0.3, 0.7); }
     for (const q of this.extra) this.stillExtra(q);
     if (V.aim) { const k: [number, number, number] = V.aim.hostile ? [1.3, 0.3, 0.14] : [0.5, 1, 0.75]; r.disc(V.aim.x, V.aim.y, V.aim.r, 2, k[0], k[1], k[2], 1, 0.1, 0.16); r.disc(V.aim.x, V.aim.y, Math.min(1.1, V.aim.r * 0.3), 0, k[0], k[1], k[2], 0.9, 0.12, 0.16); }
     for (const q of V.rally) r.disc(q.x, q.y, 0.7, 4, 0.95, 0.9, 0.75, 1, 0.1, 0.1);

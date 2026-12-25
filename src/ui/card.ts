@@ -24,6 +24,7 @@ export class Card {
     this.el = h('button', 'card' + (upgrade ? ' up' : ''), h('span', 'c-pic', this.cv, this.fill, lock, this.cnt, this.hot, upgrade && h('span', 'c-up', icon('nahoru'))), h('span', 'c-name', label), this.cost);
     P.draw(this.cv, d, color);
     const e = this.el;
+    e.dataset.k = d.key;
     e.addEventListener('click', ev => { if (this.held) { this.held = false; return; } f.tap(ev); });
     e.addEventListener('contextmenu', ev => { ev.preventDefault(); if ((ev as PointerEvent).pointerType !== 'touch') f.less?.(); });
     e.addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') f.info(true, this, false); });

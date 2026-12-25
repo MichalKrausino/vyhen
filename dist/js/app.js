@@ -160,8 +160,9 @@ class App {
     }
     start(cfg, guided = false) {
         this.lastCfg = cfg;
-        void guided;
         this.play(new World(cfg), 0, new Solo(0));
+        if (guided)
+            this.match.startGuide();
     }
     play(w, me, src) {
         this.stage.close();

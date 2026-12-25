@@ -947,6 +947,14 @@ export class Scene {
                 r.disc(q.x, q.y, g * (0.35 + f * 0.8), 0, k[0], k[1], k[2], f, 0.16, 0.12);
                 r.disc(q.x, q.y, g * 0.18, 1, k[0], k[1], k[2], f * 0.9, 0, 0.12);
             }
+        if (V.beacons)
+            for (const q of V.beacons) {
+                const g = Math.max(2.2, cam.dist * 0.05), hh = r.sample(q.x, q.y);
+                r.disc(q.x, q.y, g, 4, 2.6, 1.3, 0.35, 1, 0.1, 0.14);
+                r.disc(q.x, q.y, g, 4, 2.6, 1.3, 0.35, 1, 0.1, 0.14, 0, 0.5);
+                r.disc(q.x, q.y, g * 0.3, 1, 2.6, 1.2, 0.3, 1, 0, 0.14);
+                r.beam(q.x, hh, q.y, q.x, hh + 7, q.y, 0.35, 0, 2.6, 1.2, 0.3, 0.7);
+            }
         for (const q of this.extra)
             this.stillExtra(q);
         if (V.aim) {

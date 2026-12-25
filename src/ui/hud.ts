@@ -37,6 +37,7 @@ const NOTE: Partial<Record<Note, string>> = {
 
 export class Hud {
   readonly root = h('div', 'hud');
+  readonly mid = h('div', 'mid');
   readonly mini: Minimap;
   tab = '';
   private kV = h('b'); private kI = h('i'); private pV = h('b'); private pF = h('span', 'fill'); private aV = h('b'); private tV = h('span');
@@ -81,6 +82,7 @@ export class Hud {
     const top = h('header', 'top', menu, h('div', 'stock', this.kov, this.proud, this.pop), h('div', 'side', h('div', 'time', icon('cas'), this.tV), s.src.solo && this.bSpeed, this.lvl));
     /* Left column */
     this.bArmy = btn('sb', () => { if (!c.army()) c.say('Zatím nemáš žádnou armádu.'); }, icon('tank'), h('span', '', 'Armáda'));
+    this.bArmy.dataset.t = 'armada';
     this.bIdle = btn('sb', () => c.nextIdle(), icon('stavitel'), h('span', '', 'Stavitel'), this.idleN);
     this.bBox = btn('sb touch', () => { c.mode = c.mode.k === 'ramecek' ? { k: 'nic' } : { k: 'ramecek' }; app.click(); }, icon('ramecek'), h('span', '', 'Rámeček'));
     this.left.append(this.bArmy, this.bIdle, this.bBox, this.grp);
@@ -101,7 +103,8 @@ export class Hud {
     this.newsE.setAttribute('aria-live', 'polite');
     this.tip.hidden = true;
     this.rectE.hidden = this.heldE.hidden = true;
-    this.root.append(top, h('div', 'mid', this.wave, this.boss, this.newsE), this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.heldE);
+    this.mid.append(this.wave, this.boss, this.newsE);
+    this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.heldE);
     this.pickB.hidden = true;
     c.say = t => this.news('info', t, undefined, t);
     this.tip.addEventListener('pointerdown', e => e.stopPropagation());
@@ -356,6 +359,7 @@ export class Hud {
     t.setAttribute('role', 'tablist');
     for (const q of list) {
       const b = btn('tab', () => this.setTab(q.k), icon(q.ic), h('span', '', q.name));
+      b.dataset.t = q.k;
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', String(this.tab === q.k));
       flag(b, 'on', this.tab === q.k);
@@ -374,7 +378,7 @@ export class Hud {
 
   private stripBuild(tab: string): void {
     const p = this.s.p;
-    for (const d of DEFS) if (d.b && d.tab === tab && !d.hidden) {
+    for (const d of DEFS) if (d.b && d.tab === tab && !d.hidden && !(d.site === 3 && this.s.w.slag)) {
       const c = new Card(d, this.P, p.color, { tap: () => { this.c.startBuild(d); }, info: (on, k, t) => this.info(on, k, t) });
       this.strip.append(c.el);
       this.cards.push({ c, key: '', up: () => c.set({ cost: d.cost, afford: p.metal >= d.cost * 0.25, lock: !this.s.w.allowed(p, d) }) });

@@ -25,6 +25,7 @@ export class Hud {
     P;
     app;
     root = h('div', 'hud');
+    mid = h('div', 'mid');
     mini;
     tab = '';
     kV = h('b');
@@ -107,6 +108,7 @@ export class Hud {
         /* Left column */
         this.bArmy = btn('sb', () => { if (!c.army())
             c.say('Zatím nemáš žádnou armádu.'); }, icon('tank'), h('span', '', 'Armáda'));
+        this.bArmy.dataset.t = 'armada';
         this.bIdle = btn('sb', () => c.nextIdle(), icon('stavitel'), h('span', '', 'Stavitel'), this.idleN);
         this.bBox = btn('sb touch', () => { c.mode = c.mode.k === 'ramecek' ? { k: 'nic' } : { k: 'ramecek' }; app.click(); }, icon('ramecek'), h('span', '', 'Rámeček'));
         this.left.append(this.bArmy, this.bIdle, this.bBox, this.grp);
@@ -127,7 +129,8 @@ export class Hud {
         this.newsE.setAttribute('aria-live', 'polite');
         this.tip.hidden = true;
         this.rectE.hidden = this.heldE.hidden = true;
-        this.root.append(top, h('div', 'mid', this.wave, this.boss, this.newsE), this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.heldE);
+        this.mid.append(this.wave, this.boss, this.newsE);
+        this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.heldE);
         this.pickB.hidden = true;
         c.say = t => this.news('info', t, undefined, t);
         this.tip.addEventListener('pointerdown', e => e.stopPropagation());
@@ -532,6 +535,7 @@ export class Hud {
         t.setAttribute('role', 'tablist');
         for (const q of list) {
             const b = btn('tab', () => this.setTab(q.k), icon(q.ic), h('span', '', q.name));
+            b.dataset.t = q.k;
             b.setAttribute('role', 'tab');
             b.setAttribute('aria-selected', String(this.tab === q.k));
             flag(b, 'on', this.tab === q.k);

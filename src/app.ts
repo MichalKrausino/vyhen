@@ -124,8 +124,8 @@ class App implements Shell {
 
   start(cfg: MatchCfg, guided = false): void {
     this.lastCfg = cfg;
-    void guided;
     this.play(new World(cfg), 0, new Solo(0));
+    if (guided) this.match!.startGuide();
   }
   play(w: World, me: number, src: Source): void {
     this.stage.close();

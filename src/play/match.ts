@@ -4,6 +4,7 @@ import type { Renderer } from '../render/renderer.js';
 import type { Scene, View } from '../render/scene.js';
 import { CARDS } from '../sim/doctrine.js';
 import { EK, World } from '../sim/world.js';
+import { Guide } from '../ui/guide.js';
 import { Hud } from '../ui/hud.js';
 import type { Portraits } from '../ui/portraits.js';
 import { S } from '../ui/settings.js';
@@ -29,6 +30,7 @@ export class Match {
   readonly hud: Hud;
   readonly view: View;
   private ended = false;
+  guide: Guide | null = null;
 
   constructor(readonly s: Session, readonly r: Renderer, readonly cam: Camera, readonly sc: Scene, P: Portraits, cv: HTMLCanvasElement, readonly hk: MatchHooks) {
     const w = s.w, p = s.p, hq = w.ents.find(e => e.owner === s.me && e.def.key === 'velitelstvi');
@@ -46,7 +48,7 @@ export class Match {
       speed: () => { s.speed = s.speed === 1 ? 1.5 : s.speed === 1.5 ? 2 : s.speed === 2 ? 0.5 : 1; hk.click(); },
     });
     this.input = new Input(cv, this.ctl, {
-      rect: q => this.hud.rect(q), held: q => this.hud.held(q), key: e => this.hud.key(e), esc: () => hk.pause(), alertJump: () => this.hud.jumpAlert(),
+      rect: q => this.hud.rect(q), held: q => this.hud.held(q), key: e => this.hud.key(e), esc: () => hk.pause(), alertJump: () => this.hud.jumpAlert(), acted: () => this.hud.refresh(),
       touch: () => { hk.wake(); this.hud.touched(); this.hud.touch = !this.input.mouse; },
     });
     this.hud.touch = matchMedia('(pointer:coarse)').matches;
@@ -77,9 +79,12 @@ export class Match {
     view.rally = ctl.rallies();
     view.marks = ctl.marks.map(q => ({ x: q.x, y: q.y, k: q.k, t: Math.min(1, (s.w.tick + s.alpha - q.t) / 12) }));
     view.plans = ctl.units().some(e => e.def.bp > 0) || m.k === 'stavba' ? ctl.plans() : [];
+    view.beacons = this.guide?.beacon() ?? [];
     this.sc.frame(s.alpha, s.paused ? 0 : dt * (s.src.solo ? s.speed : 1), view);
     hud.frame(dt);
+    this.guide?.frame(s.paused ? 0 : dt);
   }
+  startGuide(): void { this.guide = new Guide(this); }
   /** The middle of the free part of the screen is where the camera looks. */
   private pads(dpr: number): void {
     const c = this.cam;
