@@ -13,5 +13,5 @@ try {
   const shot = async n => { fs.writeFileSync(`${root}/shots/${n}.png`, Buffer.from(await call('GET', S + '/screenshot'), 'base64')); };
   await call('POST', S + '/url', { url: `http://localhost:${port}/dist/index.html` });
   for (let i = 0; i < 80; i++) { const v = await js(async () => [!!window.vyhen, document.getElementById('boot')?.textContent ?? '']); if (v[0] || (v[1] && !/Roztápím/.test(v[1]))) { console.log('start:', v, i / 2 + ' s'); break; } await wait(500); }
-  await (await import('./wk_steps.mjs')).default({ js, shot, wait, call, S });
+  await (await import(process.env.STEPS ?? './wk_steps.mjs')).default({ js, shot, wait, call, S });
 } catch (e) { console.log('CHYBA', e.message); } finally { D.kill(); X.kill(); sv.close(); setTimeout(() => process.exit(0), 300); }

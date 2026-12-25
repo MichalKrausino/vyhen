@@ -335,7 +335,8 @@ export function endPanel(q: EndInfo): HTMLElement {
 function chart(s: Session): HTMLElement | null {
   const H = s.hist, ps = s.w.players;
   if (H.length < 4) return null;
-  const W = 560, T = 150, L = 44, B = 20, top = Math.max(1, ...H.flatMap(q => q.v)), end = H[H.length - 1].t, NS = 'http://www.w3.org/2000/svg';
+  // Drawn at its real size, so that the labels stay readable on a phone. On a phone held sideways it stands beside the table.
+  const low = innerHeight <= 430 && innerWidth > innerHeight, W = low ? 330 : Math.max(280, Math.min(600, innerWidth - 56)), T = low ? 128 : 150, L = 44, B = 20, top = Math.max(1, ...H.flatMap(q => q.v)), end = H[H.length - 1].t, NS = 'http://www.w3.org/2000/svg';
   const step = [500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000].find(v => top / v <= 4) ?? 500000, max = Math.ceil(top / step) * step;
   const el = (n: string, a: Record<string, string | number>, t = ''): SVGElement => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, String(a[k])); if (t) e.textContent = t; return e; };
   const g = el('svg', { viewBox: `0 0 ${W} ${T + B}`, role: 'img', 'aria-label': 'Hodnota strojů a staveb v čase' });

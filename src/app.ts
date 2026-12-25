@@ -276,6 +276,7 @@ class App implements Shell {
     this.closePanel();
     this.panel = o;
     this.ui.append(o);
+    this.ui.classList.add('has-panel');
     this.snd.muffle(true);
     if (this.match) this.match.input.on = false;
     (o.querySelector<HTMLElement>('[data-first]') ?? o.querySelector<HTMLElement>('.box'))?.focus({ preventScroll: true });
@@ -284,6 +285,7 @@ class App implements Shell {
     if (this.panel) this.snd.muffle(false);
     this.panel?.remove();
     this.panel = null;
+    this.ui.classList.remove('has-panel');
     if (this.match) this.match.input.on = !this.veilE;
   }
   pause(): void {
