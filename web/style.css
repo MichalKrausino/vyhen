@@ -1,7 +1,7 @@
-/* VÝHEŇ. The interface is the control desk of a rolling mill: green machine enamel, cream lettering, and heat for whatever is happening right now. */
+/* VÝHEŇ. The interface is forged: dark plates with cut corners and rivets, keys you can press, and heated steel for whatever is happening right now. The metal itself is drawn in src/ui/skin.ts. */
 :root{
-  --plech:#2b3830; --plech-2:#3a4a40; --plech-3:#4c5f52; --zapust:#1f2923; --hrana:#141a16;
-  --smalt:#f3ebd8; --smalt-2:#c1cab4; --smalt-3:#98a590;
+  --plech:#272e33; --plech-2:#39424a; --plech-3:#4d5962; --zapust:#12161a; --hrana:#07090a;
+  --smalt:#f5eddb; --smalt-2:#c3c2b4; --smalt-3:#989b92;
   --zar:#ff9f33; --zar-2:#ffc774; --zar-3:#e97f14; --na-zaru:#2b1603;
   --signal:#e2482e; --signal-2:#ff8a6e; --proud:#a3d6e6; --ok:#a4cf70; --mid:#eeb839;
   --stin:0 0 0 1px var(--hrana),0 2px 5px rgb(12 16 13/.4),0 8px 22px rgb(12 16 13/.34);
@@ -327,3 +327,77 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 @keyframes vjezd{from{opacity:0;transform:translateY(8px)}}
 
 .mult{position:sticky;left:-5px;z-index:2;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 6px 0 5px;margin-left:-5px;background:var(--plech)} .mult button{min-width:38px;min-height:34px;padding:0 6px;border-radius:var(--r1);background:var(--plech-2);font-weight:600;font-size:var(--t2);color:var(--smalt-2);display:grid;place-items:center} .mult button.on{background:var(--smalt);color:#1d2720} .mult .ic{width:16px;height:16px}
+
+/* ── Forged steel: the frames from skin.ts put on everything above ── */
+.tb,.stock,.side>*,.nw,.wave,.sb,.gb,.zk,.pw,.plate,.inst,.kq,.back,.plain,.dice,.w-btn,.card,.tech,.kind,.tab,.act,.seg,.seg button,.a-tabs,.a-tabs button,.a-it,.mult,.mult button,.sheet,.box,.a-side,.a-info,.tip,.pick,.strip,.bar,.mini,.boss,.guide,.undo,.otoc,.go,.pickme,.switch,.h-pic,.qi,.hg li{background:none;box-shadow:none;border-radius:0;border:0 solid transparent}
+.sheet,.box:not(.b-pick),.a-side,.a-info,.tip,.pick,.strip,.bar,.mini{border-image:var(--k-panel) var(--s-panel) fill/24px/9px stretch}
+.tb,.stock,.side>*,.nw,.wave,.sb,.gb,.zk,.pw,.plate{border-image:var(--k-small) var(--s-small) fill/15px/6px stretch}
+.card,.tech:not(.done),.kind,.kq,.tab,.act,.w-btn,.back,.plain,.dice,.sb.vyb,.hg li,.inst{border-image:var(--k-key) var(--s-key) fill/11px/3px stretch}
+.tb:active,.sb:active,.gb:active,.card:active,.tech:not(.done):active,.kind:active,.kq:active,.tab:active,.act:active,.w-btn:active,.back:active,.plain:active,.dice:active,.plate:active{background:none;border-image:var(--k-down) var(--s-down) fill/11px/3px stretch}
+.seg,.a-tabs,.mult,.switch,.h-pic,.qi,.tech.done{border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
+.act:disabled,.act.main:disabled,.go:disabled{background:none;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
+.seg button.on,.a-tabs button.on,.mult button.on,.guide,.undo,.otoc{background:none;color:#1f1c16;border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
+.sb.on,.pw.on,.pickme,.tab.on,.act.on,.act.main:not(:disabled),.a-it.on,.card.on{background:none;color:var(--na-zaru);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
+.go:not(:disabled),.plate.main{background:none;color:var(--na-zaru);border-image:var(--k-go) var(--s-go) fill/27px/13px stretch}
+.nw.zle,.boss,.act.main.danger:not(:disabled),.act.sell.sure{background:none;color:#fff3ec;border-image:var(--k-red) var(--s-red) fill/18px/9px stretch}
+.sb.vyb.on,.cnt.some{background:none;box-shadow:none;border:0 solid transparent;border-radius:0;color:#0e2a22;border-image:var(--k-mint) var(--s-mint) fill/18px/9px stretch}
+@media (hover:hover){
+  .tb:hover,.sb:not(.on):hover,.gb:hover,.card:hover,.tech:not(.done):hover,.kind:hover,.kq:hover,.tab:not(.on):hover,.act:not(.on,.main,:disabled,.sure):hover,.w-btn:hover,.back:hover,.plain:hover,.dice:hover,.plate:not(.main):hover,.pick:hover,.inst:hover{background:none;border-image:var(--k-over) var(--s-over) fill/11px/3px stretch}
+  .act.main:not(:disabled):hover,.plate.main:hover,.go:not(:disabled):hover{background:none;filter:brightness(1.08)} .act.main.danger:not(:disabled):hover{background:none}
+  .seg button:not(.on):hover,.a-tabs button:not(.on):hover,.a-it:not(.on):hover,.mult button:not(.on):hover{background:rgb(255 255 255/.07)}
+}
+.go:not(:disabled):active,.plate.main:active,.act.main:not(:disabled):active{background:none;color:var(--na-zaru);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch;filter:brightness(.86);transform:translateY(1px)}
+.tab:active,.act:not(:disabled):active,.card:active,.sb:active,.plain:active,.back:active,.dice:active,.kq:active,.tb:active{transform:translateY(1px)}
+
+/* Lettering pressed into the metal */
+h2,.plate b,.go,.tab,.sb,.pickme{text-shadow:0 1px 0 rgb(0 0 0/.55)} .plate.main b,.go,.pickme,.tab.on,.sb.on,.act.main,.act.on{text-shadow:0 1px 0 rgb(255 255 255/.4)} .go:disabled{text-shadow:none}
+h2{letter-spacing:.02em}
+.stock{padding:0 5px} .res+.res{box-shadow:-1px 0 0 rgb(0 0 0/.55),-2px 0 0 rgb(255 255 255/.07)}
+.meter{height:5px;background:#07090a;box-shadow:0 1px 0 rgb(255 255 255/.1)} .fill{background-image:linear-gradient(rgb(255 255 255/.34),transparent 60%)}
+.sheet>header{border-bottom:0;padding:12px 18px 10px 12px;box-shadow:0 1px 0 rgb(0 0 0/.6),0 2px 0 rgb(255 255 255/.06)} .sheet>footer{border-top:0;padding:14px 16px;box-shadow:0 -1px 0 rgb(255 255 255/.06),0 -2px 0 rgb(0 0 0/.6)}
+.a-head{padding:12px 16px 8px 12px} .t-g,.a-info h4,td{border-top-color:rgb(0 0 0/.5)}
+
+/* Segmented choice: one sunken groove, the chosen piece stands out of it */
+.seg{gap:2px;padding:3px} .seg button{min-height:42px;color:var(--smalt-2);text-shadow:none} .seg button.on{font-weight:700}
+.colors{padding:4px} .colors button{flex:0 0 42px} .sw-c{border-radius:4px;box-shadow:inset 0 0 0 1px rgb(0 0 0/.5),inset 0 7px 7px rgb(255 255 255/.22)}
+.a-tabs{gap:2px;padding:4px;margin:2px 10px 8px} .a-tabs button{color:var(--smalt-2)}
+.a-list{padding:2px 12px 12px;gap:3px}
+input[type=text]{background:none;border:0 solid transparent;border-radius:0;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
+.slide input{background:linear-gradient(#ffc562,#ec7410) 0 50%/var(--v) 8px no-repeat,linear-gradient(#050607,#1b2024) 0 50%/100% 8px no-repeat}
+input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;background:none;box-shadow:none;border:0 solid transparent;border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
+.sw-k{width:56px;height:32px;border-radius:0;background:none;border:0 solid transparent;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .sw-k::after{left:4px;top:4px;border-radius:3px;background:linear-gradient(#7a858c,#4a545b);box-shadow:0 1px 2px #000}
+.sw.on .sw-k{background:none} .sw.on .sw-k::after{background:linear-gradient(#ffd27a,#ee7a12);box-shadow:0 0 8px rgb(255 140 40/.8)}
+.pv-w{padding:6px;border:0 solid transparent;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .pv{border-radius:3px}
+
+/* Pictures of machines stand in a lit niche */
+.card{padding:3px 4px 5px;width:70px;grid-template-rows:46px auto auto} .c-pic{margin:0 -1px 2px;height:46px;border-radius:0;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% 100%,0 100%,0 4px);background:radial-gradient(ellipse at 50% 30%,#76858f 0,#3c474f 48%,#171c20 100%)}
+.card.up .c-pic{background:radial-gradient(ellipse at 50% 30%,#a88a5c 0,#59452b 48%,#1d1710 100%)} .card.locked .c-pic{background:#14181b}
+.c-name{text-shadow:0 1px 0 rgb(0 0 0/.5)} .c-n{border-radius:2px;box-shadow:0 1px 3px rgb(0 0 0/.6)}
+.c-tier{position:absolute;left:4px;bottom:4px;display:flex;gap:2px} .c-tier i{width:5px;height:5px;background:var(--zar-2);transform:rotate(45deg);box-shadow:0 0 0 1px rgb(0 0 0/.6)}
+.c-x{position:absolute;left:4px;top:3px;font-size:13px;font-weight:700;line-height:1;color:var(--smalt);text-shadow:0 1px 2px #000,0 0 3px #000}
+.card .c-pic canvas{height:54px;margin-top:-4px} .kind canvas,.h-pic canvas,.qi canvas{background:radial-gradient(ellipse at 50% 35%,#6b7983,#20272c 90%)} .kind{height:46px} .kind.off{border-image:none}
+.h-pic{padding:2px} .qi{padding:2px}
+.card.on .c-name,.card.on .c-cost{color:var(--na-zaru);text-shadow:none}
+
+/* Title */
+.plates{gap:11px;padding:14px 14px 14px 0;margin:-14px 0} .plate{grid-template-columns:auto 1fr;column-gap:14px;padding:9px 18px 10px 12px;align-items:center;align-content:center} .plate>b{grid-column:2;align-self:end} .plate>span:not(.pl-i){grid-column:2;align-self:start}
+.pl-i{grid-column:1;grid-row:1/3;display:grid;place-items:center;width:40px;height:40px;border:0 solid transparent;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .pl-i .ic{width:22px;height:22px;color:var(--zar-2)}
+.plate.main .pl-i{width:48px;height:48px} .plate.main .pl-i .ic{width:27px;height:27px;color:#ffd48c} .plate.main span:not(.pl-i){color:#532b04}
+.plate.s{grid-template-columns:none;justify-items:center} .plate.s>b{grid-column:auto;align-self:auto} .plate.s .ic{color:var(--zar-2)}
+.small{gap:11px}
+
+/* Everything else */
+.boss .meter{background:#1d0602} .boss .fill{background:#ff7a4d} .boss .ic,.nw.zle .ic{color:#ffd0bd}
+.pickme{padding:0 17px 0 13px} .p-ic{border-radius:0;box-shadow:none;background:none;border:0 solid transparent;border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
+.pick{padding:18px} .pick:hover{background:none} .cnt{border-radius:0}
+.undo{border-radius:0;padding:0 15px 0 12px} .guide{padding-left:17px} .guide.done{background:none;filter:hue-rotate(38deg) saturate(1.7)}
+.mini{padding:7px} .mini canvas{border-radius:2px;box-shadow:0 0 0 1px #050607} .strip{padding:8px} .bar{padding:7px} .dock[data-k=nic] .bar{padding:6px} .mult{left:-8px;margin-left:-3px;padding:3px;align-content:center;background:none}
+.mult button{background:none;border-radius:0} .act.slim{border-image:none} .act.slim:hover{border-image:none;background:rgb(255 255 255/.08)}
+.tip{padding:15px 17px 16px} .box{padding:22px} .b-pick{padding:0} .a-info{padding:18px 20px 20px} .plain.bad{color:#ffab95}
+.inst{padding:0 14px}
+@media (max-height:430px){.plates{gap:9px} .plate{padding:6px 14px 7px 10px;column-gap:11px} .pl-i{width:34px;height:34px} .pl-i .ic{width:19px;height:19px} .plate.main .pl-i{width:40px;height:40px} .plate.s{padding:4px 8px} .small{gap:9px} .sheet>header{padding:9px 14px 7px 10px} .sheet>footer{padding:11px 14px} .box{padding:17px} .a-info{padding:14px 17px 16px} .pick{padding:15px}}
+@media (min-width:1000px) and (min-height:560px){.card{width:88px;grid-template-rows:60px auto auto} .c-pic{height:60px} .card .c-pic canvas{height:70px;margin-top:-5px} .strip{max-width:1040px} .mini{padding:9px}}
+@media (orientation:portrait) and (max-width:700px){.pick{padding:14px}}
+/* Choices with a picture of a real map */
+.seg.pics{gap:3px} .seg.pics button{justify-content:flex-start;gap:10px;padding:4px 8px 4px 5px;min-height:50px;white-space:normal;text-align:left;line-height:1.05} .mt{flex:none;width:42px;height:42px;border-radius:3px;box-shadow:0 0 0 1px #050607,0 1px 0 1px rgb(255 255 255/.12);background:#0c0f11} .seg.pics button.on .mt{box-shadow:0 0 0 1px #050607,0 0 0 3px var(--zar-3)}
+@media (min-width:1000px) and (min-height:560px){.seg.pics button{min-height:58px} .mt{width:50px;height:50px}}

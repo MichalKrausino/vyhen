@@ -4,7 +4,7 @@ import type { Renderer } from '../render/renderer.js';
 import type { Scene } from '../render/scene.js';
 import type { Def } from '../sim/defs.js';
 
-const N = 112;
+const N = 160;
 interface Job { d: Def; color: number; k: string }
 
 export class Portraits {
@@ -59,5 +59,16 @@ export class Portraits {
     c.update(0);
     this.sc.still(d.key, color, 0, 0, 0, d.b ? Math.PI / 2 : 0.72, 0, 0.4);
     this.r.portrait(c, N, g, 0, 0);
+    // Fill the frame: cut away the empty margin, whatever the machine looks like.
+    const px = g.getImageData(0, 0, N, N).data;
+    let x0 = N, y0 = N, x1 = 0, y1 = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (px[(y * N + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0 || y1 <= y0) return;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(1.7, (N * 0.97) / Math.max(w, h)), t = document.createElement('canvas');
+    t.width = t.height = N;
+    t.getContext('2d')!.drawImage(g.canvas, 0, 0);
+    g.clearRect(0, 0, N, N);
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(t, x0, y0, w, h, (N - w * k) / 2, (N - h * k) / 2, w * k, h * k);
   }
 }

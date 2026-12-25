@@ -10,7 +10,7 @@ import { IconName, Kid, btn, clock, flag, h, icon, num, num1, plural, put } from
 import { group, seg, slider, toggle } from './forms.js';
 import { paintMap } from './minimap.js';
 import { S, save } from './settings.js';
-import { ARMOR, ARMS, CARD_IC, DIFFS, SURV, dps, moves, reach, short, versus } from './texts.js';
+import { ARMOR, ARMS, CARD_IC, DIFFS, SURV, dps, extras, moves, reach, short, versus } from './texts.js';
 import type { Stage } from './stage.js';
 
 /** What the screens need from the application. */
@@ -113,7 +113,7 @@ export class Screens {
   private title(): void {
     const list = h('nav', 'plates'), sh = this.sh;
     list.dataset.cover = 'l';
-    const item = (name: string, sub: string, f: () => void, main = false): HTMLButtonElement => { const b = btn('plate' + (main ? ' main' : ''), () => { sh.click(); f(); }, h('b', '', name), h('span', '', sub)); list.append(b); return b; };
+    const item = (name: string, sub: string, ic: IconName, f: () => void, main = false): HTMLButtonElement => { const b = btn('plate' + (main ? ' main' : ''), () => { sh.click(); f(); }, h('span', 'pl-i', icon(ic)), h('b', '', name), h('span', '', sub)); list.append(b); return b; };
     this.root.append(h('h1', 'sr', 'Výheň'), list);
     let seen = '';
     const fill = (sv: { title: string; sub: string } | null): void => {
@@ -123,14 +123,14 @@ export class Screens {
       if (now === seen) return;
       seen = now;
       list.replaceChildren();
-      if (wt) item('Vrátit se do hry', wt.name + ' na tebe čeká', wt.go, true);
-      if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, () => sh.resume(), !wt);
-      if (first) item('První bitva', 'S průvodcem, asi deset minut', () => sh.start(guideCfg(), true), true);
-      item('Rychlá bitva', 'Proti počítači', () => this.open('bitva'), !sv && !first && !wt);
-      item('Přežití', S.best.preziti ? 'Nejlepší výsledek: vlna ' + S.best.preziti : 'Braň pevnost proti vlnám', () => this.open('preziti'));
-      item('Ve dvou', sh.mate() ? sh.mate() + ' je teď tady' : 'S kamarádem, spolu i proti sobě', () => this.open('dva'));
+      if (wt) item('Vrátit se do hry', wt.name + ' na tebe čeká', 'dva', wt.go, true);
+      if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, 'hrat', () => sh.resume(), !wt);
+      if (first) item('První bitva', 'S průvodcem, asi deset minut', 'vlajka', () => sh.start(guideCfg(), true), true);
+      item('Rychlá bitva', 'Proti počítači', 'tank', () => this.open('bitva'), !sv && !first && !wt);
+      item('Přežití', S.best.preziti ? 'Nejlepší výsledek: vlna ' + S.best.preziti : 'Braň pevnost proti vlnám', 'vez', () => this.open('preziti'));
+      item('Ve dvou', sh.mate() ? sh.mate() + ' je teď tady' : 'S kamarádem, spolu i proti sobě', 'dva', () => this.open('dva'));
       const small = h('div', 'small');
-      for (const [n, ic, to] of [['Arzenál', 'tank', 'arzenal'], ['Ovládání', 'prst', 'napoveda'], ['Nastavení', 'nastaveni', 'nastaveni']] as [string, IconName, Name][]) small.append(btn('plate s', () => { sh.click(); this.open(to); }, icon(ic), h('b', '', n)));
+      for (const [n, ic, to] of [['Arzenál', 'dilna', 'arzenal'], ['Ovládání', 'prst', 'napoveda'], ['Nastavení', 'nastaveni', 'nastaveni']] as [string, IconName, Name][]) small.append(btn('plate s', () => { sh.click(); this.open(to); }, icon(ic), h('b', '', n)));
       list.append(small);
       if (ex) list.append(ex);
       this.layout();
@@ -182,7 +182,8 @@ export class Screens {
       for (const b of list.children) { flag(b, 'on', (b as HTMLElement).dataset.k === d.key); b.setAttribute('aria-current', String((b as HTMLElement).dataset.k === d.key)); }
       const v = versus(d), D = dps(d), top = Math.max(1, ...D), row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
       info.replaceChildren(h('h3', '', d.name), h('p', 'role', d.role), h('p', 'txt', d.desc));
-      const g = h('div', 't-g', row('Cena', num(d.cost) + ' kovu'), row('Výroba', num(d.time) + ' s'), row('Výdrž', num(d.hp) + ', ' + ARMOR[d.arm]));
+      const g = h('div', 't-g', row('Cena', num(d.cost * d.litter) + ' kovu'), row('Výroba', num(d.time) + ' s'), row('Výdrž', num(d.hp) + ', ' + ARMOR[d.arm]));
+      for (const [a, b] of extras(d)) g.append(row(a, b));
       if (!d.b) g.append(row('Rychlost', num1(d.speed) + ', ' + moves(d)));
       if (reach(d)) g.append(row('Dostřel', num1(reach(d))));
       if (d.power) g.append(row('Elektřina', (d.power > 0 ? '+' : '−') + num(Math.abs(d.power))));
@@ -190,14 +191,14 @@ export class Screens {
       if (d.shield) g.append(row('Štít', num(d.shield.hp)));
       if (d.req.length) g.append(row('Potřebuje', d.req.map(r => KEY[r.split('|')[0]].name).join(', ')));
       info.append(g);
-      if (D.some(x => x > 0)) { const t = h('div', 'bars'); ARMS.forEach((n, i) => { const f = h('span', 'fill'); f.style.transform = `scaleX(${(D[i] / top).toFixed(3)})`; t.append(h('span', '', n), h('span', 'meter', f), h('b', '', D[i] ? num(D[i]) : '0')); }); info.append(h('h4', '', 'Poškození za sekundu'), t); }
+      if (D.some(x => x > 0)) { const t = h('div', 'bars'); ARMS.forEach((n, i) => { const f = h('span', 'fill'); f.style.transform = `scaleX(${(D[i] / top).toFixed(3)})`; t.append(h('span', '', n), h('span', 'meter', f), h('b', '', D[i] ? num(D[i]) : '0')); }); info.append(h('h4', '', d.weapons[0].kami ? 'Poškození výbuchem' : 'Poškození za sekundu'), t); }
       if (v.good.length && D.filter(x => x > 0).length > 1) info.append(h('p', 'txt t-ok', 'Silný proti ' + v.good.join(', ') + '.'));
       this.layout();
     };
     const show = (i: number, d?: Def): void => {
       cat = i;
       [...tabs.children].forEach((b, j) => { flag(b, 'on', j === cat); b.setAttribute('aria-selected', String(j === cat)); });
-      const all = DEFS.filter(cats[i][1]).filter(q => q.tab !== '' || !q.b);
+      const all = DEFS.filter(cats[i][1]).filter(q => q.tab !== '' || (!q.b && !q.wild));
       list.replaceChildren(...all.map(q => { const b = btn('a-it', () => { sh.click(); pick(q); }, h('b', '', q.name), h('span', '', q.role)); b.dataset.k = q.key; return b; }));
       pick(d ?? all[0]);
     };
@@ -215,6 +216,24 @@ export class Screens {
     show(3, cur);
     this.off = () => { clearTimeout(t); };
   }
+}
+
+const tiny = new Map<string, HTMLCanvasElement>();
+/** Small picture of a typical map. False when it was ready and cost nothing. */
+function thumb(c: HTMLCanvasElement, biome: number, shape: number): boolean {
+  const k = biome + '.' + shape;
+  let p = tiny.get(k);
+  const fresh = !p;
+  if (!p) {
+    const m = makeMap(mapOf({ biome, shape, size: 112, seed: 25 }, 2)), a = paintMap(m, 1), N = 88;
+    p = document.createElement('canvas'); p.width = p.height = N;
+    const g = p.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(a, 6, 6, m.w - 12, m.h - 12, 0, 0, N, N);
+    tiny.set(k, p);
+  }
+  if (c.dataset.k !== k) { c.dataset.k = k; c.width = p.width; c.height = p.height; c.getContext('2d')!.drawImage(p, 0, 0); }
+  return fresh;
 }
 
 /** Landscape, size and a real preview of the generated map. */
@@ -240,9 +259,18 @@ export function mapPick(q: Setup, slots: () => number, fixed: boolean, two?: Sea
       flag(cv, 'busy', false);
     }, 30);
   };
-  const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n })), () => q.biome, v => { q.biome = v; draw(); }, v => BIOMES[v].desc, 'two'), shapes = seg('Typ mapy', SHAPES.map((n, i) => ({ v: i, name: n.name })), () => q.shape, v => { q.shape = v; draw(); }, v => SHAPES[v].desc, 'two');
+  const pb = BIOMES.map(() => h('canvas', 'mt')), ps = SHAPES.map(() => h('canvas', 'mt'));
+  const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n, pic: pb[i] })), () => q.biome, v => { q.biome = v; thumbs(); draw(); }, v => BIOMES[v].desc, 'two pics'), shapes = seg('Typ mapy', SHAPES.map((n, i) => ({ v: i, name: n.name, pic: ps[i] })), () => q.shape, v => { q.shape = v; thumbs(); draw(); }, v => SHAPES[v].desc, 'two pics');
+  /* Pictures of every choice: real maps of that kind, one at a time so that the menu stays smooth. */
+  const thumbs = (): void => {
+    const jobs: [HTMLCanvasElement, number, number][] = [...ps.map((c, i): [HTMLCanvasElement, number, number] => [c, q.biome, i]), ...pb.map((c, i): [HTMLCanvasElement, number, number] => [c, i, q.shape])];
+    const go = (): void => { const j = jobs.shift(); if (!j || (!box.isConnected && tried++ > 40)) return; if (thumb(...j)) requestAnimationFrame(() => setTimeout(go, 12)); else go(); };
+    let tried = 0;
+    setTimeout(go, 60);
+  };
   if (look) { box.append(h('div', 'pv-w', cv), info); draw(); return box; }
   box.append(h('div', 'pv-w', cv), h('div', 'pv-r', info, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), names, shapes, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
+  thumbs();
   /* The number of players changes the map as well. */
   queueMicrotask(() => box.parentElement?.addEventListener('mapa', draw));
   draw();

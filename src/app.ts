@@ -1,4 +1,5 @@
 // Application shell: start-up, frame loop, switching between menus and matches, saving.
+import { dress } from './ui/skin.js';
 import { Sound } from './audio/sound.js';
 import { Cloud } from './net/cloud.js';
 import { Duo } from './net/duo.js';
@@ -47,6 +48,7 @@ class App implements Shell {
 
   boot(): void {
     this.graphics();
+    dress();
     this.screens = new Screens(this);
     this.link();
     addEventListener('resize', () => this.size());

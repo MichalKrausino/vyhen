@@ -1,5 +1,5 @@
 // Wording shared by several screens: short names for buttons, facts about machines, card icons.
-import { Arm, DMG_TABLE, Def, Nav, Tgt } from '../sim/defs.js';
+import { Arm, DMG_TABLE, Def, KEY, Nav, Tgt } from '../sim/defs.js';
 import type { IconName } from './dom.js';
 
 const SHORT: Record<string, string> = {
@@ -27,7 +27,7 @@ export const CARD_SHORT: Record<string, string> = { palba: 'Přepad', vysadek: '
 export function dps(d: Def): number[] {
   return [0, 1, 2, 3, 4].map(a => d.weapons.reduce((s, w) => {
     if (!(w.tgt & (a === Arm.Air ? Tgt.Air : Tgt.Ground))) return s;
-    return s + ((w.dmg * w.burst) / (w.reload + (w.burst - 1) * w.gap)) * DMG_TABLE[w.type][a];
+    return s + ((w.dmg * w.burst * (1 + w.ramp)) / (w.kami ? 1 : w.reload + (w.burst - 1) * w.gap)) * DMG_TABLE[w.type][a];
   }, 0));
 }
 export const ARMS = ['Lehké', 'Těžké', 'Kolosy', 'Stavby', 'Letadla'];
@@ -43,7 +43,19 @@ export function versus(d: Def): { good: string[]; bad: string[] } {
 }
 export const reach = (d: Def): number => Math.max(0, ...d.weapons.map(w => w.range));
 export const ARMOR = ['lehký', 'těžký', 'kolos', 'stavba', 'letadlo'];
-export const moves = (d: Def): string => d.nav === Nav.Air ? 'létá' : d.nav === Nav.Naval ? 'jen po vodě' : d.nav === Nav.Hover ? 'i přes vodu a strusku' : d.nav === Nav.Legs ? 'přeleze útesy' : 'po zemi';
+export const moves = (d: Def): string => d.nav === Nav.Air ? 'létá' : d.nav === Nav.Naval ? 'jen po vodě' : d.nav === Nav.Hover ? 'i přes vodu a strusku' : d.nav === Nav.Legs ? 'přeleze útesy' : d.nav === Nav.Drill ? 'i skrz skálu' : 'po zemi';
+/** What makes a machine special, in rows for its card. */
+export const extras = (d: Def): [string, string][] => {
+  const o: [string, string][] = [], w = d.weapons.find(q => q.emp || q.cold);
+  if (d.litter > 1) o.push(['Jedna objednávka', d.litter + ' stroje']);
+  if (d.brood) o.push([d.brood.key === 'mina' ? 'Klade' : 'Sám vyrábí', (d.brood.key === 'mina' ? 'miny' : KEY[d.brood.key].name === 'Moucha' ? 'drony' : 'Blechy') + ', nejvýš ' + d.brood.max]);
+  if (d.stealth) o.push(['Vidět je na', d.stealth + ' pole']);
+  if (d.sniff) o.push(['Odhalí miny na', d.sniff + ' polí']);
+  if (d.heal) o.push(['Opravuje', d.heal.n + ' stroje najednou']);
+  if (w?.emp) o.push(['Vypne cíl na', String(w.emp).replace('.', ',') + ' s']);
+  if (w?.cold) o.push(['Zpomalí cíl', 'na polovinu']);
+  return o;
+};
 export const DIFFS: readonly { name: string; desc: string }[] = [
   { name: 'Lehká', desc: 'Soupeř přemýšlí pomaleji a má o 30 % menší příjem.' },
   { name: 'Střední', desc: 'Stejný příjem jako ty, reaguje s malým zpožděním.' },

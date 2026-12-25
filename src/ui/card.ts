@@ -21,7 +21,7 @@ export class Card {
     this.cost.append(icon('kov'), this.costT);
     this.hot = h('kbd', 'c-key');
     const lock = h('span', 'c-lock', icon('zamek'));
-    this.el = h('button', 'card' + (upgrade ? ' up' : ''), h('span', 'c-pic', this.cv, this.fill, lock, this.cnt, this.hot, upgrade && h('span', 'c-up', icon('nahoru'))), h('span', 'c-name', label), this.cost);
+    this.el = h('button', 'card' + (upgrade ? ' up' : ''), h('span', 'c-pic', this.cv, this.fill, lock, this.cnt, this.hot, d.litter > 1 && h('span', 'c-x', '×' + d.litter), !d.b && d.tier > 1 && d.tier < 4 && h('span', 'c-tier', ...Array.from({ length: d.tier - 1 }, () => h('i'))), upgrade && h('span', 'c-up', icon('nahoru'))), h('span', 'c-name', label), this.cost);
     P.draw(this.cv, d, color);
     const e = this.el;
     e.dataset.k = d.key;

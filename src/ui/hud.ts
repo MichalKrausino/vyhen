@@ -14,7 +14,7 @@ import { IconName, add, attr, btn, clock, flag, h, icon, num, num1, plural, put 
 import { Minimap } from './minimap.js';
 import type { Portraits } from './portraits.js';
 import { S, save } from './settings.js';
-import { ARMOR, CARD_IC, CARD_SHORT, TABS, moves, reach, short, versus } from './texts.js';
+import { ARMOR, CARD_IC, CARD_SHORT, TABS, extras, moves, reach, short, versus } from './texts.js';
 
 export type NewsKind = 'info' | 'dobre' | 'pozor' | 'zle';
 export interface HudApp {
@@ -27,7 +27,7 @@ export interface HudApp {
 interface News { el: HTMLElement; t: number; key: string; x: number; y: number }
 
 /** Order of production buttons: what is needed most comes first. */
-const ORDER = ['mravenec', 'cvrcek', 'kladivo', 'dikobraz', 'hmozdir', 'rejnok', 'kovadlina', 'salamandr', 'perlik', 'prubojnik', 'ostnac', 'golem', 'pavouk', 'hrom', 'svarec', 'stitonos', 'bagr'];
+const ORDER = ['mravenec', 'cvrcek', 'blecha', 'kladivo', 'dikobraz', 'hmozdir', 'petarda', 'rejnok', 'vazka', 'sokol', 'krkavec', 'stika', 'kovadlina', 'rosomak', 'salamandr', 'kobra', 'perlik', 'prubojnik', 'ostnac', 'namraza', 'jezek', 'svarec', 'stitonos', 'bagr', 'srsen', 'lisaj', 'uhor', 'jeseter', 'golem', 'kudlanka', 'pavouk', 'buldok', 'hrom', 'ul', 'cmelak', 'sup', 'sumec'];
 const place = (d: Def): number => { const i = ORDER.indexOf(d.key); return i < 0 ? 100 + d.id : i; };
 const KEYS = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyU', 'KeyI', 'KeyO', 'KeyJ', 'KeyK', 'KeyL'];
 const NOTE: Partial<Record<Note, string>> = {
@@ -471,7 +471,11 @@ export class Hud {
       if (!f) { const b = btn('', () => { const a = all(), on = a.some(e => !e.rep); s.send([C.Repeat, on ? 1 : 0, ...a.map(e => e.id)]); this.app.click(); c.say(on ? 'Všechny továrny teď frontu pořád opakují.' : 'Továrny frontu jen dodělají.'); }, icon('opakovat')); b.setAttribute('aria-label', 'Opakovat výrobu ve všech továrnách'); b.title = 'Opakovat výrobu ve všech továrnách'; this.live.push(() => { const a = all(), on = a.length > 0 && a.every(e => e.rep); flag(b, 'on', on); attr(b, 'aria-pressed', String(on)); }); box.append(b); }
       this.strip.append(box);
     }
+    let tier = 0;
     for (const d of DEFS.filter(q => keys.has(q.key)).sort((a, b) => place(a) - place(b))) {
+      // A gap between the levels, so that the long row reads in blocks.
+      if (tier && d.tier !== tier) this.strip.append(h('span', 'div'));
+      tier = d.tier;
       const make = (n: number): void => { const why = c.locked(d); if (why) { c.say(why); c.beep('chyba'); return; } const ids = all().filter(e => e.def.builds.includes(d.key)).map(e => e.id); if (ids.length) { s.send([C.Produce, d.id, n, ...ids]); c.beep(n > 0 ? 'stavba' : 'klik'); } };
       const card = new Card(d, this.P, p.color, { tap: e => make((d.pop > 4 ? Math.ceil(S.batch / 5) : S.batch) * (e.shiftKey ? 5 : 1)), info: (on, k, t) => this.info(on, k, t, make), less: () => make(-S.batch) });
       this.strip.append(card.el);
@@ -714,6 +718,7 @@ export class Hud {
       const g = h('div', 't-g', row('Cena', num(this.s.w.price(p, d)) + ' kovu'), row('Výroba', num1(d.time / (d.b ? p.m.build : p.m.prod)) + ' s'), row('Výdrž', num(d.hp) + ', ' + ARMOR[d.arm]));
       if (reach(d)) g.append(row('Dostřel', num1(reach(d))));
       if (d.pop > 1) g.append(row('Zabere v armádě', String(d.pop)));
+      for (const [a, b] of extras(d)) g.append(row(a, b));
       if (d.power) g.append(row('Elektřina', (d.power > 0 ? '+' : '−') + num(Math.abs(d.power))));
       if (d.income) g.append(row('Příjem', '+' + d.income + ' kovu/s'));
       if (!d.b) g.append(row('Pohyb', moves(d)));
