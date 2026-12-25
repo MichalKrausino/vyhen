@@ -37,6 +37,16 @@ export const M = {
   oreDark: mat(0x57403a, 0.8, 0.3),
   rock: mat(0x6a5148, 0.95, 0),
   ice: mat(0xbfd6e4, 0.2, 0.2),
+  /* Landscape */
+  wood: mat(0x4a3b2e, 0.95, 0),
+  char: mat(0x1e1b1a, 0.95, 0),
+  leaf: mat(0x4f6b28, 0.9, 0),
+  leaf2: mat(0x73842f, 0.9, 0),
+  shroom: mat(0x36e0c0, 0.5, 0, 0, 0.55),
+  sulfur: mat(0xc9b62e, 0.45, 0.1),
+  salt: mat(0xe4ddcd, 0.35, 0.1),
+  patina: mat(0x4f8f7e, 0.75, 0.3),
+  bone: mat(0xa9a08c, 0.8, 0.2),
 } as const;
 
 export interface Geo { v: ArrayBuffer; n: number; idx: Uint32Array }

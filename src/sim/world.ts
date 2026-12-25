@@ -1,7 +1,7 @@
 // World state and the fixed 20 Hz tick. Everything here must stay deterministic.
 import { Rng, clamp, dist, wrap, atan2, cos, sin, PI, HPI } from '../core/math.js';
 import { Arm, DEFS, DMG_TABLE, Def, Dmg, KEY, Nav, Site, TECH, TECHS, TPS, reqMet } from './defs.js';
-import { GameMap, LIQ_Y, MapCfg, makeMap, SLAG_BIOME } from './map.js';
+import { BIOMES, GameMap, LIQ_Y, MapCfg, makeMap } from './map.js';
 import { NavGrid, sizeClass } from './nav.js';
 import { think } from './orders.js';
 import { moveAll } from './move.js';
@@ -218,7 +218,7 @@ export class World {
     this.cfg = cfg;
     this.map = makeMap(cfg.map);
     this.nav = new NavGrid(this.map);
-    this.slag = SLAG_BIOME[cfg.map.biome];
+    this.slag = BIOMES[cfg.map.biome].slag;
     this.rng = new Rng(Math.imul(cfg.map.seed + 1, 48271));
     this.gw = Math.ceil(this.map.w / GS);
     this.gh = Math.ceil(this.map.h / GS);
@@ -1078,4 +1078,4 @@ export class World {
   }
 }
 
-export { TECH, SLAG_BIOME };
+export { TECH };

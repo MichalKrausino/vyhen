@@ -3,7 +3,7 @@ import { COLORS, css } from '../render/looks.js';
 import { DEFS, Def, KEY, TPS } from '../sim/defs.js';
 import { CARDS } from '../sim/doctrine.js';
 import { STYLES } from '../sim/ai.js';
-import { BIOME_NAMES, MapCfg, makeMap } from '../sim/map.js';
+import { BIOMES, BIOME_NAMES, MapCfg, SHAPES, makeMap } from '../sim/map.js';
 import type { MatchCfg, SlotCfg } from '../sim/world.js';
 import type { Session } from '../play/session.js';
 import { IconName, Kid, btn, clock, flag, h, icon, num, num1, plural, put } from './dom.js';
@@ -35,14 +35,13 @@ export interface Shell {
 }
 export type Name = 'titul' | 'bitva' | 'preziti' | 'dva' | 'arzenal' | 'nastaveni' | 'napoveda';
 
-export interface Setup { biome: number; size: number; seed: number; sides: '1v1' | '2v2' | 'ffa'; diff: number; style: number; metal: number; army: number; fog: boolean }
-const BASE: Setup = { biome: 0, size: 144, seed: 1, sides: '1v1', diff: 1, style: -1, metal: 900, army: 1, fog: true };
+export interface Setup { biome: number; /** Plan of the map, see SHAPES. */ shape: number; size: number; seed: number; sides: '1v1' | '2v2' | 'ffa'; diff: number; style: number; metal: number; army: number; fog: boolean }
+const BASE: Setup = { biome: 0, shape: 0, size: 144, seed: 1, sides: '1v1', diff: 1, style: -1, metal: 900, army: 1, fog: true };
 export const roll = (): number => 1 + Math.floor(Math.random() * 99999);
 const AI_NAMES = ['Kovář', 'Tavič', 'Horník', 'Slévač', 'Strojník', 'Válcíř', 'Palič'];
 /** Army limits per number of players, so that phones keep up. */
 const CAPS: Record<number, number[]> = { 2: [250, 450, 800], 4: [150, 270, 420] };
-const RELIEF = [0.5, 0.65, 0.4, 0.6], LIQUID = [0.35, 0.45, 0.55, 0.5];
-export const mapOf = (q: Pick<Setup, 'biome' | 'size' | 'seed'>, slots: number): MapCfg => ({ size: q.size, slots, seed: q.seed, biome: q.biome, liquid: LIQUID[q.biome], relief: RELIEF[q.biome], ore: 1 });
+export const mapOf = (q: Pick<Setup, 'biome' | 'size' | 'seed' | 'shape'>, slots: number): MapCfg => ({ size: q.size, slots, seed: q.seed, biome: q.biome, liquid: BIOMES[q.biome].liquid, relief: BIOMES[q.biome].relief, ore: 1, shape: q.shape });
 export const myName = (): string => S.name.trim() || 'Ty';
 
 export function battle(q: Setup): MatchCfg {
@@ -241,9 +240,9 @@ export function mapPick(q: Setup, slots: () => number, fixed: boolean, two?: Sea
       flag(cv, 'busy', false);
     }, 30);
   };
-  const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n })), () => q.biome, v => { q.biome = v; draw(); }, v => ['Rudá poušť s řekami strusky.', 'Popel, sopky a hodně strusky. Úzké cesty.', 'Otevřené pláně a voda, jezdí i lodě.', 'Led, útesy a zálivy, jezdí i lodě.'][v], 'two');
+  const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n })), () => q.biome, v => { q.biome = v; draw(); }, v => BIOMES[v].desc, 'two'), shapes = seg('Typ mapy', SHAPES.map((n, i) => ({ v: i, name: n.name })), () => q.shape, v => { q.shape = v; draw(); }, v => SHAPES[v].desc, 'two');
   if (look) { box.append(h('div', 'pv-w', cv), info); draw(); return box; }
-  box.append(h('div', 'pv-w', cv), h('div', 'pv-r', info, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
+  box.append(h('div', 'pv-w', cv), h('div', 'pv-r', info, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), names, shapes, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
   /* The number of players changes the map as well. */
   queueMicrotask(() => box.parentElement?.addEventListener('mapa', draw));
   draw();

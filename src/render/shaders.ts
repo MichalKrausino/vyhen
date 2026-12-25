@@ -49,7 +49,7 @@ vec3 points(vec3 p, vec3 n){ vec3 s=vec3(0); for(int i=0;i<8;i++){ if(i>=uLN) br
 export const QUAD_VS = `${HEAD}
 out vec2 vU; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vU=p; gl_Position=vec4(p*2.-1.,0,1); }`;
 
-/** Tileable detail layers: 0 sand, 1 gravel, 2 rock, 3 crust, 4 armour plates. xy = normal, z = height, w = variation. */
+/** Tileable detail layers: 0 sand, 1 gravel, 2 rock, 3 crust, 4 armour plates, 5 moss, 6 paving. xy = normal, z = height, w = variation. */
 export const DETAIL_FS = `${HEAD}
 in vec2 vU; out vec4 o; uniform int uL;
 float h1(vec2 p){ p=fract(p*vec2(.1031,.1030)+.137); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y*3.71); }
@@ -70,6 +70,11 @@ float plates(vec2 u){ vec2 a=vec2(0),b=vec2(1); float s=0.;
   return h; }
 float H(vec2 u){
   if(uL==4) return plates(u);
+  if(uL==5){ vec2 w=.05*vec2(fb(u,9.,3)-.5,fb(u+.5,9.,3)-.5); vec3 a=vo(u+w,9.),b=vo(u+w*1.3+.41,23.),c=vo(u+w*.6+.17,47.); float n=fb(u,6.,6); float k=smoothstep(.62,.05,a.x)*(.55+.45*a.z);
+    return .36*k+.26*smoothstep(.6,.05,b.x)*(.4+.6*b.z)+.16*smoothstep(.6,.1,c.x)*(.4+.6*c.z)+.34*n; }
+  if(uL==6){ vec2 p=u*4., i=mod(floor(p),4.), f=fract(p); f=vec2(fract(p.x+(mod(i.y,2.)>.5?.5:0.)),f.y); i.x=mod(floor(p.x+(mod(i.y,2.)>.5?.5:0.)),4.); vec2 q=min(f,1.-f); float ed=min(q.x,q.y)+(fb(u,24.,3)-.5)*.022, z=h1(i+7.), n=fb(u,12.,5); vec3 a=vo(u+.05*vec2(fb(u,8.,3)-.5,fb(u+.5,8.,3)-.5),5.);
+    float cr=smoothstep(.05,.012,a.y-a.x)*smoothstep(.42,.56,fb(u+.2,3.,3)); tone=z;
+    float h=.64+.13*(z-.5)+.2*(n-.5); h-=.42*smoothstep(.045,.018,ed); h-=.36*cr; if(z>.86) h-=.3-.35*(n-.3); vec2 l=(f-.5)*3.; h-=.05*smoothstep(.06,.02,abs(fract(l.x)-.5))*step(z,.4); return h; }
   if(uL==0){ float w=fb(u,4.,3); float r=sin((u.y*16.+u.x*4.+w*2.2)*6.2832)*.5+.5; vec3 v=vo(u,34.); float p=smoothstep(.34,.1,v.x)*step(.72,v.z); return .34*fb(u,8.,6)+.18*r*smoothstep(.35,.65,fb(u+.3,3.,2))+.4*p+.22*w; }
   if(uL==1){ vec2 w=.035*vec2(fb(u,20.,3)-.5,fb(u+.5,20.,3)-.5); vec3 a=vo(u+w,11.),b=vo(u+w+.37,27.),c=vo(u+w*.6+.7,52.); float n=fb(u,9.,6);
     float s1=step(.62,a.z)*smoothstep(.42,.24,a.x)*(.5+.5*a.z), s2=step(.45,b.z)*smoothstep(.44,.2,b.x)*(.3+.4*b.z), s3=smoothstep(.45,.15,c.x)*.22*c.z; return max(max(s1*.8,s2*.7),s3)+.4*n; }
@@ -78,19 +83,27 @@ float H(vec2 u){
   float c1=smoothstep(.0,.13,a.y-a.x+(n-.5)*.16), c2=smoothstep(.0,.1,b.y-b.x+(n-.5)*.2);
   return .3*c1+.13*c2*step(.45,b.z)+.13*step(b.z,.45)+.42*n+.12*a.z;
 }
-void main(){ float e=1./512.; float c=H(vU),x=H(vU+vec2(e,0)),y=H(vU+vec2(0,e)); float k=uL==0?7.:uL==1?6.:uL==2?9.:uL==4?3.5:7.; vec2 n=vec2(c-x,c-y)*k; n=n/sqrt(1.+dot(n,n)); if(uL==4){ H(vU); o=vec4(n*.5+.5,c,tone); return; } o=vec4(n*.5+.5,c,fb(vU+.21,3.,6)); }`;
+void main(){ float e=1./512.; float c=H(vU),x=H(vU+vec2(e,0)),y=H(vU+vec2(0,e)); float k=uL==0?7.:uL==1?6.:uL==2?9.:uL==4?3.5:uL==5?6.:uL==6?4.5:7.; vec2 n=vec2(c-x,c-y)*k; n=n/sqrt(1.+dot(n,n)); if(uL==4||uL==6){ H(vU); o=vec4(n*.5+.5,c,tone); return; } o=vec4(n*.5+.5,c,fb(vU+.21,3.,6)); }`;
 
 /** Bake map-space material weights: r rock, g gravel, b crust, a ambient occlusion. */
 export const MACRO_FS = `${HEAD}
-in vec2 vU; out vec4 o; uniform sampler2D uH; uniform vec2 uMap; uniform float uLiq; uniform sampler2DArray uDet;
+in vec2 vU; out vec4 o; uniform sampler2D uH; uniform vec2 uMap; uniform float uLiq; uniform vec4 uGr; uniform sampler2DArray uDet;
+float hs(vec2 p){ p=fract(p*vec2(.1031,.1030)+.137); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y*3.71); }
 float h(vec2 p){ return texture(uH,(p+.5)/(uMap+1.)).r; }
 void main(){ vec2 p=vU*uMap; float c=h(p); float n=texture(uDet,vec3(p*.043,0.)).a, m=texture(uDet,vec3(p*.017+.3,1.)).a, q=texture(uDet,vec3(p*.13,2.)).b;
   vec2 g=vec2(h(p+vec2(.6,0))-h(p-vec2(.6,0)),h(p+vec2(0,.6))-h(p-vec2(0,.6)))/1.2;
-  float s=length(g), wide=0., low=0.;
-  for(int i=0;i<12;i++){ float a=float(i)*2.4,r=.8+float(i)*.26; float v=h(p+vec2(cos(a),sin(a))*r); wide=max(wide,v-c); low+=max(0.,v-c-.12)/(r*.8+.5); }
-  float rock=smoothstep(.34,.72,s+(q-.5)*.3);
+  float s=length(g), wide=0., low=0., drop=0.;
+  for(int i=0;i<12;i++){ float a=float(i)*2.4,r=.8+float(i)*.26; float v=h(p+vec2(cos(a),sin(a))*r); wide=max(wide,v-c); if(r<2.6) drop=max(drop,c-v); low+=max(0.,v-c-.12)/(r*.8+.5); }
+  // Bare rock also along the upper edges of cliffs.
+  float rock=max(smoothstep(.34,.72,s+(q-.5)*.3),smoothstep(.95,1.7,drop+(q-.5)*2.2)*.85);
   float grav=smoothstep(.15,1.6,wide+(n-.5)*1.5)*.85+smoothstep(.55,.68,m)*.55;
   float cr=smoothstep(.12,-.32,c+(n-.5)*.24)+smoothstep(.57,.7,n*.6+texture(uDet,vec3(p*.031+.7,3.)).a*.4)*step(-.2,c)*.62;
+  if(uGr.w>1.5){ // Dead city: streets in a grid, foundations inside the blocks.
+    vec2 u=(p+vec2(5.,9.))/vec2(26.,20.), f=fract(u), i=floor(u), e=min(f,1.-f)*vec2(26.,20.); float ed=min(e.x,e.y), rag=(n-.5)*2.4+(q-.5)*1.6; float street=smoothstep(2.9,2.3,ed+rag*.8);
+    float z=hs(i+3.); vec2 c2=abs(f-.5)*vec2(26.,20.)-vec2(6.+z*2.5,4.2+hs(i+9.)*1.6); float slab=smoothstep(.5,-.3,max(c2.x,c2.y)+rag*1.3)*step(.22,z);
+    cr=max(street*smoothstep(.75,.55,m*.6+n*.4),slab*.95)*smoothstep(-.3,.1,c)*(1.-rock); grav=max(grav*.6,smoothstep(1.7,.2,max(c2.x,c2.y)+rag*2.)*step(.22,z)*.9);
+  } else if(uGr.w>.5){ // Growth: large patches, thick near water and under cliffs.
+    cr=clamp(smoothstep(.44,.6,n*.5+texture(uDet,vec3(p*.026+.2,3.)).a*.5+smoothstep(1.4,-.2,c)*.05+min(wide,1.5)*.05),0.,1.)*smoothstep(-.42,-.2,c); grav*=.7; }
   o=vec4(rock,clamp(grav,0.,1.),clamp(cr,0.,1.),clamp(1.-low*.17,.25,1.)); }`;
 /** Slow colour variation of the ground, baked once. */
 export const TINT_FS = `${HEAD}
@@ -105,7 +118,7 @@ void main(){ vW=aP; vN=aN.xyz; vL=points(aP,normalize(aN.xyz)); gl_Position=uVP*
 
 export const TERRAIN_FS = `${HEAD}${LIT}
 in vec3 vW, vN, vL; out vec4 o;
-uniform sampler2D uMacro, uDecal, uTint; uniform vec3 uC[7]; uniform vec4 uGrid; uniform float uSlag;
+uniform sampler2D uMacro, uDecal, uTint; uniform vec3 uC[8]; uniform vec4 uGrid, uGr; uniform float uSlag; uniform vec3 uGlow;
 vec4 side(vec3 p, vec3 n, vec2 k, vec3 dx, vec3 dy){ vec4 a=textureGrad(uDet,vec3(p.zy*k,2.),dx.zy*k,dy.zy*k),b=textureGrad(uDet,vec3(p.xy*k,2.),dx.xy*k,dy.xy*k); float w=smoothstep(.35,.65,abs(n.x)/(abs(n.x)+abs(n.z)+.001)); return mix(b,a,w); }
 void main(){
   vec2 q=clamp(vW.xz/uMap,0.,1.); vec3 n=normalize(vN);
@@ -118,26 +131,34 @@ void main(){
   vec4 s0=vec4(.5,.5,0.,.5), s1=s0, s3=s0, r=s0;
   if(wr<.97) s0=textureGrad(uDet,vec3(vW.xz*.23,0.),dx.xz*.23,dy.xz*.23);
   if(wg>.03) s1=textureGrad(uDet,vec3(vW.xz*.31,1.),dx.xz*.31,dy.xz*.31);
-  if(wc>.03) s3=textureGrad(uDet,vec3(vW.xz*.19,3.),dx.xz*.19,dy.xz*.19);
+  float ck=uGr.x>5.5?.125:uGr.x>4.5?.27:.19;
+  if(wc>.03) s3=textureGrad(uDet,vec3(vW.xz*ck,uGr.x),dx.xz*ck,dy.xz*ck);
   if(wr>.03){ if(up>.01) r=textureGrad(uDet,vec3(vW.xz*.26,2.),dx.xz*.26,dy.xz*.26); if(up<.99) r=mix(side(vW,n,vec2(.24,.3),dx,dy),r,up); }
   s1.b*=smoothstep(.03,.12,wg); s3.b*=smoothstep(.03,.12,wc); r.b*=smoothstep(.03,.12,wr);
   // Height blending keeps borders crisp.
   float a0=.5+s0.b*.55, a1=wg*1.35+s1.b*.55, a2=wr*1.9+r.b*.35, a3=wc*1.3+s3.b*.45; float t=max(max(a0,a1),max(a2,a3))-.2;
   vec4 w=max(vec4(a0,a1,a2,a3)-t,0.); w/=w.x+w.y+w.z+w.w;
   vec3 sand=mix(uC[0],uC[1],smoothstep(.3,.7,lo.r*.7+s0.a*.2+s0.b*.25)); sand=mix(sand,uC[2],smoothstep(.56,.72,lo.g)*.55);
-  float band=sin(vW.y*7.5+lo.g*9.)*.5+.5;
-  vec3 rock=mix(uC[3],uC[4],band*.55+r.a*.35)*(.55+.75*r.b);
-  vec3 c=sand*w.x+uC[2]*(.72+.5*s1.b)*w.y+rock*w.z+uC[5]*(.55+.8*s3.b)*w.w;
+  // Layered rock: beds of different stone, a dark line under every ledge.
+  float sy=vW.y*1.7+lo.g*3.1+(r.a-.5)*.8, fw=fwidth(sy), sf=fract(sy), bed=fract(sin(floor(sy)*12.9898)*43758.5453); bed=mix(bed,.5,smoothstep(.35,.9,fw)); float line=smoothstep(0.,.2,sf)*smoothstep(1.,.86,sf); line=mix(line,.75,smoothstep(.2,.6,fw));
+  vec3 rock=mix(uC[3],uC[4],clamp(bed*.85+(r.a-.5)*.5,0.,1.)); rock=mix(rock,uC[2],smoothstep(.72,.82,bed)*.5); rock*=(.5+.85*r.b)*mix(1.,.66+.46*line,1.-up);
+  vec3 cov=mix(uC[5],uC[7],smoothstep(.3,.72,s3.a*(uGr.x>5.5?.5:.55)+lo.r*.3+lo.g*.25))*(uGr.x>5.5?.62+.5*s3.b:.5+.85*s3.b);
+  // Whatever lies on the ground also lies on top of the rocks.
+  rock=mix(rock,uGr.z>.5?mix(uC[5],uC[7],r.a)*(.6+.7*r.b):sand,uGr.y*smoothstep(.6,.9,n.y+(lo.r-.5)*.5)*smoothstep(.72,.42,r.b));
+  vec3 c=sand*w.x+uC[2]*(.68+.6*s1.b)*w.y+rock*w.z+cov*w.w;
   c*=c;
   vec2 dn=(s0.xy-.5)*2.*w.x*.55+(s1.xy-.5)*2.*w.y*.75+(s3.xy-.5)*2.*w.w*.6;
   vec2 rn=(r.xy-.5)*2.*w.z*1.1;
   n=normalize(n+vec3(dn.x,0.,dn.y)*up+(up>.5?vec3(rn.x,0.,rn.y):vec3(rn.x*abs(n.z),rn.y*.8,rn.x*abs(n.x))));
   float hgt=s0.b*w.x+s1.b*w.y+r.b*w.z+s3.b*w.w;
+  // Paved yards under buildings, dusty and cracked.
+  float pad=d.a*(1.-wr);
+  if(pad>.02){ vec4 s=textureGrad(uDet,vec3(vW.xz*.125,6.),dx.xz*.125,dy.xz*.125); float k=smoothstep(.34,.52,pad+(s.b-.55)*.3+(lo.g-.5)*.35); vec3 pc=mix(vec3(.17,.162,.155),c,.22)*(.62+.62*s.b)*(.8+.4*s.a); pc=mix(pc,c,smoothstep(.62,.4,s.b+(lo.r-.5)*.5)*.65);
+    c=mix(c,pc,k); hgt=mix(hgt,s.b,k); vec2 pn=(s.xy-.5)*1.5; n=normalize(mix(n,vec3(pn.x,1.,pn.y),k*.9)); }
   // Wear: tracks, scorch, heat.
   c=mix(c,c*vec3(.42,.4,.4),d.b*(.55+.4*hgt));
   c=mix(c,vec3(.012,.0105,.0095)*(.6+hgt),clamp(d.r*(1.25-.5*hgt),0.,.94));
-  c=mix(c,vec3(.16,.15,.14),d.a*.0);
-  float wet=smoothstep(-.12,-.5,vW.y)*(1.-uSlag); c*=1.-wet*.55;
+  float wet=smoothstep(-.12,-.5,vW.y)*step(uSlag,.5); c*=1.-wet*.55;
   vec3 ar=air(vW.xz);
   float ao=m.a*(.62+.45*hgt), sh=shade(vW,normalize(vN)), nl=max(dot(n,uSun),0.);
   vec3 v=normalize(uEye-vW), hv=normalize(v+uSun);
@@ -145,7 +166,7 @@ void main(){
   vec3 amb=mix(uGndC,uSkyC,n.y*.5+.5)*ao;
   vec3 L=uSunC*nl*sh*ar.b;
   vec3 e=c*(L+amb+vL*(.5+.7*hgt))+uSunC*sp*sh*nl;
-  float glow=smoothstep(.2,-.42,vW.y)*uSlag; e+=c*vec3(3.2,.85,.18)*glow*(.6+.5*(1.-hgt));
+  float glow=smoothstep(.2,-.42,vW.y)*step(.5,uSlag); e+=c*uGlow*glow*(.6+.5*(1.-hgt));
   e+=hot(d.g*(.98-.62*hgt)*.86);
   e=haze(e,vW);
   if(uGrid.w>0.){ float gd=distance(vW.xz,uGrid.xy); vec2 g=abs(fract(vW.xz-.5)-.5)/fwidth(vW.xz); float li=1.-min(min(g.x,g.y),1.); e+=vec3(.5,.62,.6)*li*.16*uGrid.w*smoothstep(uGrid.z,uGrid.z*.35,gd); }
@@ -159,13 +180,23 @@ layout(location=0) in vec2 aP; uniform mat4 uVP; uniform float uLiq; out vec3 vW
 void main(){ vW=vec3(aP.x,uLiq,aP.y); gl_Position=uVP*vec4(vW,1); }`;
 
 export const LIQUID_FS = `${HEAD}${LIT}
-in vec3 vW; out vec4 o; uniform sampler2D uH; uniform float uSlag, uLiq; uniform vec3 uC[7];
+in vec3 vW; out vec4 o; uniform sampler2D uH; uniform float uSlag, uLiq; uniform vec3 uC[8], uGlow;
 void main(){
   vec2 q=clamp(vW.xz/uMap,0.,1.); float dep=uLiq-texture(uH,(clamp(vW.xz,vec2(0),uMap)+.5)/(uMap+1.)).r;
   if(dep<-.12) discard;
   float ext=max(max(-vW.x,vW.x-uMap.x),max(-vW.z,vW.z-uMap.y));
   vec2 p=vW.xz; vec3 v=normalize(uEye-vW); vec3 c; float a=1.; float T=uTime;
-  if(uSlag>.5){
+  if(uSlag>1.5){
+    // Acid: thick, glowing from below, with scum and bursting bubbles.
+    vec2 fl=vec2(T*.012,-T*.009), w=(texture(uDet,vec3(p*.06-fl,1.)).ba-.5)*.2; vec4 k=texture(uDet,vec3(p*.055+w+fl,5.)), k2=texture(uDet,vec3(p*.16-w-fl*1.6,0.)), n2=texture(uDet,vec3(p*.028-fl*.6,1.));
+    float scum=smoothstep(.5,.72,k.b*.55+n2.a*.55), d2=smoothstep(0.,1.05,dep);
+    vec3 nn=normalize(vec3((k.x-.5)*.5+(k2.x-.5)*.5,1.,(k.y-.5)*.5+(k2.y-.5)*.5));
+    vec2 bp=p*1.15, bi=floor(bp), bf=fract(bp)-.5; float bh=fract(sin(dot(bi,vec2(12.9898,78.233)))*43758.5453), bt=fract(T*(.18+.3*bh)+bh*7.), br=.34*bt; vec2 bo=(vec2(fract(bh*17.),fract(bh*41.))-.5)*.4; float bd=length(bf-bo), bub=step(.62,bh)*smoothstep(.05,.0,abs(bd-br))*(1.-bt)*step(bd,.48);
+    vec3 lit=uSunC*max(dot(nn,uSun),0.)*shade(vW,vec3(0,1,0))+uSkyC;
+    c=mix(uC[6]*uC[6]*2.2,uC[6]*uC[6],d2)*lit*.9+uGlow*(.1+.16*n2.a)*(1.-scum)*(1.15-.6*d2)+uGlow*smoothstep(.4,.02,dep)*.2+uGlow*bub*.5;
+    c=mix(c,uC[7]*uC[7]*lit*(.35+.7*k.b),scum*.72); vec3 hv=normalize(v+uSun); c+=uSunC*pow(max(dot(nn,hv),0.),140.)*.9*(1.-scum)*shade(vW,vec3(0,1,0));
+    a=smoothstep(-.12,.1,dep)*.35+.65*smoothstep(-.02,.32,dep);
+  } else if(uSlag>.5){
     vec2 fl=vec2(T*.018,T*.011), w=(texture(uDet,vec3(p*.05-fl*.6,1.)).ba-.5)*.16;
     vec4 k=texture(uDet,vec3(p*.075+w+fl,3.)), k2=texture(uDet,vec3(p*.21-w*1.6-fl*1.7,3.)), n=texture(uDet,vec3(p*.03+fl*.5,0.));
     float crust=smoothstep(.3,.78,k.b*.62+k2.b*.34-.02+(n.a-.5)*1.5);
@@ -380,10 +411,10 @@ void main(){ float r=length(vU), R=vP.x, t=vP.y; int k=int(vP.z+.5); float w=t/R
 /** Persistent marks painted into the map-space decal texture. */
 export const SPLAT_VS = `${HEAD}
 layout(location=0) in vec4 a0; layout(location=1) in vec4 a1; uniform vec2 uMap; out vec2 vU; out vec4 vC; out float vK;
-void main(){ vec2 u=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.; float c=cos(a0.w),s=sin(a0.w), k=floor(a1.w+.5); vec2 q=u*a0.z*(k==1.?vec2(1.,.5):vec2(1.)); q=vec2(q.x*c-q.y*s,q.x*s+q.y*c); vU=u; vC=vec4(a1.xyz,a0.w); vK=k; gl_Position=vec4((a0.xy+q)/uMap*2.-1.,0,1); }`;
+void main(){ vec2 u=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.; float c=cos(a0.w),s=sin(a0.w), k=floor(a1.w+.5); vec2 q=u*a0.z*(k==1.?vec2(1.,.5):k==2.?a1.xy:vec2(1.)); q=vec2(q.x*c-q.y*s,q.x*s+q.y*c); vU=u; vC=vec4(a1.xyz,a0.w); vK=k; gl_Position=vec4((a0.xy+q)/uMap*2.-1.,0,1); }`;
 export const SPLAT_FS = `${HEAD}
 in vec2 vU; in vec4 vC; in float vK; out vec4 o; uniform sampler2DArray uDet;
-void main(){ float r=length(vU); if(vK>.5){ float t=smoothstep(.5,.25,abs(abs(vU.y)-.62))*smoothstep(1.,.7,abs(vU.x)); o=vec4(0.,0.,t*vC.b,0.); return; }
+void main(){ float r=length(vU); if(vK>1.5){ vec2 e=(1.-abs(vU))*vC.xy; o=vec4(0.,0.,0.,smoothstep(0.,.75,min(e.x,e.y))); return; } if(vK>.5){ float t=smoothstep(.5,.25,abs(abs(vU.y)-.62))*smoothstep(1.,.7,abs(vU.x)); o=vec4(0.,0.,t*vC.b,0.); return; }
   float n=texture(uDet,vec3(vU*.17+vC.w,1.)).a, a=smoothstep(1.,.12,r+(n-.5)*1.25), ray=smoothstep(.42,.75,texture(uDet,vec3(atan(vU.y,vU.x)*.48,vC.w*.3,0.)).a)*smoothstep(1.,.35,r)*.6; o=vec4((a+ray*.5)*vC.r,smoothstep(.72,.0,r+(n-.5)*.7)*vC.g,0.,0.); }`;
 export const FLATC_FS = `${HEAD} uniform vec4 uCol; out vec4 o; void main(){ o=uCol; }`;
 

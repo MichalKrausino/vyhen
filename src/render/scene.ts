@@ -1,6 +1,6 @@
 // Turns the state of the game world into draw calls. Purely visual, never touches the simulation.
 import { fbm, vnoise } from '../core/math.js';
-import { Arm, DEFS, Def, KEY, Nav, Proj, TPS } from '../sim/defs.js';
+import { Arm, DEFS, Def, KEY, Nav, Proj, Site, TPS } from '../sim/defs.js';
 import { LIQ_Y } from '../sim/map.js';
 import { EK, Ent, World } from '../sim/world.js';
 import { CARDS } from '../sim/doctrine.js';
@@ -16,8 +16,24 @@ import { COLORS, lin, rgb } from './looks.js';
 import type { Renderer } from './renderer.js';
 
 interface Foot { x: number; y: number; z: number; sx: number; sz: number; sy: number; tx: number; tz: number; ty: number; t: number; T: number }
-interface Vis { heat: number; tr: number; lx: number; lz: number; nx: number; nz: number; roll: number; feet: Foot[] | null; flash: number; hits: number[]; hi: number; sm: number; tk: number; du: number; seen: number; spin: number; ph: number; bob: number }
-interface Prop { ids: number[]; x: number; z: number; h: number; a: number; s: number; sh: number; r: number; occ: boolean }
+interface Vis { yard: boolean; heat: number; tr: number; lx: number; lz: number; nx: number; nz: number; roll: number; feet: Foot[] | null; flash: number; hits: number[]; hi: number; sm: number; tk: number; du: number; seen: number; spin: number; ph: number; bob: number }
+interface Prop { ids: number[]; x: number; z: number; h: number; a: number; s: number; sh: number; r: number; occ: boolean; /** Below zero: stands until something of this size comes; above: how far it is pressed down. */ flat: number; /** Falls over instead of being squashed. */ tip: boolean; rad: number }
+const BIG = new Set(['obr', 'vez', 'komin', 'sila', 'parabola', 'blokA', 'blokB', 'majak', 'vrak', 'plosina']);
+const TIP = new Set(['stromA', 'stromB', 'lampa', 'pahyl', 'spalenec']);
+/** Size of a machine that flattens it. */
+const SOFT: Record<string, number> = { stromA: 0.55, stromB: 0.55, kapradi: 0.3, houba: 0.3, pahyl: 0.45, spalenec: 0.45, krystal: 0.5, siran: 0.5, ledovec: 0.6, auto: 0.5, lampa: 0.4, sud: 0.45, scrap: 0.6, zidka: 0.7, ruin: 0.7, pneu: 0.4, zebra: 0.5 };
+interface Deco { top: number; foot: number; junk: number; grow: number; big: (string | number)[]; high: (string | number)[]; edge: (string | number)[]; low: (string | number)[]; trash: (string | number)[]; sea: (string | number)[] }
+/** What stands where: big landmarks and smaller things on mountains, things under cliffs, on open ground, junk yards, sea. Names with their shares. */
+const DECO: Record<string, Deco> = {
+  poust: { top: 0.3, foot: 0.3, junk: 0.11, grow: 0.02, big: ['obr', 0.3, 'vez', 0.3, 'komin', 0.2, 'sila', 0.2], high: ['rockA', 0.4, 'rockB', 0.4, 'pylon', 0.2], edge: ['rockA', 0.4, 'rockC', 0.35, 'rockB', 0.25], low: ['rockC', 0.6, 'zebra', 0.4], trash: ['scrap', 0.45, 'pipe', 0.25, 'ruin', 0.15, 'pneu', 0.15], sea: [] },
+  popel: { top: 0.3, foot: 0.32, junk: 0.12, grow: 0.05, big: ['komin', 0.4, 'obr', 0.25, 'sila', 0.2, 'vez', 0.15], high: ['spalenec', 0.4, 'rockB', 0.4, 'pylon', 0.2], edge: ['rockA', 0.3, 'spalenec', 0.4, 'rockC', 0.3], low: ['spalenec', 0.7, 'rockC', 0.3], trash: ['scrap', 0.35, 'zidka', 0.25, 'pipe', 0.2, 'sud', 0.2], sea: [] },
+  sul: { top: 0.3, foot: 0.3, junk: 0.09, grow: 0.045, big: ['parabola', 0.3, 'vez', 0.25, 'obr', 0.25, 'sila', 0.2], high: ['krystal', 0.4, 'rockB', 0.4, 'pylon', 0.2], edge: ['krystal', 0.45, 'rockC', 0.3, 'rockA', 0.25], low: ['krystal', 0.7, 'zebra', 0.3], trash: ['ruin', 0.3, 'scrap', 0.3, 'pipe', 0.2, 'zebra', 0.2], sea: ['vrak', 0.7, 'boje', 0.3] },
+  led: { top: 0.3, foot: 0.3, junk: 0.09, grow: 0.03, big: ['parabola', 0.4, 'komin', 0.25, 'sila', 0.2, 'obr', 0.15], high: ['ledovec', 0.4, 'rockB', 0.4, 'pylon', 0.2], edge: ['ledovec', 0.35, 'rockA', 0.35, 'rockC', 0.3], low: ['ledovec', 0.5, 'rockC', 0.5], trash: ['scrap', 0.4, 'pipe', 0.3, 'sud', 0.3], sea: ['vrak', 0.6, 'plosina', 0.4] },
+  dzungle: { top: 0.85, foot: 0.62, junk: 0.1, grow: 0.2, big: ['vez', 0.4, 'obr', 0.35, 'komin', 0.25], high: ['stromA', 0.45, 'stromB', 0.45, 'rockB', 0.1], edge: ['stromA', 0.28, 'stromB', 0.2, 'kapradi', 0.3, 'houba', 0.14, 'rockA', 0.08], low: ['kapradi', 0.62, 'houba', 0.2, 'stromA', 0.1, 'rockC', 0.08], trash: ['kapradi', 0.35, 'scrap', 0.25, 'pipe', 0.2, 'ruin', 0.2], sea: ['vrak', 0.6, 'plosina', 0.4] },
+  mesto: { top: 0.35, foot: 0.4, junk: 0.2, grow: 0.03, big: ['blokA', 0.5, 'blokB', 0.35, 'komin', 0.15], high: ['zidka', 0.4, 'rockA', 0.3, 'pylon', 0.3], edge: ['zidka', 0.5, 'rockC', 0.25, 'scrap', 0.25], low: ['auto', 0.3, 'pneu', 0.2, 'rockC', 0.5], trash: ['zidka', 0.5, 'scrap', 0.2, 'auto', 0.15, 'sud', 0.15], sea: ['vrak', 0.5, 'plosina', 0.5] },
+  mokrad: { top: 0.4, foot: 0.46, junk: 0.1, grow: 0.1, big: ['sila', 0.45, 'komin', 0.2, 'obr', 0.35], high: ['pahyl', 0.6, 'siran', 0.2, 'rockB', 0.2], edge: ['pahyl', 0.4, 'siran', 0.35, 'rockC', 0.25], low: ['pahyl', 0.45, 'siran', 0.4, 'kapradi', 0.15], trash: ['sud', 0.45, 'pipe', 0.25, 'scrap', 0.3], sea: [] },
+  pobrezi: { top: 0.32, foot: 0.32, junk: 0.09, grow: 0.05, big: ['majak', 0.35, 'parabola', 0.2, 'vez', 0.2, 'sila', 0.25], high: ['rockA', 0.4, 'rockB', 0.35, 'pahyl', 0.25], edge: ['rockA', 0.4, 'rockC', 0.4, 'krystal', 0.2], low: ['rockC', 0.5, 'pahyl', 0.25, 'zebra', 0.25], trash: ['scrap', 0.35, 'pipe', 0.25, 'ruin', 0.2, 'sud', 0.2], sea: ['vrak', 0.6, 'boje', 0.2, 'plosina', 0.2] },
+};
 
 /** Chimneys: forward, height, right, size. Factories smoke only while they work. */
 const SMOKE: Record<string, number[][]> = {
@@ -91,7 +107,7 @@ export class Scene {
     this.w = w;
     this.vis.clear();
     const { map } = w, r = this.r;
-    r.setMap(map.w, map.h, map.ht, map.cfg.biome, w.slag, map.cfg.seed);
+    r.setMap(map.w, map.h, map.ht, map.cfg.biome, map.cfg.seed);
     this.fowCur = new Float32Array(map.w * map.h * 2);
     this.fowOut = new Uint8Array(map.w * map.h * 2);
     this.fx.later.length = this.fx.lamps.length = this.fx.rays.length = this.fx.chunks.length = 0;
@@ -104,36 +120,77 @@ export class Scene {
     for (const e of w.ents) this.look(e).heat = 0;
   }
 
-  /** Rocks, scrap and ruins. Decoration only: they never block anything. */
+  /** Rocks, plants, ruins and landmarks. Decoration only: they never block anything, and tanks flatten what they can. */
   private scatter(): void {
-    const { map, nav } = this.w, n = map.w, S = map.cfg.seed;
+    const { map, nav } = this.w, n = map.w, S = map.cfg.seed, D = DECO[this.r.look.deco] ?? DECO.poust;
     this.props = [];
+    this.soft.clear();
     let q = S * 7 + 11;
     const rnd = (): number => { q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff; return q / 0x7fffffff; };
     const busy = [...map.ores.map(o => ({ ...o, r: 2.2 })), ...map.vents.map(o => ({ ...o, r: 2.6 })), ...map.spawns.map(o => ({ ...o, r: 7 }))];
-    const add = (key: string, x: number, z: number, s: number, sink = 0): void => {
-      this.props.push({ ids: this.ids(key), x, z, h: this.r.sample(x, z) - sink, a: rnd() * 6.28, s, sh: 0.8 + rnd() * 0.5, r: s, occ: false });
+    const free = (x: number, z: number, k = 1): boolean => !busy.some(b => (b.x - x) ** 2 + (b.y - z) ** 2 < b.r * b.r * k);
+    const add = (key: string, x: number, z: number, s: number, sink = 0, a = rnd() * 6.28): void => {
+      const p: Prop = { ids: this.ids(key), x, z, h: this.r.sample(x, z) - sink, a, s, sh: BIG.has(key) ? 1 : 0.8 + rnd() * 0.5, r: s, occ: false, flat: 0, tip: TIP.has(key), rad: BIG.has(key) ? s * 3.4 : key[0] === 's' ? s * 1.6 : s };
+      this.props.push(p);
+      if (SOFT[key]) { p.flat = -SOFT[key]; const c = Math.floor(z) * n + Math.floor(x), l = this.soft.get(c); if (l) l.push(p); else this.soft.set(c, [p]); }
     };
-    const N = Math.round((n * n) / 26);
+    const pick = (t: readonly (string | number)[]): string => { let v = rnd(), i = 0; for (; i < t.length - 2; i += 2) { v -= t[i + 1] as number; if (v < 0) break; } return t[i] as string; };
+    /* How deep inside impassable land or away from the shore every cell lies. */
+    const deep = new Uint8Array(n * n).fill(99), fr: number[] = [], go = nav.tb[0];
+    for (const p of map.spawns) { const i = Math.floor(p.y) * n + Math.floor(p.x); if (deep[i]) { deep[i] = 0; fr.push(i); } }
+    for (let k = 0; k < fr.length; k++) for (const j of [fr[k] + 1, fr[k] - 1, fr[k] - n, fr[k] + n]) if (deep[j] === 99 && !go[j]) { deep[j] = 0; fr.push(j); }
+    for (let i = 0; i < n * n; i++) if (nav.liq[i] && deep[i]) { deep[i] = 0; fr.push(i); }
+    for (let k = 0; k < fr.length; k++) { const i = fr[k], x = i % n; for (const j of [x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < n * n && deep[j] === 99) { deep[j] = deep[i] + 1; fr.push(j); } }
+    const big: { x: number; z: number }[] = [], N = Math.round((n * n) / 22);
+    const room = (x: number, z: number, d: number): boolean => big.every(b => (b.x - x) ** 2 + (b.z - z) ** 2 > d * d);
+    for (let i = 0; i < N * 1.4 && big.length < n / 7; i++) {
+      const x = 4 + rnd() * (n - 8), z = 4 + rnd() * (n - 8), c = Math.floor(z) * n + Math.floor(x);
+      if (nav.liq[c]) {
+        // Wrecks near the shore, buoys and rigs further out.
+        if (this.w.slag || !D.sea.length || !room(x, z, 13)) continue;
+        const cl = nav.clr[2] ? nav.clr[2][c] : 9;
+        if (cl > 3 || cl < 1) continue;
+        const k = pick(D.sea); add(k, x, z, 0.85 + rnd() * 0.35, 0); this.props[this.props.length - 1].h = LIQ_Y + 0.05; big.push({ x, z });
+      } else if (deep[c] >= 3 && room(x, z, 9)) { const k = pick(D.big); add(k, x, z, 0.85 + rnd() * 0.4, 0.15); big.push({ x, z }); }
+    }
     for (let i = 0; i < N; i++) {
       const x = 2 + rnd() * (n - 4), z = 2 + rnd() * (n - 4), c = Math.floor(z) * n + Math.floor(x);
-      if (nav.liq[c] || busy.some(b => (b.x - x) ** 2 + (b.y - z) ** 2 < b.r * b.r)) continue;
-      const steep = nav.slope[c] > 0.6, foot = !steep && nav.clr[0][c] <= 2 && nav.clr[0][c] > 0, v = rnd(), dens = vnoise(x * 0.09, z * 0.09, S + 40);
-      if (steep) { if (v < 0.42) add(v < 0.2 ? 'rockB' : 'rockA', x, z, 0.7 + rnd() * 1.1, 0.12); }
-      else if (foot) { if (v < 0.5) add(v < 0.2 ? 'rockC' : v < 0.36 ? 'rockA' : 'rockB', x, z, 0.35 + rnd() * 0.5, 0.05); }
-      else if (dens > 0.62) { if (v < 0.055) add('scrap', x, z, 0.7 + rnd() * 0.5, 0.04); else if (v < 0.085) add('pipe', x, z, 0.7 + rnd() * 0.4, 0.12); else if (v < 0.105) add('ruin', x, z, 0.9 + rnd() * 0.4, 0.02); else if (v < 0.2) add('rockA', x, z, 0.16 + rnd() * 0.22, 0.02); }
-      else if (v < 0.09) add(v < 0.05 ? 'rockA' : 'rockC', x, z, 0.12 + rnd() * 0.2, 0.02);
-      else if (v < 0.093) add('pylon', x, z, 0.9 + rnd() * 0.3, 0);
+      if (nav.liq[c] || !free(x, z)) continue;
+      const steep = nav.slope[c] > 0.6, cl = nav.clr[0][c], foot = !steep && cl <= 2 && cl > 0, v = rnd(), dens = vnoise(x * 0.09, z * 0.09, S + 40), g = this.r.sample(x, z);
+      if (deep[c] > 0) {
+        if (deep[c] > 1 && v < D.top) { if (room(x, z, 2.4)) { const k = pick(D.high); add(k, x, z, (k.startsWith('rock') ? 0.7 : 0.95) + rnd() * 0.7, 0.1); } }
+        else if (v < 0.34) add(v < 0.16 ? 'rockB' : 'rockA', x, z, 0.6 + rnd() * 0.9, 0.16);
+      } else if (foot) {
+        if (v < D.foot) { const k = pick(D.edge), m = 2 + rnd() * 2; add(k, x, z, 0.62 + rnd() * 0.5, 0.05); for (let j = 1; j < m; j++) { const a = rnd() * 6.28, X = x + Math.cos(a) * 0.9, Z = z + Math.sin(a) * 0.9, C = Math.floor(Z) * n + Math.floor(X); if (!nav.liq[C] && nav.slope[C] < 0.6) add(rnd() < 0.5 ? k : pick(D.edge), X, Z, 0.35 + rnd() * 0.4, 0.05); } }
+      } else if (dens > 0.6) { if (v < D.junk) add(pick(D.trash), x, z, 0.75 + rnd() * 0.45, 0.06); else if (v < D.junk + D.grow) add(pick(D.low), x, z, 0.6 + rnd() * 0.6, 0.03); }
+      else if (v < D.grow * 1.5) add(pick(D.low), x, z, 0.4 + rnd() * 0.6, 0.03);
+      else if (v < D.grow * 1.5 + 0.05) add(v * 50 % 1 < 0.6 ? 'rockA' : 'rockC', x, z, 0.12 + rnd() * 0.2, 0.02);
+      void g;
     }
-    for (const o of map.ores) this.props.push({ ids: this.ids('ore'), x: o.x, z: o.y, h: this.r.sample(o.x, o.y), a: rnd() * 6.28, s: 1.02, sh: 1, r: 0.9, occ: false });
-    for (const o of map.vents) this.props.push({ ids: this.ids('vent'), x: o.x, z: o.y, h: this.r.sample(o.x, o.y), a: rnd() * 6.28, s: 1.1, sh: 1, r: 1.2, occ: false });
-    void fbm;
+    // Streets have their lamps and dead cars.
+    if (this.r.look.gr[3] === 2) for (let z = 1; z < n; z += 6.7) for (let x = 1; x < n; x += 6.5) {
+      const u = (x + 5) / 26, w = (z + 9) / 20, fx = Math.abs(u - Math.round(u)) * 26, fz = Math.abs(w - Math.round(w)) * 20, along = fz < fx;
+      const X = along ? x : Math.round(u) * 26 - 5 + 1.9, Z = along ? Math.round(w) * 20 - 9 + 1.9 : z, c = Math.floor(Z) * n + Math.floor(X);
+      if (X < 2 || Z < 2 || X > n - 2 || Z > n - 2 || nav.liq[c] || nav.slope[c] > 0.3 || nav.clr[0][c] < 2 || !free(X, Z, 1.5) || Math.min(fx, fz) > 5) continue;
+      const v = rnd(); if (v < 0.42) add('lampa', X, Z, 0.95 + rnd() * 0.2, 0, along ? Math.PI * 1.5 : Math.PI); else if (v < 0.6) add('auto', X - (along ? 0 : 1.6), Z - (along ? 1.6 : 0), 0.95, 0.02, (along ? 0 : 1.57) + (rnd() - 0.5) * 0.7);
+    }
+    for (const o of map.ores) this.props.push({ ids: this.ids('ore'), x: o.x, z: o.y, h: this.r.sample(o.x, o.y), a: rnd() * 6.28, s: 1.02, sh: 1, r: 0.9, occ: false, flat: 0, tip: false, rad: 1.1 });
+    for (const o of map.vents) this.props.push({ ids: this.ids('vent'), x: o.x, z: o.y, h: this.r.sample(o.x, o.y), a: rnd() * 6.28, s: 1.1, sh: 1, r: 1.2, occ: false, flat: 0, tip: false, rad: 1.4 });
+  }
+  /** Decorations that heavy machines run over, by cell. */
+  private soft = new Map<number, Prop[]>();
+  private crush(x: number, z: number, r: number): void {
+    const n = this.w.map.w, k = Math.ceil(r * 0.7), X = Math.floor(x), Z = Math.floor(z);
+    for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) {
+      const l = this.soft.get((Z + j) * n + X + i);
+      if (l) for (const p of l) if (p.flat < 0 && -p.flat <= r && (p.x - x) ** 2 + (p.z - z) ** 2 < r * r * 0.8) { p.flat = 0.001; if (this.cam.dist < 60) this.fx.dust(p.x, p.z, 0.5, 3); }
+    }
   }
 
   look(e: Ent): Vis {
     let v = this.vis.get(e.id);
     if (!v) {
-      v = { heat: 0, tr: 0, lx: e.x, lz: e.y, nx: 0, nz: 0, roll: 0, feet: null, flash: 0, hits: new Array<number>(24).fill(9), hi: 0, sm: Math.random(), tk: 0, du: 0, seen: 0, spin: Math.random() * 6, ph: Math.random() * 6, bob: 0 };
+      v = { yard: false, heat: 0, tr: 0, lx: e.x, lz: e.y, nx: 0, nz: 0, roll: 0, feet: null, flash: 0, hits: new Array<number>(24).fill(9), hi: 0, sm: Math.random(), tk: 0, du: 0, seen: 0, spin: Math.random() * 6, ph: Math.random() * 6, bob: 0 };
       this.vis.set(e.id, v);
     }
     return v;
@@ -206,6 +263,8 @@ export class Scene {
     const mx = x - v.lx, mz = z - v.lz, moved = Math.hypot(mx, mz);
     if (moved < 3) v.tr += moved * (mx * Math.cos(yaw) + mz * Math.sin(yaw) >= 0 ? 1 : -1);
     v.lx = x; v.lz = z;
+    if (d.b && !v.yard) { v.yard = true; const g = d.wall ? 0.1 : d.site === Site.Any ? 0.8 : 0.45; if (h > LIQ_Y + 0.2) r.yard(x, z, d.w / 2 + g, d.h / 2 + g); }
+    if (moved > 0.001 && !d.b && !air && d.nav !== Nav.Naval && this.soft.size) this.crush(x, z, d.r);
     const on = e.build >= 1 && e.emp <= 0;
     v.heat = Math.max(0, v.heat - dt * 0.24);
     v.flash = Math.max(0, v.flash - dt * 6);
@@ -531,11 +590,13 @@ export class Scene {
       for (const p of this.props) p.occ = p.r >= 0.9 ? o[Math.floor(p.z - 0.1) * W + Math.floor(p.x - 0.1)] !== 0 : (o[Math.floor(p.z) * W + Math.floor(p.x)] || o[Math.min(W - 1, Math.floor(p.z + 0.5)) * W + Math.min(W - 1, Math.floor(p.x + 0.5))]) !== 0;
       for (const [id] of this.vis) if (!w.byId[id]) this.vis.delete(id);
     }
-    const m = this.mats[47], lodP = this.detail(0.7);
+    const m = this.mats[47], lodP = this.detail(0.7), lodB = this.detail(2.4);
     for (const p of this.props) {
-      if (p.occ || !inside(p.x, p.z, p.s) || p.s * cam.scale < 2.2) continue;
-      this.root(m, p.x, p.h, p.z, p.a, 0, 0, 0);
-      this.put(p.ids[0] + lodP, m, 11, 0, 0, 0, 0, p.a, 0, 1000, p.s, p.s * p.sh);
+      if (p.occ || !inside(p.x, p.z, p.rad) || p.rad * cam.scale < 2.2) continue;
+      let f = 0;
+      if (p.flat > 0) { if (p.flat < 1) p.flat = Math.min(1, p.flat + dt * 4.5); f = p.flat * p.flat; }
+      this.root(m, p.x, p.h, p.z, p.a, 0, 0, p.tip ? f * 1.42 : 0);
+      this.put(p.ids[0] + (p.rad > 2 ? lodB : lodP), m, 11, 0, 0, 0, 0, p.a, 0, 1000, p.s, p.s * p.sh * (p.tip ? 1 : 1 - f * 0.8));
     }
     if (cam.dist < 70) for (let i = 0; i < w.map.vents.length; i++) if (!w.ventUse[i] && Math.random() < dt * 7) { const o = w.map.vents[i]; if (inside(o.x, o.y, 1)) { r.emit(5, o.x + (Math.random() - 0.5) * 0.6, r.sample(o.x, o.y) + 0.1, o.y + (Math.random() - 0.5) * 0.6, 0, 1.5, 0, 2.6, 0.3, 1.5, 0.66, 0.64, 0.62, 0.35, 0, 1); if (Math.random() < 0.3) r.disc(o.x, o.y, 2.6, 1, 1.3, 0.4, 0.07, 0.6); } }
 

@@ -1,7 +1,7 @@
 // Minimap: painted terrain, fog, everybody on it, the current view and pings. The terrain picture also serves the set-up screen.
 import { COLORS, LOOKS, css, rgb } from '../render/looks.js';
 import type { Camera } from '../render/camera.js';
-import { GameMap, LIQ_Y, SLAG_BIOME } from '../sim/map.js';
+import { GameMap, LIQ_Y } from '../sim/map.js';
 import type { World } from '../sim/world.js';
 
 /** Terrain picture, k pixels per cell. */
@@ -9,7 +9,7 @@ export function paintMap(m: GameMap, k = 2): HTMLCanvasElement {
   const c = document.createElement('canvas'), W = m.w * k, H = m.h * k;
   c.width = W; c.height = H;
   const g = c.getContext('2d')!, im = g.createImageData(W, H), L = LOOKS[m.cfg.biome], sw = m.w + 1;
-  const C = L.c.map(h => rgb(h)), slag = SLAG_BIOME[m.cfg.biome];
+  const C = L.c.map(h => rgb(h)), G = (L.mini ?? [L.c[1], L.c[0]]).map(h => rgb(h));
   const at = (x: number, y: number): number => {
     const i = Math.min(m.w - 1, Math.max(0, Math.floor(x))), j = Math.min(m.h - 1, Math.max(0, Math.floor(y))), a = x - i, b = y - j, o = j * sw + i;
     return (m.ht[o] * (1 - a) + m.ht[o + 1] * a) * (1 - b) + (m.ht[o + sw] * (1 - a) + m.ht[o + sw + 1] * a) * b;
@@ -18,8 +18,8 @@ export function paintMap(m: GameMap, k = 2): HTMLCanvasElement {
     const X = (x + 0.5) / k, Y = (y + 0.5) / k, h = at(X, Y), dx = at(X + 0.7, Y) - at(X - 0.7, Y), dy = at(X, Y + 0.7) - at(X, Y - 0.7);
     const slope = Math.min(1, Math.hypot(dx, dy) * 0.6), lit = Math.max(0.45, Math.min(1.6, 1 + (dx + dy) * -0.16 + Math.max(0, h) * 0.09));
     let c0: number[], c1: number[], t: number;
-    if (h < LIQ_Y) { const e = Math.min(1, (LIQ_Y - h) * 1.1); if (slag) { c0 = [1, 0.62, 0.2]; c1 = [0.62, 0.2, 0.06]; } else { c0 = [0.24, 0.5, 0.52]; c1 = [C[6][0] + 0.03, C[6][1] + 0.05, C[6][2] + 0.07]; } t = e; }
-    else { c0 = C[1]; c1 = slope > 0.4 ? C[3] : C[0]; t = slope > 0.4 ? slope : 0.35 + ((Math.imul(x * 7 + y * 131, 2654435) >>> 24) & 15) / 60; }
+    if (h < LIQ_Y) { const e = Math.min(1, (LIQ_Y - h) * 1.1); if (L.liq === 1) { c0 = [1, 0.62, 0.2]; c1 = [0.62, 0.2, 0.06]; } else if (L.liq === 2) { c0 = [0.78, 0.92, 0.25]; c1 = [0.38, 0.6, 0.08]; } else { c0 = [0.24, 0.5, 0.52]; c1 = [C[6][0] + 0.03, C[6][1] + 0.05, C[6][2] + 0.07]; } t = e; }
+    else { c0 = G[0]; c1 = slope > 0.4 ? C[3] : G[1]; t = slope > 0.4 ? slope : 0.35 + ((Math.imul(x * 7 + y * 131, 2654435) >>> 24) & 15) / 60; }
     const o = (y * W + x) * 4, s = h < LIQ_Y ? 1 : lit;
     for (let i = 0; i < 3; i++) im.data[o + i] = Math.min(255, (c0[i] + (c1[i] - c0[i]) * t) * s * 255);
     im.data[o + 3] = 255;

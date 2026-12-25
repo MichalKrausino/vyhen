@@ -58,7 +58,6 @@ export class Renderer {
   private chunks: { v: WebGLVertexArrayObject; b: WebGLBuffer; x: number; z: number; lo: number; hi: number }[] = [];
   private cix: { b: WebGLBuffer; n: number }[] = [];
   private liqV: WebGLVertexArrayObject | null = null; private liqN = 0; private hasLiq = false;
-  slag = false;
   ht: Float32Array = new Float32Array(4);
   /* Effects */
   private part: Float32Array; readonly pcap: number; private pAt = 0; private pLo = 1e9; private pHi = -1; private pv: WebGLVertexArrayObject; private pb: WebGLBuffer;
@@ -199,13 +198,13 @@ export class Renderer {
     const gl = this.gl, N = 512, p = this.use('detail');
     this.det = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, N, N, 5);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, N, N, 7);
     const f = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     gl.viewport(0, 0, N, N);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 7; i++) {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.det, 0, i);
       gl.uniform1i(p.u.uL, i);
       this.quad();
@@ -293,9 +292,9 @@ export class Renderer {
 
   /* ───────────── Map ───────────── */
 
-  setMap(w: number, h: number, ht: Float32Array, biome: number, slag: boolean, seed: number): void {
+  setMap(w: number, h: number, ht: Float32Array, biome: number, seed: number): void {
     const gl = this.gl;
-    this.mw = w; this.mh = h; this.ht = ht; this.slag = slag; this.look = LOOKS[biome]; this.seed = seed;
+    this.mw = w; this.mh = h; this.ht = ht; this.look = LOOKS[biome]; this.seed = seed;
     for (const t of [this.hTex, this.macro, this.fowT, this.dec, this.tint, this.airT]) if (t) gl.deleteTexture(t);
     for (const f of [this.macroF, this.decF, this.airF]) if (f) gl.deleteFramebuffer(f);
     for (const c of this.chunks) { gl.deleteVertexArray(c.v); gl.deleteBuffer(c.b); }
@@ -388,6 +387,7 @@ export class Renderer {
     this.tex(0, this.det, p.u.uDet, gl.TEXTURE_2D_ARRAY);
     this.tex(5, this.hTex, p.u.uH);
     gl.uniform2f(p.u.uMap, this.mw, this.mh);
+    gl.uniform4fv(p.u.uGr, this.look.gr);
     this.quad();
     gl.bindTexture(gl.TEXTURE_2D, this.macro);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -490,6 +490,11 @@ export class Renderer {
     const o = this.splats.room(8), d = this.splats.d;
     d[o] = x; d[o + 1] = z; d[o + 2] = r; d[o + 3] = rot; d[o + 4] = scorch; d[o + 5] = heat; d[o + 6] = track; d[o + 7] = track > 0 ? 1 : 0;
   }
+  /** Paved yard under a building, for good. Half sizes. */
+  yard(x: number, z: number, a: number, b: number): void {
+    const o = this.splats.room(8), d = this.splats.d;
+    d[o] = x; d[o + 1] = z; d[o + 2] = 1; d[o + 3] = 0; d[o + 4] = a; d[o + 5] = b; d[o + 6] = 0; d[o + 7] = 2;
+  }
   /** kind: 0 icon, 1 bar, 2 rectangle, 3 plain icon. Pixels of the canvas. */
   sprite(x: number, y: number, w: number, h: number, kind: number, r: number, g: number, b: number, a: number, p1 = 0, p2 = 0): void {
     const o = this.over.room(12), d = this.over.d;
@@ -512,7 +517,9 @@ export class Renderer {
     if (u.uSM) gl.uniformMatrix4fv(u.uSM, false, this.shM);
     if (u.uMap) gl.uniform2f(u.uMap, this.mw, this.mh);
     if (u.uLiq) gl.uniform1f(u.uLiq, LIQ_Y);
-    if (u.uSlag) gl.uniform1f(u.uSlag, this.slag ? 1 : 0);
+    if (u.uSlag) gl.uniform1f(u.uSlag, L.liq);
+    if (u.uGr) gl.uniform4fv(u.uGr, L.gr);
+    if (u.uGlow) gl.uniform3fv(u.uGlow, L.glow);
     if (u.uC) gl.uniform3fv(u.uC, this.pal());
     if (u.uLN) {
       const n = Math.min(this.quality > 1 ? 8 : 4, this.lights.length), a = new Float32Array(32), b = new Float32Array(32);
@@ -528,7 +535,7 @@ export class Renderer {
     this.tex(4, this.dec, u.uDecal);
     this.tex(5, this.hTex, u.uH);
   }
-  private palC: number[] | null = null; private palF = new Float32Array(21);
+  private palC: number[] | null = null; private palF = new Float32Array(24);
   private pal(): Float32Array {
     if (this.palC !== this.look.c) { this.palC = this.look.c; this.look.c.forEach((h, i) => this.palF.set(rgb(h), i * 3)); }
     return this.palF;

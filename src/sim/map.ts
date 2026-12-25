@@ -37,9 +37,18 @@ export const HIGH_Y = 2.3;
 const LOW_Y = -1.6;
 
 /** Biomes that hold molten slag instead of water: no ships there. */
-/** Ships cannot sail on slag or acid. */
-export const SLAG_BIOME: readonly boolean[] = [true, true, false, false, false, false, true, false];
-export const BIOME_NAMES: readonly string[] = ['Rudá pánev', 'Popelové pole', 'Solná pláň', 'Zamrzlá huť', 'Zarostlá šachta', 'Mrtvé město', 'Kyselé mokřady', 'Slané pobřeží'];
+export interface Biome { name: string; desc: string; liquid: number; relief: number; /** Slag or acid instead of water: ships cannot sail. */ slag: boolean }
+export const BIOMES: readonly Biome[] = [
+  { name: 'Rudá pánev', desc: 'Rudá poušť s řekami žhavé strusky.', liquid: 0.35, relief: 0.5, slag: true },
+  { name: 'Popelové pole', desc: 'Popel, spálené stromy a hodně strusky. Úzké cesty.', liquid: 0.45, relief: 0.65, slag: true },
+  { name: 'Solná pláň', desc: 'Bílé pláně a voda, jezdí i lodě.', liquid: 0.55, relief: 0.4, slag: false },
+  { name: 'Zamrzlá huť', desc: 'Led, útesy a zálivy, jezdí i lodě.', liquid: 0.5, relief: 0.6, slag: false },
+  { name: 'Zarostlá šachta', desc: 'Doly pohltil prales. Stromy tanky povalí, jezdí i lodě.', liquid: 0.42, relief: 0.62, slag: false },
+  { name: 'Mrtvé město', desc: 'Rozbité ulice, trosky domů a kalné kanály, jezdí i lodě.', liquid: 0.3, relief: 0.5, slag: false },
+  { name: 'Kyselé mokřady', desc: 'Bahno, síra a jezera kyseliny. Lodě tu nejezdí.', liquid: 0.55, relief: 0.45, slag: true },
+  { name: 'Slané pobřeží', desc: 'Písek, zelené útesy a hodně moře. Ráj pro lodě.', liquid: 0.68, relief: 0.45, slag: false },
+];
+export const BIOME_NAMES: readonly string[] = BIOMES.map(b => b.name);
 export const SHAPES: readonly { name: string; desc: string }[] = [
   { name: 'Smíšená', desc: 'Pláně, útesy i řeky, pokaždé jinak.' },
   { name: 'Ostrovy', desc: 'Moře s ostrovy spojenými úzkými hrázemi. Rozhodují lodě, vznášedla a letadla.' },

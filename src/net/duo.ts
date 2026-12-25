@@ -1,7 +1,7 @@
 // Everything around a two-player match: who is here, choosing the game, starting, losing and regaining the partner.
 import { COLORS, css } from '../render/looks.js';
 import { TPS } from '../sim/defs.js';
-import { BIOME_NAMES } from '../sim/map.js';
+import { BIOME_NAMES, SHAPES } from '../sim/map.js';
 import { newAi } from '../sim/ai.js';
 import { loadWorld, pack, saveWorld, unpack } from '../sim/save.js';
 import { MatchCfg, World } from '../sim/world.js';
@@ -62,7 +62,7 @@ export class Duo {
   onChange: () => void = () => {};
 
   constructor(readonly sh: DuoShell) {
-    this.q = { kind: 'spolu', biome: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, ...(S.last.dva as Partial<DuoSetup> | undefined) };
+    this.q = { kind: 'spolu', biome: 0, shape: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, ...(S.last.dva as Partial<DuoSetup> | undefined) };
     this.q.seed = roll();
   }
 
@@ -366,11 +366,11 @@ export class Duo {
     let hc = Number(mate.bag.c);
     const who = this.who(mate, hc);
     body.append(who);
-    if (g && typeof g.seed === 'number' && typeof g.biome === 'number' && BIOME_NAMES[g.biome]) {
+    if (g && typeof g.seed === 'number' && typeof g.biome === 'number' && BIOME_NAMES[g.biome] && SHAPES[g.shape ?? 0]) {
       const q: DuoSetup = { ...this.q, ...g, kind: g.kind && NAMES[g.kind] ? g.kind : 'spolu' }, surv = q.kind === 'preziti', row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
       const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 1, mate: surv ? -1 : 0, mine: () => tint(hc, S.color), color: () => hc });
       this.tints = c => { if (c === hc || !COLORS[c]) return; hc = c; (who.firstChild as HTMLElement).style.background = css(COLORS[c].hex); mp.dispatchEvent(new Event('barva')); };
-      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')),
+      body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), row('Typ mapy', SHAPES[q.shape].name), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne')),
         seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${label(mate)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
     } else body.append(h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'));
     foot.hidden = true;
