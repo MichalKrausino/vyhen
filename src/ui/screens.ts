@@ -18,6 +18,7 @@ export interface Shell {
   stage: Stage;
   /** Description of a saved match, or null. */
   saved(): Promise<{ title: string; sub: string } | null>;
+  savedHere(): { title: string; sub: string } | null;
   resume(): void;
   start(cfg: MatchCfg, guided?: boolean): void;
   click(): void;
@@ -135,9 +136,9 @@ export class Screens {
       if (ex) list.append(ex);
       this.layout();
     };
-    let last: { title: string; sub: string } | null = null;
-    fill(null);
-    void sh.saved().then(v => { last = v; if (v && this.now === 'titul' && list.isConnected) fill(v); });
+    let last = sh.savedHere();
+    fill(last);
+    void sh.saved().then(v => { last = v; if (this.now === 'titul' && list.isConnected) fill(v); });
     this.again = () => fill(last);
   }
   private again: () => void = () => {};

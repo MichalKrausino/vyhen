@@ -149,9 +149,9 @@ export class Screens {
                 list.append(ex);
             this.layout();
         };
-        let last = null;
-        fill(null);
-        void sh.saved().then(v => { last = v; if (v && this.now === 'titul' && list.isConnected)
+        let last = sh.savedHere();
+        fill(last);
+        void sh.saved().then(v => { last = v; if (this.now === 'titul' && list.isConnected)
             fill(v); });
         this.again = () => fill(last);
     }

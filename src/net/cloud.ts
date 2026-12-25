@@ -29,30 +29,40 @@ export class Cloud {
       } catch { return false; }
     })();
   }
+  private flight: Promise<void> = Promise.resolve();
   /** One write at a time; only the newest state matters. */
-  private async pump(): Promise<void> {
-    if (this.busy || !(await this.ready)) return;
+  private pump(): void {
+    if (this.busy) return;
     this.busy = true;
-    while (this.next !== undefined) {
-      const v = this.next;
-      this.next = undefined;
-      try { const d = this.db!.doc(this.base + 'hra'); if (v === null) await d.delete(); else if (v.length < 230000) await d.set(JSON.parse(v) as Record<string, unknown>); } catch { /* the copy in this browser stays */ }
-    }
-    this.busy = false;
+    this.flight = (async () => {
+      if (await this.ready) while (this.next !== undefined) {
+        const v = this.next;
+        this.next = undefined;
+        try { const d = this.db!.doc(this.base + 'hra'); if (v === null) await d.delete(); else if (v.length < 230000) await d.set(JSON.parse(v) as Record<string, unknown>); } catch { /* the copy in this browser stays */ }
+      }
+      this.busy = false;
+    })();
   }
-  put(v: string): void { store.set(KEY, v); this.next = v; void this.pump(); }
-  drop(): void { store.del(KEY); this.next = null; void this.pump(); }
+  /** Copy in this browser, kept in memory too for the case that the browser refuses to store anything. */
+  private mem: string | null = null;
+  put(v: string): void { this.mem = v; store.set(KEY, v); this.next = v; this.pump(); }
+  /** Only the copy in this browser, written at once. */
+  local(v: string): void { this.mem = v; store.set(KEY, v); }
+  drop(): void { this.mem = null; store.del(KEY); this.next = null; this.pump(); }
 
-  private here(): (SaveHead & { z: string }) | null { try { return JSON.parse(store.get(KEY) ?? 'null') as (SaveHead & { z: string }) | null; } catch { return null; } }
+  here(): (SaveHead & { z: string }) | null { try { return JSON.parse(store.get(KEY) ?? this.mem ?? 'null') as (SaveHead & { z: string }) | null; } catch { return null; } }
   /** The newer of the two copies. */
   async load(): Promise<(SaveHead & { z: string }) | null> {
+    if (!(await this.ready)) return this.here();
+    // Let my own last write or deletion arrive first, or the answer would be the state before it.
+    const late = await Promise.race([this.flight.then(() => false), new Promise<boolean>(r => setTimeout(() => r(true), 5000))]);
     const a = this.here();
-    if (!(await this.ready)) return a;
+    if (late) return a;
     try {
       const s = await this.db!.doc(this.base + 'hra').get(), b = s.exists ? (s.data() as unknown as SaveHead & { z: string }) : null;
       if (b && typeof b.z === 'string' && (!a || b.t > a.t)) return { ...b };
       // Finished on another device: the local copy is out of date.
-      if (!s.exists && a && s.metadata?.fromCache === false && a.t < Date.now() - 60000 && store.get(KEY + '.cloud') === '1') { store.del(KEY); return null; }
+      if (!s.exists && a && s.metadata?.fromCache === false && a.t < Date.now() - 60000 && store.get(KEY + '.cloud') === '1') { this.mem = null; store.del(KEY); return null; }
       if (b) store.set(KEY + '.cloud', '1');
     } catch { /* offline */ }
     return a;

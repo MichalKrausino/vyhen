@@ -17,7 +17,7 @@ import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
-import { S, onSettings, save, store } from './ui/settings.js';
+import { S, onSettings, save } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
 class App {
     cv = document.getElementById('hra');
@@ -412,7 +412,7 @@ class App {
             up.textContent = 'Opravdu vzdát? Klepni znovu';
             return;
         } m.s.send([21 /* C.GiveUp */]); go(); }, 'Vzdát se');
-        const o = overlay('b-pause', 'Pauza', !solo && h('p', 'sub', 'Hra stojí oběma. Odezva spojení je teď ' + this.pair.ping + '\u00a0ms.'), h('div', 'col', main, btn('plain', () => { this.click(); this.sub('Nastavení', settings(this, true), () => { this.closePanel(); this.pause(); }); }, 'Nastavení'), btn('plain', () => { this.click(); this.sub('Ovládání', help(), () => { this.closePanel(); this.pause(); }); }, 'Ovládání'), btn('plain', () => { this.click(); this.autosave(); this.menu(); }, 'Uložit a odejít do nabídky'), up));
+        const o = overlay('b-pause', 'Pauza', !solo && h('p', 'sub', 'Hra stojí oběma. Odezva spojení je teď ' + this.pair.ping + '\u00a0ms.'), h('div', 'col', main, btn('plain', () => { this.click(); this.sub('Nastavení', settings(this, true), () => { this.closePanel(); this.pause(); }); }, 'Nastavení'), btn('plain', () => { this.click(); this.sub('Ovládání', help(), () => { this.closePanel(); this.pause(); }); }, 'Ovládání'), btn('plain', () => { this.click(); this.saveNow(true); this.autosave(true); this.menu(); }, 'Uložit a odejít do nabídky'), up));
         o.addEventListener('keydown', e => { if (e.key === 'Escape') {
             e.preventDefault();
             e.stopPropagation();
@@ -474,30 +474,37 @@ class App {
         const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
         return { t: Date.now(), me, h: this.match?.s.hist, title: surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
     }
-    autosave() {
+    writing = Promise.resolve();
+    /** `asked`: the player wants to leave, so even a battle that has just begun is kept. */
+    autosave(asked = false) {
         const m = this.match;
-        if (!m || m.over || this.bench || m.s.w.tick < TPS * 20)
+        if (!m || m.over || this.bench || (!asked && m.s.w.tick < TPS * 20))
             return;
         if (!m.s.src.solo) {
             this.pair.autosave();
             return;
         }
         const hd = this.head(m.s.w, m.s.me), s = saveWorld(m.s.w);
-        // The plain copy is written at once, because the page may be closing.
-        void pack(s).then(z => { if (this.match?.over)
-            return; const v = JSON.stringify({ ...hd, z }); this.cloud.put(v); });
+        this.writing = pack(s).then(z => { if (!m.over)
+            this.cloud.put(JSON.stringify({ ...hd, z })); }).catch(() => { });
+    }
+    /** What this browser knows at once, before the account answers. */
+    savedHere() {
+        const d = this.found = this.cloud.here();
+        return d ? { title: d.title, sub: d.sub } : null;
     }
     async saved() {
+        await this.writing;
         const d = await this.cloud.load();
         this.found = d;
         return d ? { title: d.title, sub: d.sub } : null;
     }
-    /** The page is about to go: write an uncompressed copy without waiting for anything. */
-    saveNow() {
+    /** Write an uncompressed copy without waiting for anything: the page may be about to go. */
+    saveNow(asked = false) {
         const m = this.match;
-        if (!m || m.over || this.bench || !m.s.src.solo || m.s.w.tick < TPS * 20)
+        if (!m || m.over || this.bench || !m.s.src.solo || (!asked && m.s.w.tick < TPS * 20))
             return;
-        store.set('vyhen.hra', JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
+        this.cloud.local(JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
     }
     /** A new version of the page replaces this one while it is open: come back to the same battle. */
     hot() {
