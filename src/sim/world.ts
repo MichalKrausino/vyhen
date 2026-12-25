@@ -9,7 +9,7 @@ import { area, weapons, shots, fires, auras, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
 import { CARDS, LEVELS, Mods, baseMods, applyCards, powersTick, usePower, Zone, offerCards } from './doctrine.js';
 import { supersTick, useSuper } from './supers.js';
-import { AiState, aiTick, newAi } from './ai.js';
+import { AiState, SKILL, aiTick, newAi } from './ai.js';
 import { Horde, callWave, hordeTick, newHorde } from './survival.js';
 
 export const enum OT { Move = 1, AMove, Attack, Patrol, Guard, Build, Repair, Reclaim }
@@ -126,7 +126,7 @@ export interface MatchCfg {
   metal: number;
   cap: number;
   fog: boolean;
-  /** Survival difficulty 0..3. */
+  /** Survival difficulty 0..4. */
   diff: number;
 }
 
@@ -247,7 +247,7 @@ export class World {
       p.sy = sp.y;
       this.players.push(p);
       if (s.kind === 'ai') {
-        p.rate = [0.7, 1, 1, 1.3][s.diff];
+        p.rate = SKILL[s.diff].rate;
         p.ai = newAi(this, p, s.diff, s.style);
       }
     }
@@ -746,6 +746,7 @@ export class World {
       if (e.cold > 0) e.cold--;
     }
     this.grid();
+    if (this.tick % 10 === 0) this.watch();
     this.domes.length = 0;
     for (const e of this.ents) {
       if (e.def.b) this.thinkBuilding(e);
@@ -774,6 +775,23 @@ export class World {
     for (const p of this.players) if (p.ai && p.alive) aiTick(this, p);
     if (this.horde) hordeTick(this, this.horde);
     if (this.tick % 10 === 0) this.judge();
+  }
+
+  /** Places where somebody shoots at our homes, as team, x, y, attacker. A player's idle machines nearby come to help. */
+  alarms: number[] = [];
+  private watch(): void {
+    this.alarms.length = 0;
+    const used = new Set<number>();
+    for (const e of this.ents) {
+      if (!e.hitBy || this.tick - e.hit > 25 || e.dead) continue;
+      const a = this.byId[e.hitBy], k = (e.team * 64 + (e.y >> 3)) * 64 + (e.x >> 3);
+      if (used.has(k) || !a || a.dead || a.team === e.team || !(a.seen & (1 << e.team))) continue;
+      let home = e.def.b;
+      if (!home) for (const o of this.around(e.x, e.y, 10)) if (o.team === e.team && o.def.b && !o.def.wall) { home = true; break; }
+      if (!home) continue;
+      used.add(k);
+      this.alarms.push(e.team, e.x, e.y, a.id);
+    }
   }
 
   private levels(): void {

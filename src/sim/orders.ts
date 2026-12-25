@@ -297,8 +297,19 @@ function idle(w: World, e: Ent): void {
     return;
   }
   const r = d.weapons[0].range, post = dist(e.x, e.y, e.hx, e.hy);
+  // The base is under fire: a player's machines without orders go and defend it, unless told to stand.
+  let call: Ent | undefined;
+  if (w.alarms.length && !e.hold && !d.plane && !d.weapons[0].kami && w.players[e.owner].kind === 'human') {
+    let bd = 26;
+    for (let i = 0; i < w.alarms.length; i += 4) if (w.alarms[i] === e.team) {
+      const g = dist(w.alarms[i + 1], w.alarms[i + 2], e.hx, e.hy);
+      if (g >= bd) continue;
+      const a = w.byId[w.alarms[i + 3]];
+      if (a && !a.dead && a.seen & (1 << e.team) && dist(a.x, a.y, e.hx, e.hy) < 34 && usable(w, e, a)) { bd = g; call = a; }
+    }
+  }
   let t = e.eng ? w.byId[e.eng] : undefined;
-  if (t && (t.dead || t.team === e.team || !(t.seen & (1 << e.team)) || dist(t.x, t.y, e.hx, e.hy) > r + 8 || !(MASK[d.id] & (isAir(t) && !t.def.b ? 2 : 1)))) t = undefined;
+  if (t && (t.dead || t.team === e.team || !(t.seen & (1 << e.team)) || dist(t.x, t.y, e.hx, e.hy) > (call ? 34 : r + 8) || !(MASK[d.id] & (isAir(t) && !t.def.b ? 2 : 1)))) t = undefined;
   if (!t && (w.tick + e.id) % 8 === 0) {
     t = acquire(w, e, d.weapons[0], e.hold ? r : d.plane ? 11 : d.weapons[0].kami ? 5.5 : r + 2, MASK[d.id], 0) ?? undefined;
     // Somebody shoots at us from afar: answer.
@@ -306,6 +317,7 @@ function idle(w: World, e: Ent): void {
       const a = w.byId[e.hitBy];
       if (a && a.team !== e.team && a.seen & (1 << e.team) && dist(a.x, a.y, e.x, e.y) < 16 && usable(w, e, a)) t = a;
     }
+    t ??= call;
   }
   if (t) {
     e.eng = t.id;

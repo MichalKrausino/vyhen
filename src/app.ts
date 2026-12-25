@@ -18,7 +18,8 @@ import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h, icon, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
-import { Screens, Shell, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
+import { Screens, Shell, cardPick, endPanel, help, overlay, restep, settings } from './ui/screens.js';
+import { DIFFS } from './ui/texts.js';
 import { S, onSettings, save, store } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
 import { awake, cropped, full, homeGuide, homeOnly, renew, serve } from './ui/site.js';
@@ -44,6 +45,8 @@ class App implements Shell {
   private hold = false;
   private cut: HTMLElement | null = null;
   private lastCfg: MatchCfg | null = null;
+  /** The running battle is the guided first one. */
+  private lesson = false;
   private raf = 0;
 
   boot(): void {
@@ -275,6 +278,7 @@ class App implements Shell {
 
   start(cfg: MatchCfg, guided = false): void {
     this.lastCfg = cfg;
+    this.lesson = guided;
     this.play(new World(cfg), 0, new Solo(0));
     if (guided) this.match!.startGuide();
   }
@@ -359,10 +363,15 @@ class App implements Shell {
   private newBest = false;
   private wonTeam = -1;
   private finish(): void {
-    const m = this.match!;
+    const m = this.match!, c = this.lastCfg, win = this.wonTeam === m.s.team, surv = m.s.w.cfg.mode === 'preziti';
+    // After a loss offer an easier opponent, after a win a tougher one.
+    const to = c ? c.diff + ((surv ? (m.s.w.horde?.wave ?? 0) >= 12 : win) ? 1 : -1) : -1;
     this.sc.open = true;
     this.show(endPanel({
-      win: this.wonTeam === m.s.team, draw: false, s: m.s, best: S.best.preziti ?? 0, newBest: this.newBest,
+      step: m.s.src.solo && c && !this.lesson && to >= 0 && to < DIFFS.length ? {
+        diff: to, go: () => { this.click(); const k = surv ? 'preziti' : 'bitva'; S.last[k] = { ...(S.last[k] as object | undefined), diff: to }; save(); this.start(restep(c, to)); },
+      } : null,
+      win, draw: false, s: m.s, best: S.best.preziti ?? 0, newBest: this.newBest,
       again: m.s.src.solo && this.lastCfg ? () => { this.click(); this.start({ ...this.lastCfg!, map: { ...this.lastCfg!.map } }); } : null,
       menu: () => { this.click(); this.menu(); }, look: () => { this.click(); this.closePanel(); },
     }));
@@ -412,7 +421,7 @@ class App implements Shell {
   resume(): void {
     const d = this.found;
     if (!d) return;
-    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match!.s.hist = d.h ?? []; this.match!.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
+    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.lesson = false; this.play(w, d.me, new Solo(d.me)); this.match!.s.hist = d.h ?? []; this.match!.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
   }
   private found: (SaveHead & { z: string }) | null = null;
 }

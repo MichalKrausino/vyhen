@@ -57,14 +57,16 @@ export const extras = (d: Def): [string, string][] => {
   return o;
 };
 export const DIFFS: readonly { name: string; desc: string }[] = [
-  { name: 'Lehká', desc: 'Soupeř přemýšlí pomaleji a má o 30 % menší příjem.' },
-  { name: 'Střední', desc: 'Stejný příjem jako ty, reaguje s malým zpožděním.' },
-  { name: 'Těžká', desc: 'Stejný příjem jako ty a hraje naplno.' },
-  { name: 'Brutální', desc: 'Hraje naplno a má navíc o 30 % vyšší příjem.' },
+  { name: 'Klidná', desc: 'Deset minut nikdo nezaútočí a pak přijíždějí jen malé skupinky. Na rozkoukání.' },
+  { name: 'Lehká', desc: 'První útok přijde po šesti minutách. Soupeř si drží menší armádu než ty.' },
+  { name: 'Střední', desc: 'První útok po čtyřech minutách. Tlačí pravidelně a časem přijede s těžkými stroji.' },
+  { name: 'Těžká', desc: 'Útočí už ve třetí minutě, přepadá doly a poškozené stroje si šetří.' },
+  { name: 'Brutální', desc: 'Hraje naplno bez omezení a má o 15 % vyšší příjem než ty.' },
 ];
 export const SURV: readonly { name: string; desc: string }[] = [
-  { name: 'Lehká', desc: 'Vlny jsou o 30 % menší.' },
-  { name: 'Střední', desc: 'Základní síla vln.' },
-  { name: 'Těžká', desc: 'Vlny jsou o 35 % větší.' },
-  { name: 'Brutální', desc: 'Vlny jsou o 80 % větší a kolosů chodí víc.' },
+  { name: 'Klidná', desc: 'Malé vlny s dlouhými přestávkami. Na první máš přes čtyři minuty.' },
+  { name: 'Lehká', desc: 'Menší vlny a dost času mezi nimi.' },
+  { name: 'Střední', desc: 'Bez pořádné obrany se neobejdeš.' },
+  { name: 'Těžká', desc: 'Velké vlny z několika stran a jen krátké přestávky.' },
+  { name: 'Brutální', desc: 'Obrovské vlny, víc kolosů a žádný oddech.' },
 ];

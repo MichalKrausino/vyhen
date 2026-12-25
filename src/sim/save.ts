@@ -2,6 +2,7 @@
 import { DEFS } from './defs.js';
 import { baseMods } from './doctrine.js';
 import { makeMap } from './map.js';
+import { harden } from './survival.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
 const V = 2;
@@ -42,7 +43,7 @@ export function saveWorld(w: World): string {
     V, cfg: w.cfg, tick: w.tick, rng: w.rng.s, next: w.nextId, dh, winner: w.winner, endAt: w.endAt, ore: w.oreUse, vent: w.ventUse,
     pl: w.players.map(p => PF.map(k => p[k])),
     en: w.ents.map(e => [e.def.id, EF.map(k => { const v = e[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : r5(v); }), e.q, e.orders.map(o => OF.map(k => o[k])), e.wp.map(s => WF.map(k => s[k]))]),
-    sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, ho: w.horde,
+    sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, al: w.alarms, ho: w.horde,
     fog: w.cfg.fog ? teams.map(t => [t, bits(w.fog.exp[t]), bits(w.fog.vis[t])]) : [],
   });
 }
@@ -50,7 +51,7 @@ export function saveWorld(w: World): string {
 export function loadWorld(s: string): World {
   const d = JSON.parse(s) as {
     V: number; cfg: MatchCfg; tick: number; rng: number; next: number; dh: number[]; winner: number; endAt: number; ore: number[]; vent: number[];
-    pl: unknown[][]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; ho: World['horde']; fog: [number, string, string][];
+    pl: unknown[][]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; ho: World['horde']; fog: [number, string, string][];
   };
   if (d.V !== V) throw new Error('Uložená hra je z jiné verze.');
   const w = new World(d.cfg);
@@ -70,6 +71,7 @@ export function loadWorld(s: string): World {
   w.wrecks = d.wr;
   w.fires = d.fi;
   w.zones = d.zo;
+  w.alarms = d.al;
   w.horde = d.ho;
   w.players = d.pl.map(a => {
     const p = new Player();
@@ -91,7 +93,7 @@ export function loadWorld(s: string): World {
   for (const [t, a, b] of d.fog) { unbits(a, w.fog.exp[t]); unbits(b, w.fog.vis[t]); }
   // Hit points already include the bonuses, so only the multipliers are rebuilt.
   for (const p of w.players) w.refreshMods(p);
-  if (w.horde && w.horde.wave > 24) { const p = w.players[w.horde.pid], n = w.horde.wave, k = 1 + (n - 24) * 0.03; p.m.hpV = p.m.hpA = k; p.m.dmg = p.m.dmg.map(v => v * (1 + (n - 24) * 0.015)); }
+  if (w.horde) harden(w, w.players[w.horde.pid], w.horde.wave);
   w.count();
   w.grid();
   w.nav.reset();

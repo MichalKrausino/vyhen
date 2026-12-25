@@ -36,7 +36,7 @@ export interface Shell {
 export type Name = 'titul' | 'bitva' | 'preziti' | 'dva' | 'arzenal' | 'nastaveni' | 'napoveda';
 
 export interface Setup { biome: number; /** Plan of the map, see SHAPES. */ shape: number; size: number; seed: number; sides: '1v1' | '2v2' | 'ffa'; diff: number; style: number; metal: number; army: number; fog: boolean }
-const BASE: Setup = { biome: 0, shape: 0, size: 144, seed: 1, sides: '1v1', diff: 1, style: -1, metal: 900, army: 1, fog: true };
+const BASE: Setup = { biome: 0, shape: 0, size: 144, seed: 1, sides: '1v1', diff: 0, style: -1, metal: 900, army: 1, fog: true };
 export const roll = (): number => 1 + Math.floor(Math.random() * 99999);
 const AI_NAMES = ['Kovář', 'Tavič', 'Horník', 'Slévač', 'Strojník', 'Válcíř', 'Palič'];
 /** Army limits per number of players, so that phones keep up. */
@@ -49,7 +49,7 @@ export function battle(q: Setup): MatchCfg {
   const slots: SlotCfg[] = [];
   for (let i = 0; i < n; i++) {
     const team = q.sides === 'ffa' ? i : i % 2, st = q.style < 0 ? (q.seed + i * 5 + (q.seed >> 3)) % 4 : q.style;
-    slots.push({ kind: i ? 'ai' : 'human', team, name: i ? AI_NAMES[(q.seed + i * 3) % AI_NAMES.length] : myName(), color: i ? pick() : S.color, diff: i && q.sides === '2v2' && team === 0 ? Math.max(1, Math.min(2, q.diff)) : q.diff, style: st, spawn: i });
+    slots.push({ kind: i ? 'ai' : 'human', team, name: i ? AI_NAMES[(q.seed + i * 3) % AI_NAMES.length] : myName(), color: i ? pick() : S.color, diff: i && q.sides === '2v2' && team === 0 ? Math.max(1, Math.min(3, q.diff)) : q.diff, style: st, spawn: i });
   }
   // Two against two: partners start next to each other.
   if (n === 4 && q.sides === '2v2') { slots[2].spawn = 1; slots[1].spawn = 2; }
@@ -315,7 +315,7 @@ export function help(): HTMLElement {
   const touch = matchMedia('(pointer:coarse)').matches;
   const T = group('Dotykem', t([['Jeden prst', 'Posouvá mapu'], ['Dva prsty', 'Přiblíží nebo oddálí, až do velitelského pohledu s ikonami'], ['Podržet a táhnout', 'Vybere stroje, přes které přejedeš nebo které zakroužkuješ'], ['Tlačítko Vybrat', 'Jeden prst teď vybírá a každý tah přidává další stroje. Klepnutím na zem je pošleš'], ['Klepnutí na stroj', 'Vybere ho. Podruhé všechny stejné na obrazovce, potřetí na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Klepnutí na zem', 'Pošle tam vybrané stroje, cestou bojují'], ['Dvojité klepnutí na zem', 'Rychlý přesun bez boje'], ['Klepnutí na nepřítele', 'Zaútočí na něj'], ['Podržet tlačítko stavby', 'Ukáže, co umí a proti čemu je dobrá']]));
   const M = group('Na počítači', t([['Levé tlačítko', 'Vybere, tažením vybere rámečkem. S Alt z výběru ubírá'], ['Dvojklik na stroj', 'Vybere všechny stejné na obrazovce, trojklik na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Pravé tlačítko', 'Přesun, na nepříteli útok, na poškozené stavbě oprava'], ['Dva prsty na trackpadu', 'Posouvají mapu, sevřením přiblíží'], ['Shift', 'Přidá k výběru, řetězí rozkazy a staví víc kusů'], ['A, M', 'Postup s bojem, přesun'], ['S, H, P, G', 'Stát, držet pozici, hlídka, doprovod'], ['B, V', 'Stavby po záložkách, výroba strojů'], ['Q až L', 'Karty ve spodním panelu zleva'], ['F', 'Další nečinný stavitel'], ['Cmd + A', 'Celá armáda'], ['Shift + 1 až 9', 'Uloží skupinu, číslo ji vyvolá'], ['Mezerník', 'Skočí na poslední hlášení'], ['Esc', 'Zruší, nebo otevře nabídku']]));
-  const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i hlubinné doly.'), h('li', '', 'Za zničené stroje rosteš v hodnosti a vybíráš si posily.')));
+  const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Stroje bez rozkazu jedou bránit základnu samy a pak se vrátí. Mají-li zůstat stát, dej jim Držet pozici.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i hlubinné doly.'), h('li', '', 'Za zničené stroje rosteš v hodnosti a vybíráš si posily.')));
   return h('div', 'cols', ...(touch ? [T, R, M] : [M, R, T]));
 }
 
@@ -347,16 +347,19 @@ export function cardPick(offer: readonly number[], left: number, take: (id: numb
   return overlay('b-pick', left > 1 ? 'Vyber posilu, zbývají ' + left : 'Vyber posilu', row, btn('link', later, 'Vybrat později'));
 }
 
-export interface EndInfo { win: boolean; draw: boolean; s: Session; best: number; newBest: boolean; again: (() => void) | null; menu: () => void; look: () => void }
+/** The same battle against an easier or a tougher opponent. */
+export const restep = (c: MatchCfg, diff: number): MatchCfg => ({ ...c, map: { ...c.map }, diff, slots: c.slots.map(s => (s.kind === 'ai' ? { ...s, diff: s.team === c.slots[0].team ? Math.max(1, Math.min(3, diff)) : diff } : { ...s })) });
+export interface EndInfo { win: boolean; draw: boolean; s: Session; best: number; newBest: boolean; again: (() => void) | null; /** Offer of the next level up or down. */ step: { diff: number; go: () => void } | null; menu: () => void; look: () => void }
 export function endPanel(q: EndInfo): HTMLElement {
   const { w } = q.s, surv = w.cfg.mode === 'preziti', ps = w.players.filter(p => p.kind !== 'horde'), t = clock(w.endAt / TPS), wave = w.horde?.wave ?? 0;
   const us = ps.filter(p => p.team === q.s.team).length > 1;
   const title = surv ? (wave ? (us ? 'Vydrželi jste do vlny ' : 'Vydržel jsi do vlny ') + wave : 'Konec před první vlnou') : q.win ? 'Vítězství' : 'Porážka';
   const sub = surv ? (q.newBest ? 'Tvůj nový rekord, čas ' : q.best ? 'Rekord je vlna ' + q.best + ', čas ' : 'Čas ') + t : (q.win ? 'Poslední nepřátelské Velitelství padlo v čase ' : us ? 'Vaše poslední Velitelství padlo v čase ' : 'Tvoje Velitelství padlo v čase ') + t;
+  const LV = surv ? SURV : DIFFS, level = surv || ps.some(p => p.kind === 'ai') ? ', obtížnost ' + LV[w.cfg.diff].name : '';
   const cols: [string, (p: (typeof ps)[number]) => string][] = [['Vyrobeno', p => num(p.st.made)], ['Ztraceno', p => num(p.st.lost)], ['Zničeno', p => num(p.st.killed)], ['Staveb', p => num(p.st.built)], ['Vytěženo', p => num(p.st.metal)]];
   const tb = h('table', '', h('thead', '', h('tr', '', h('th', '', 'Hráč'), ...cols.map(c => h('th', '', c[0])))), h('tbody', '', ...ps.map(p => { const d = h('span', 'dot'); d.style.background = css(COLORS[p.color].hex); return h('tr', '', h('td', '', d, p.name), ...cols.map(c => h('td', '', c[1](p)))); })));
-  const acts = h('div', 'row', q.again && btn('go', q.again, h('span', '', surv ? 'Zkusit znovu' : 'Hrát znovu')), btn(q.again ? 'plain' : 'go', q.menu, h('span', '', 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště')));
-  return overlay('b-end' + (q.win ? ' win' : ''), title, h('p', 'sub', sub), chart(q.s), h('div', 'tw', tb), acts);
+  const acts = h('div', 'row', q.again && btn('go', q.again, h('span', '', surv ? 'Zkusit znovu' : 'Hrát znovu')), q.step && btn('plain', q.step.go, h('span', '', 'Zkusit obtížnost ' + LV[q.step.diff].name)), btn(q.again ? 'plain' : 'go', q.menu, h('span', '', 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště')));
+  return overlay('b-end' + (q.win ? ' win' : ''), title, h('p', 'sub', sub + level), chart(q.s), h('div', 'tw', tb), acts);
 }
 
 /** Strength of everybody over time: value of machines and buildings. */

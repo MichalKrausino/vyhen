@@ -37,24 +37,41 @@ const BOSS = ['svarog', 'jaga', 'triglav', 'perun', 'veles', 'vodnik', 'stribog'
 /** The last kind is the giant that comes every tenth wave. */
 export const KOLOS = WAVES.length - 1;
 const BREAK = 62;
+/** Survival by difficulty: size of waves, seconds before the first one, extra pause, how much later heavy kinds and more gates come, and when machines start to harden. */
+export const EASE: readonly { size: number; first: number; gap: number; late: number; hard: number }[] = [
+  { size: 0.3, first: 260, gap: 45, late: 2, hard: 40 },
+  { size: 0.52, first: 190, gap: 24, late: 1.5, hard: 32 },
+  { size: 0.75, first: 145, gap: 12, late: 1.2, hard: 28 },
+  { size: 1.15, first: 115, gap: 2, late: 1, hard: 24 },
+  { size: 1.8, first: 110, gap: 0, late: 1, hard: 22 },
+];
 /** Metal value of a wave. Grows with what a decent economy can put up in the same time. */
 const grow = (n: number): number => 200 * n + 54 * n * n + 3.1 * n * n * n;
 
+/** Late waves also harden. Rebuilt from the wave number after loading a saved match. */
+export function harden(w: World, me: Player, wave: number): void {
+  const n = wave - EASE[w.cfg.diff].hard;
+  if (n <= 0) return;
+  me.m = baseMods();
+  me.m.hpV = me.m.hpA = 1 + n * 0.03;
+  me.m.dmg = me.m.dmg.map(v => v * (1 + n * 0.015));
+}
+
 export function newHorde(w: World, pid: number): Horde {
-  const h: Horde = { pid, wave: 0, next: 110 * TPS, queue: [], kind: 0, gates: [0], best: 0, scale: [0.7, 1, 1.35, 1.8][w.cfg.diff] ?? 1, cleared: 0 };
+  const h: Horde = { pid, wave: 0, next: EASE[w.cfg.diff].first * TPS, queue: [], kind: 0, gates: [0], best: 0, scale: EASE[w.cfg.diff].size, cleared: 0 };
   plan(w, h);
   return h;
 }
 
 function plan(w: World, h: Horde): void {
-  const n = h.wave + 1;
+  const n = h.wave + 1, q = 1 + (n - 1) / EASE[w.cfg.diff].late;
   if (n % 10 === 0) h.kind = KOLOS;
   else {
     const c: number[] = [];
-    for (let i = 0; i < KOLOS; i++) if (n >= WAVES[i].from && i !== h.kind) c.push(i);
-    h.kind = n <= 2 ? 0 : c[w.rng.int(c.length)];
+    for (let i = 0; i < KOLOS; i++) if (q >= WAVES[i].from && i !== h.kind) c.push(i);
+    h.kind = n <= 2 || !c.length ? 0 : c[w.rng.int(c.length)];
   }
-  const g = [0, 1, 2, 3], k = n < 4 ? 1 : n < 12 ? 1 + w.rng.int(2) : 1 + w.rng.int(4);
+  const g = [0, 1, 2, 3], k = q < 4 ? 1 : q < 12 ? 1 + w.rng.int(2) : 1 + w.rng.int(4);
   h.gates = [];
   for (let i = 0; i < k; i++) h.gates.push(g.splice(w.rng.int(g.length), 1)[0]);
 }
@@ -74,7 +91,7 @@ export function hordeTick(w: World, h: Horde): void {
     h.wave++;
     launch(w, h, me);
     w.emit(EK.Wave, 0, 0, 0, h.wave, h.kind);
-    h.next = w.tick + (BREAK + (h.kind === KOLOS ? 45 : 0) + Math.min(20, h.wave)) * TPS;
+    h.next = w.tick + (BREAK + EASE[w.cfg.diff].gap + (h.kind === KOLOS ? 45 : 0) + Math.min(20, h.wave)) * TPS;
     plan(w, h);
   }
   // Enter in small groups so the gates do not clog.
@@ -89,9 +106,8 @@ export function hordeTick(w: World, h: Horde): void {
 function launch(w: World, h: Horde, me: Player): void {
   const n = h.wave, humans = w.players.filter(p => p.kind !== 'horde' && p.alive).length;
   let budget = grow(n) * h.scale * (humans > 1 ? 1.75 : 1);
-  // Late waves also harden.
-  if (n > 24) { me.m = baseMods(); const f = 1 + (n - 24) * 0.03; me.m.hpV = me.m.hpA = f; me.m.dmg = me.m.dmg.map(v => v * (1 + (n - 24) * 0.015)); }
-  const k = WAVES[h.kind], mix = k.mix.filter(m => n >= m[2]);
+  harden(w, me, n);
+  const k = WAVES[h.kind], mix = k.mix.filter(m => n >= 1 + (m[2] - 1) * EASE[w.cfg.diff].late);
   let g = 0;
   if (h.kind === KOLOS) {
     const c = Math.max(1, Math.floor(n / 20) + (h.scale > 1.5 ? 1 : 0));

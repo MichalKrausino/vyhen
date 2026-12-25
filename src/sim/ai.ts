@@ -11,6 +11,36 @@ export const STYLES: readonly { name: string; desc: string }[] = [
   { name: 'Letec', desc: 'Sází na nálety a vzdušnou převahu.' },
 ];
 
+/** What a difficulty lets the computer do. Times in seconds of the match, strengths in metal. */
+export interface Skill {
+  /** Share of a normal income, and how much longer it thinks. */
+  rate: number; slow: number;
+  /** Nobody leaves its base before `calm`, and at least `rest` passes between two attacks. */
+  calm: number; rest: number;
+  /** Strongest attack against what the enemy has, plus what may come even against nothing. 0 = no limit. */
+  push: number; base: number;
+  /** Largest army at home against what the enemy has. 0 = no limit. */
+  keep: number;
+  mines: number; lines: number; towers: number;
+  /** Largest share of aircraft and of artillery in the army. */
+  air: number; arty: number;
+  /** Stops growing its economy at this income per second. */
+  rich: number;
+  /** Earliest second, third level, and giants. */
+  t2: number; t3: number; t4: number;
+  /** From which attack on it goes for the headquarters and for one target after another; until then it only bites at the edges. */
+  hq: number;
+  /** Superweapons; first raid on mines; plays with everything it has (retreats, saves machines, uses powers). */
+  sup: boolean; raid: number; full: boolean;
+}
+export const SKILL: readonly Skill[] = [
+  { rate: 0.5, slow: 3.5, calm: 600, rest: 210, push: 0.25, base: 260, keep: 0.3, mines: 6, lines: 2, towers: 0.3, air: 0.08, arty: 0.08, rich: 34, t2: 660, t3: 1500, t4: 3600, hq: 7, sup: false, raid: 1e9, full: false },
+  { rate: 0.7, slow: 2.6, calm: 390, rest: 150, push: 0.42, base: 420, keep: 0.5, mines: 9, lines: 3, towers: 0.5, air: 0.16, arty: 0.14, rich: 60, t2: 420, t3: 960, t4: 1800, hq: 5, sup: false, raid: 1e9, full: false },
+  { rate: 0.75, slow: 1.9, calm: 270, rest: 130, push: 0.48, base: 520, keep: 0.56, mines: 10, lines: 4, towers: 0.55, air: 0.2, arty: 0.16, rich: 74, t2: 360, t3: 780, t4: 1400, hq: 5, sup: true, raid: 600, full: false },
+  { rate: 0.95, slow: 1.4, calm: 160, rest: 45, push: 1.1, base: 900, keep: 1.5, mines: 24, lines: 9, towers: 0.9, air: 0.5, arty: 0.22, rich: 260, t2: 200, t3: 480, t4: 840, hq: 2, sup: true, raid: 260, full: true },
+  { rate: 1.15, slow: 1, calm: 0, rest: 0, push: 0, base: 0, keep: 0, mines: 40, lines: 16, towers: 1, air: 1, arty: 0.24, rich: 1e9, t2: 0, t3: 0, t4: 0, hq: 0, sup: true, raid: 0, full: true },
+];
+
 export interface AiState {
   diff: number;
   style: number;
@@ -37,6 +67,8 @@ export interface AiState {
   naval: boolean;
   def: number;
   foeSup: boolean;
+  /** Real strength of the strongest enemy; easier opponents hold back by it. */
+  foe: number;
 }
 
 /** Damage per second of a unit type against each armour class, and a rough toughness. */
@@ -56,7 +88,7 @@ export function newAi(w: World, p: Player, diff: number, style: number): AiState
   return {
     diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
     mode: 0, t: 0, tx: 0, ty: 0, need: [1900, 1200, 3200, 2000][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
-    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false,
+    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0,
   };
 }
 
@@ -68,7 +100,7 @@ export function aiTick(w: World, p: Player): void {
   const s = p.ai!, t = w.tick + p.id * 7;
   if (w.tick === 1 + p.id) prepare(w, p, s);
   if (w.tick < 4 + p.id) return;
-  const slow = [3, 1.6, 1, 1][s.diff];
+  const slow = SKILL[s.diff].slow;
   if (t % Math.round(20 * slow) === 0) remember(w, p, s);
   if (t % Math.round(24 * slow) === 5) build(w, p, s);
   if (t % Math.round(22 * slow) === 11) produce(w, p, s);
@@ -132,7 +164,12 @@ function remember(w: World, p: Player, s: AiState): void {
     s.thr[i] *= f; s.aa[i] *= f; s.val[i] = 0;
   }
   for (let i = 0; i < 5; i++) s.comp[i] *= 0.985;
-  const bit = 1 << p.team;
+  const bit = 1 << p.team, sum: number[] = [];
+  // The headquarters guns do not count: everybody has them from the start.
+  for (const e of w.ents) if (e.team !== p.team && !e.def.wild && e.def.key !== 'velitelstvi') sum[e.team] = (sum[e.team] ?? 0) + might(e);
+  // Several computers share the force that one of them would send.
+  const live = w.players.filter(q => q.alive && q.kind !== 'horde'), mates = live.filter(q => q.team === p.team).length;
+  s.foe = Math.max(0, ...sum.filter(v => v > 0)) / Math.max(1, mates, (live.length - 1) / 2);
   for (const e of w.ents) {
     if (e.team === p.team || !(e.known & bit)) continue;
     const seen = (e.seen & bit) !== 0, i = clamp(Math.floor(e.y / BLK), 0, s.gw - 1) * s.gw + clamp(Math.floor(e.x / BLK), 0, s.gw - 1);
@@ -167,7 +204,7 @@ function build(w: World, p: Player, s: AiState): void {
     }
   }
   const num = (k: string): number => p.all[KEY[k].id] + plan[KEY[k].id];
-  const T = w.tick / TPS, inc = p.inc / PACE, st = manner(s);
+  const T = w.tick / TPS, inc = p.inc / PACE, st = manner(s), K = SKILL[s.diff];
   const hq = mine.find(e => e.def.key === 'velitelstvi');
 
   /* Builders */
@@ -223,7 +260,7 @@ function build(w: World, p: Player, s: AiState): void {
   }
 
   /* Ore */
-  const greedy = land > 0 ? 40 : 2;
+  const greedy = p.inc > K.rich ? 0 : land > 0 ? K.mines : 2;
   if (mines < greedy && plan[KEY.dul.id] < (T < 90 ? 3 : 2)) {
     let bi = -1, bv = 1e9;
     for (let i = 0; i < w.map.ores.length; i++) {
@@ -249,8 +286,8 @@ function build(w: World, p: Player, s: AiState): void {
 
   /* Defence */
   const turrets = num('delo') + num('dvojdelo') + num('prurazna') + num('kulomet') + num('rotak') + num('plamen'), flaks = num('flak') + num('raketova');
-  const wantT = (st === 2 ? 3 : 1.2) + T / (st === 2 ? 75 : st === 1 ? 260 : 150);
-  if (T > (st === 2 ? 75 : 130) && turrets < wantT && turrets < 22) {
+  const wantT = ((st === 2 ? 3 : 1.2) + T / (st === 2 ? 75 : st === 1 ? 260 : 150)) * K.towers;
+  if (T > (st === 2 ? 75 : 130) && turrets < wantT && turrets < 22 * K.towers) {
     const k = turrets % 3 === 1 ? 'kulomet' : 'delo', out = turrets % 4 === 3 ? pickOutpost(w, p, s, mine) : null;
     if (out ? near(k, out[0], out[1], 2, 5) : near(k, s.fx, s.fy, 0, 6.5)) return;
   }
@@ -262,13 +299,13 @@ function build(w: World, p: Player, s: AiState): void {
 
   /* Tech up */
   const wantT2 = [22, 27, 20, 21][st];
-  if (!t2 && num('strojirna') === 0 && inc > wantT2) {
+  if (!t2 && num('strojirna') === 0 && T >= K.t2 && inc > wantT2 * Math.min(1, K.rate + 0.1)) {
     if (st === 3 && morph('letiste', 'letecka', 1)) return;
     if (morph('dilna', 'strojirna', 1)) return;
   }
   if (t2) {
-    if (!lab && num('kancelar') === 0 && inc > (st === 2 ? 28 : 34)) { if (near('kancelar', s.bx, s.by, 5, 15)) return; }
-    if (inc > 26 && morph('dul', 'dul2', 40)) return;
+    if (!lab && num('kancelar') === 0 && T >= K.t3 && inc > (st === 2 ? 28 : 34) * Math.min(1, K.rate + 0.1)) { if (near('kancelar', s.bx, s.by, 5, 15)) return; }
+    if (inc > 26 && p.inc < K.rich && morph('dul', 'dul2', 40)) return;
     if (num('strojirna') + num('zbrojovka') < land && inc > 40 && morph('dilna', 'strojirna', 3)) return;
     if (turrets > 2 && inc > 30) {
       if (morph('delo', w.rng.next() < 0.6 ? 'dvojdelo' : 'prurazna', 9)) return;
@@ -285,9 +322,9 @@ function build(w: World, p: Player, s: AiState): void {
   }
   if (lab) {
     if (num('zbrojovka') === 0 && inc > 44 && morph('strojirna', 'zbrojovka', 2)) return;
-    if (inc > 55 && morph('dul2', 'dul3', 40)) return;
-    if (num('kolosarna') < (inc > 130 ? 2 : 1) && inc > (st === 2 ? 56 : 68) && near('kolosarna', s.bx, s.by, 8, 20)) return;
-    if (inc > 78) {
+    if (inc > 55 && p.inc < K.rich && morph('dul2', 'dul3', 40)) return;
+    if (T >= K.t4 && num('kolosarna') < (inc > 130 ? 2 : 1) && inc > (st === 2 ? 56 : 68) && near('kolosarna', s.bx, s.by, 8, 20)) return;
+    if (K.sup && inc > 78) {
       const k = ['morana', 'slunovrat', 'krtek'][(p.id + st) % 3], k2 = ['morana', 'slunovrat', 'krtek'][(p.id + st + 1) % 3];
       if (num(k) === 0 && near(k, s.bx, s.by, 7, 18)) return;
       if (inc > 125 && num(k2) === 0 && near(k2, s.bx, s.by, 7, 18)) return;
@@ -296,7 +333,7 @@ function build(w: World, p: Player, s: AiState): void {
     if (inc > 60 && morph('letiste', 'letecka', 2)) return;
   }
   /* Rich: spend it on what wins late games */
-  if (p.metal > 2600) {
+  if (p.metal > 2600 && !K.keep) {
     if (lab) {
       if (num('kolosarna') < 3 && near('kolosarna', s.bx, s.by, 8, 24)) return;
       for (const k of ['morana', 'slunovrat', 'krtek']) if (num(k) === 0 && near(k, s.bx, s.by, 7, 22)) return;
@@ -306,7 +343,7 @@ function build(w: World, p: Player, s: AiState): void {
   }
   /* More production when metal piles up */
   const lines = land + air + num('lodenice') + num('pristav');
-  if ((p.metal > 500 + lines * 120 || inc > lines * 15 + 8) && lines < 16) {
+  if ((p.metal > 500 + lines * 120 || inc > lines * 15 + 8) && lines < K.lines) {
     const wantAir = st === 3 ? 0.65 : st === 1 ? 0.2 : 0.3;
     if (s.naval && num('lodenice') + num('pristav') === 0 && inc > 24) { if (dock(w, p, s, go)) return; }
     if (T > 150 && air < lines * wantAir && near('letiste', s.bx, s.by, 6, 17)) return;
@@ -314,6 +351,7 @@ function build(w: World, p: Player, s: AiState): void {
   }
   if (s.naval && inc > 50 && morph('lodenice', 'pristav', 1)) return;
   /* No ore left: melt slag */
+  if (p.inc > K.rich || K.keep) return;
   if (t2 && p.metal > 500 && spare + coming > 60 && inc > 34 && num('tavirna') < 8) { if (near('tavirna', s.bx, s.by, 6, 19)) return; }
   if (t2 && p.metal > 900 && num('tavirna') < 8 && spare + coming < 60 && near('parni', s.bx, s.by, 6, 19)) return;
 }
@@ -388,6 +426,9 @@ function produce(w: World, p: Player, s: AiState): void {
     if (flies(e)) airV += e.def.cost;
     if (e.def.key === 'cvrcek') scouts++;
   }
+  const K = SKILL[s.diff];
+  // Easier opponents do not outgrow the player: they wait until he has something to fight with.
+  if (K.keep && army > Math.max(K.base * (1.6 + w.tick / TPS / 300), s.foe * K.keep)) return;
   for (const e of f) {
     if (e.q.length >= 2 || e.morph >= 0) continue;
     if (e.rx < 0 || dist(e.rx, e.ry, s.fx, s.fy) > 3) w.apply(p.id, [C.Rally, Math.round(s.fx * 8), Math.round(s.fy * 8), e.id]);
@@ -413,7 +454,7 @@ function produce(w: World, p: Player, s: AiState): void {
       else if (d.key === 'jezek') v = (have.jezek ?? 0) < (s.style === 2 ? 4 : 2) && army > 1800 ? 0.8 : 0;
       else if (d.key === 'namraza') v = (have.namraza ?? 0) * 1500 < army && army > 2200 ? 1.2 : 0;
       else if (d.key === 'lisaj') v = (have.lisaj ?? 0) < (s.style === 3 ? 5 : 2) && army > 3000 ? 1 : 0;
-      else if (d.key === 'petarda') v = (have.petarda ?? 0) * d.cost < army * (s.style === 1 ? 0.12 : 0.06) ? 0.9 : 0;
+      else if (d.key === 'petarda') v = s.diff > 0 && (have.petarda ?? 0) * d.cost < army * (s.style === 1 ? 0.12 : 0.06) ? 0.9 : 0;
       else if (d.key === 'uhor') v = w.ents.some(o => o.team !== p.team && o.seen & (1 << p.team) && (o.def.nav === Nav.Naval || o.def.nav === Nav.Hover)) ? 1.1 : 0.12;
       else {
         const q = DPS[d.id];
@@ -421,9 +462,9 @@ function produce(w: World, p: Player, s: AiState): void {
         for (let a = 0; a < 5; a++) if (a !== Arm.Build) o += frac[a] * q[a];
         o += q[Arm.Build] * 0.12;
         v = Math.sqrt((o / d.cost) * 5) * Math.sqrt((d.hp / d.cost) * 0.3);
-        if (d.weapons[0].min > 0) v *= arty > army * 0.24 ? 0.05 : 1.7;
+        if (d.weapons[0].min > 0) v *= arty > army * K.arty ? (K.keep ? 0 : 0.05) : 1.7;
         // Air only pays off against what cannot shoot back.
-        if (d.nav === Nav.Air) v *= s.style === 3 ? 1.5 : 1;
+        if (d.nav === Nav.Air) v *= airV > army * K.air ? 0 : s.style === 3 ? 1.5 : 1;
         if (d.key === 'blecha') v *= p.pop > p.cap * 0.55 ? 0.15 : s.style === 1 ? 0.85 : 0.6;
         if (d.key === 'cvrcek') v = scouts < 2 || (s.style === 1 && T < 300 && scouts < 7) ? v * 1.3 : v * 0.25;
         if (d.weapons[0].tgt === Tgt.Air) v = aaV < army * ((s.style === 1 ? 0.12 : 0.07) + frac[4] * (s.style === 1 ? 1 : 0.8)) ? 2.6 : 0.03;
@@ -439,7 +480,6 @@ function produce(w: World, p: Player, s: AiState): void {
     let r = w.rng.next() * sum;
     for (const [id, v] of opt) { r -= v; if (r <= 0) { w.apply(p.id, [C.Produce, id, 1, e.id]); break; } }
   }
-  void airV;
 }
 
 /* ───────────── War ───────────── */
@@ -504,8 +544,20 @@ function command(w: World, p: Player, s: AiState): void {
     const full = p.pop > p.cap * 0.88, home = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.15);
     let hm = 0;
     for (const e of home) hm += might(e);
-    const bigger = Math.max(s.need, s.style === 1 && manner(s) === 0 ? 1100 : 0) * (s.diff === 0 ? 0.6 : 1);
-    if (home.length >= 5 && (hm > bigger || full)) {
+    /* An easier opponent sends only as much as the player can take, and leaves him time in between. */
+    const K = SKILL[s.diff], most = K.push ? Math.max(K.base * (1 + s.atk * 0.3), s.foe * K.push) : 1e9;
+    const bigger = K.push ? Math.min(most * 0.8, s.need) : Math.max(s.need, s.style === 1 && manner(s) === 0 ? 1100 : 0);
+    if (K.push && (T < K.calm * TPS || T - s.t < K.rest * TPS)) { /* not yet */ }
+    else if (K.push && home.length >= 3 && hm >= bigger) {
+      const t = target(w, p, s, cx, cy), go: Ent[] = [];
+      let v = 0;
+      for (const e of home.sort((a, b) => a.def.cost - b.def.cost || a.id - b.id)) if (v + might(e) <= most) { v += might(e); go.push(e); }
+      if (t && go.length >= 3) {
+        s.mode = 1; s.t = T; s.tx = t[0]; s.ty = t[1]; s.atk++;
+        s.raid = [];
+        send(C.AMove, go, s.tx, s.ty);
+      }
+    } else if (!K.push && home.length >= 5 && (hm > bigger || full)) {
       const t = target(w, p, s, cx, cy);
       if (t) {
         const guard = Math.max(at(s, s.thr, t[0], t[1], 1), 150);
@@ -523,11 +575,11 @@ function command(w: World, p: Player, s: AiState): void {
     for (const e of front) a += might(e);
     for (const e of w.ents) if (e.team !== p.team && e.seen & bit && e.build >= 1 && dist(e.x, e.y, cx, cy) < RG * 1.3) b += might(e);
     for (const e of w.ents) if (e.team === p.team && e.owner !== p.id && !e.def.b && dist(e.x, e.y, cx, cy) < RG * 1.3) a += might(e);
-    if (front.length < 3 || (s.diff > 0 && b > a * (s.style === 1 ? 2.3 : 1.75))) {
+    if (front.length < 3 || (SKILL[s.diff].full && b > a * (s.style === 1 ? 2.3 : 1.75))) {
       s.mode = 2; s.t = T;
       send(C.Move, land, s.fx, s.fy);
     } else if (!known(w, p, s.tx, s.ty) || T - s.t > 150 * TPS) {
-      const t = target(w, p, s, cx, cy);
+      const t = s.atk <= SKILL[s.diff].hq ? null : target(w, p, s, cx, cy);
       if (t && T - s.t < 420 * TPS) { s.tx = t[0]; s.ty = t[1]; send(C.AMove, land, s.tx, s.ty); s.t = Math.max(s.t, T - 60 * TPS); }
       else { s.mode = 2; s.t = T; send(C.AMove, land, s.fx, s.fy); }
     } else {
@@ -536,7 +588,7 @@ function command(w: World, p: Player, s: AiState): void {
       const join = lost.filter(e => dist(e.x, e.y, cx, cy) < RG * 1.7);
       send(C.AMove, join, s.tx, s.ty);
       const fresh = lost.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.2);
-      if (fresh.length >= Math.max(8, out.length * 0.22)) send(C.AMove, fresh, s.tx, s.ty);
+      if (!SKILL[s.diff].push && fresh.length >= Math.max(8, out.length * 0.22)) send(C.AMove, fresh, s.tx, s.ty);
     }
   } else if (T - s.t > 12 * TPS) {
     const back = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.1).length;
@@ -544,14 +596,14 @@ function command(w: World, p: Player, s: AiState): void {
   }
 
   /* Careful players pull badly damaged heavy machines out. */
-  if (s.diff >= 2) {
+  if (SKILL[s.diff].full) {
     const hurt = land.filter(e => e.def.tier >= 2 && !e.def.giant && e.hp < e.hpm * 0.24 && T - e.hit < 40 && dist(e.x, e.y, s.bx, s.by) > 20);
     if (hurt.length) send(C.Move, hurt, s.bx, s.by + 4);
   }
 
   /* Raids on lonely mines */
   if (raid.length < s.raid.length) s.raid = ids(raid);
-  if (s.diff > 0 && T > s.raidT && s.def === 0) {
+  if (T > SKILL[s.diff].raid * TPS && T > s.raidT && s.def === 0) {
     s.raidT = T + (s.style === 1 ? 65 : 120) * TPS;
     const fast = land.filter(e => e.def.speed >= 2.7 && armed(e) && DPS[e.def.id][Arm.Build] > 5 && dist(e.x, e.y, s.fx, s.fy) < 14).slice(0, 6);
     if (fast.length >= 3) {
@@ -581,9 +633,10 @@ function command(w: World, p: Player, s: AiState): void {
   let am = 0;
   for (const e of strike) am += might(e);
   const ready = strike.filter(e => !e.orders.length);
-  if (hv === 0 && ready.length >= (s.style === 3 ? 4 : 5) && ready.length > strike.length * 0.6 && T > s.airT) {
+  const SK = SKILL[s.diff];
+  if (hv === 0 && s.diff > 0 && T > SK.calm * TPS * 1.4 && ready.length >= (s.style === 3 ? 4 : 5) && ready.length > strike.length * 0.6 && T > s.airT) {
     let best: Ent | null = null, bs = 0;
-    for (const e of w.ents) if (e.team !== p.team && e.def.b && e.known & bit && !e.def.wall) {
+    for (const e of w.ents) if (e.team !== p.team && e.def.b && e.known & bit && !e.def.wall && (e.def.key !== 'velitelstvi' || s.atk >= SK.hq)) {
       const aa = at(s, s.aa, e.x, e.y, 0);
       if (aa > am * 0.8) continue;
       let v = e.def.cost * (e.def.sup ? 2.4 : e.def.income > 0 || e.def.power > 0 ? 1.7 : 1) / (120 + aa) / (40 + dist(e.x, e.y, s.bx, s.by));
@@ -591,7 +644,9 @@ function command(w: World, p: Player, s: AiState): void {
       if (v > bs) { bs = v; best = e; }
     }
     if (best) {
-      s.airT = T + 25 * TPS;
+      s.airT = T + (25 + SK.rest * 0.6) * TPS;
+      // Less experienced pilots come in small flights.
+      if (SK.push) ready.length = Math.min(ready.length, s.diff === 1 ? 4 : 8);
       w.apply(p.id, [C.Attack, 0, best.id, ...ids(ready)]);
       for (const e of ready) w.apply(p.id, [C.Move, 1, Math.round(s.bx * 8), Math.round(s.by * 8), e.id]);
     }
@@ -606,14 +661,14 @@ function command(w: World, p: Player, s: AiState): void {
   }
 
   /* Navy patrols towards the enemy coast */
-  if (navy.length >= 3 && T % 3 === 0) {
+  if (navy.length >= 3 && T % 3 === 0 && T > SK.calm * TPS * 1.2) {
     const l = navy.filter(e => !e.orders.length), t = w.nav.nearest(s.ex, s.ey, Nav.Naval, p.team, 26, 2);
     if (t && l.length >= Math.min(6, navy.length * 0.7)) send(C.AMove, l, t.x, t.y);
   }
 
   /* Scouting */
   if (T > s.scoutT) {
-    s.scoutT = T + (s.diff > 1 ? 55 : 90) * TPS;
+    s.scoutT = T + (SKILL[s.diff].full ? 55 : 110) * TPS;
     const e = [...land, ...air].find(u => (u.def.key === 'cvrcek' || u.def.key === 'vazka') && !u.orders.length);
     const spots = w.map.sites;
     if (e) {
@@ -634,9 +689,10 @@ const known = (w: World, p: Player, x: number, y: number): boolean => {
 /** Most rewarding known enemy position for the land army. */
 function target(w: World, p: Player, s: AiState, cx: number, cy: number): [number, number] | null {
   let bs = 0, bx = s.ex, by = s.ey;
-  const bit = 1 << p.team;
+  const bit = 1 << p.team, soft = s.atk < SKILL[s.diff].hq;
+  if (soft) { const a = atan2(s.by - s.ey, s.bx - s.ex); bx += cos(a) * 15; by += sin(a) * 15; }
   for (const e of w.ents) {
-    if (e.team === p.team || !e.def.b || e.def.wall || !(e.known & bit)) continue;
+    if (e.team === p.team || !e.def.b || e.def.wall || !(e.known & bit) || (soft && e.def.key === 'velitelstvi')) continue;
     const th = at(s, s.thr, e.x, e.y, 0), d = dist(e.x, e.y, cx, cy);
     let v = (e.def.cost + 150) * (e.def.income > 0 ? 1.8 : e.def.builds.length ? 1.3 : 1) * (e.def.key === 'velitelstvi' ? 1.6 : 1);
     v /= (350 + th) * (28 + d);
@@ -678,7 +734,7 @@ function special(w: World, p: Player, s: AiState): void {
     }
     return [bx, by, bv];
   };
-  if (s.diff > 0) for (let i = 0; i < p.cards.length; i++) {
+  if (SKILL[s.diff].full || (s.diff === 2 && w.tick > 600 * TPS)) for (let i = 0; i < p.cards.length; i++) {
     const c = CARDS[p.cards[i]];
     if (!c.cd || p.cd[i] > 0) continue;
     const use = (x: number, y: number): void => w.apply(p.id, [C.Power, c.id, Math.round(x * 8), Math.round(y * 8)]);
