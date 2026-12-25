@@ -347,8 +347,9 @@ export function cardPick(offer, left, take, later) {
 }
 export function endPanel(q) {
     const { w } = q.s, surv = w.cfg.mode === 'preziti', ps = w.players.filter(p => p.kind !== 'horde'), t = clock(w.endAt / TPS), wave = w.horde?.wave ?? 0;
-    const title = surv ? 'Vydržel jsi do vlny ' + wave : q.win ? 'Vítězství' : 'Porážka';
-    const sub = surv ? (q.newBest ? 'Tvůj nový rekord, ' : 'Rekord je vlna ' + q.best + ', ') + 'čas ' + t : (q.win ? 'Poslední nepřátelské Velitelství padlo v čase ' : 'Tvoje Velitelství padlo v čase ') + t;
+    const us = ps.filter(p => p.team === q.s.team).length > 1;
+    const title = surv ? (wave ? (us ? 'Vydrželi jste do vlny ' : 'Vydržel jsi do vlny ') + wave : 'Konec před první vlnou') : q.win ? 'Vítězství' : 'Porážka';
+    const sub = surv ? (q.newBest ? 'Tvůj nový rekord, čas ' : q.best ? 'Rekord je vlna ' + q.best + ', čas ' : 'Čas ') + t : (q.win ? 'Poslední nepřátelské Velitelství padlo v čase ' : us ? 'Vaše poslední Velitelství padlo v čase ' : 'Tvoje Velitelství padlo v čase ') + t;
     const cols = [['Vyrobeno', p => num(p.st.made)], ['Ztraceno', p => num(p.st.lost)], ['Zničeno', p => num(p.st.killed)], ['Staveb', p => num(p.st.built)], ['Vytěženo', p => num(p.st.metal)]];
     const tb = h('table', '', h('thead', '', h('tr', '', h('th', '', 'Hráč'), ...cols.map(c => h('th', '', c[0])))), h('tbody', '', ...ps.map(p => { const d = h('span', 'dot'); d.style.background = css(COLORS[p.color].hex); return h('tr', '', h('td', '', d, p.name), ...cols.map(c => h('td', '', c[1](p)))); })));
     const acts = h('div', 'row', q.again && btn('go', q.again, h('span', '', surv ? 'Zkusit znovu' : 'Hrát znovu')), btn(q.again ? 'plain' : 'go', q.menu, h('span', '', 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště')));

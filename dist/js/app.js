@@ -467,7 +467,7 @@ class App {
     /* ───────────── Saving ───────────── */
     head(w, me) {
         const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
-        return { t: Date.now(), me, h: this.match?.s.hist, title: surv ? 'Přežití, vlna ' + (w.horde?.wave ?? 0) : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+        return { t: Date.now(), me, h: this.match?.s.hist, title: surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
     }
     autosave() {
         const m = this.match;
