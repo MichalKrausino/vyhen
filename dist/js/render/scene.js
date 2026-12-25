@@ -476,6 +476,31 @@ export class Scene {
     }
     /** Footsteps of giants for the sound engine: x, z, loudness. */
     steps = [];
+    extra = [];
+    /** Queue a machine standing at rest anywhere in space: portraits and menu scenes. */
+    still(key, team, x, h, z, yaw, heat = 0, spin = 0, ghost = 0) {
+        const M = model(key), ids = this.ids(key), A = this.mats, R = A[0], c = Math.cos(yaw), s = Math.sin(yaw);
+        this.root(R, x, h, z, yaw, 0, 0, 0);
+        const v = M.legs.length ? { feet: M.legs.map(l => { const X = x + l.fx * c - l.fz * s, Z = z + l.fx * s + l.fz * c; return { x: X, y: h, z: Z, sx: X, sy: h, sz: Z, tx: X, ty: h, tz: Z, t: 1, T: 1 }; }) } : null;
+        M.parts.forEach((q, i) => {
+            const o = i === 0 && q.k === 0 /* PK.Body */ ? R : A[i], pm = q.parent >= 0 ? A[q.parent] : R;
+            if (q.k === 0 /* PK.Body */) {
+                this.put(ids[i], R, team, heat, ghost, 0, 0, 0.3, 0, 1000);
+                return;
+            }
+            if (q.k === 6 /* PK.Leg1 */ || q.k === 7 /* PK.Leg2 */)
+                this.legPart(o, R, M, v, q.s, q.k === 6 /* PK.Leg1 */);
+            else if (q.k === 3 /* PK.SpinY */)
+                this.child(o, pm, q.x, q.y, q.z, 1, spin * q.s);
+            else if (q.k === 4 /* PK.SpinX */)
+                this.child(o, pm, q.x, q.y, q.z, 0, spin * q.s);
+            else if (q.k === 5 /* PK.SpinZ */)
+                this.child(o, pm, q.x, q.y, q.z, 2, spin * q.s);
+            else
+                this.child(o, pm, q.x, q.y, q.z, 1, 0);
+            this.put(ids[i], o, team, heat, ghost, 0, 0, 0.3, 0, 1000);
+        });
+    }
     /** Two-bone reach from hip to foot. */
     legPart(o, R, M, v, i, upper) {
         const l = M.legs[i], f = v.feet[i];
@@ -911,6 +936,19 @@ export class Scene {
                     r.disc(x, z, rng, 2, 0.95, 0.9, 0.78, 0.6, 0.07, 0.12);
                 r.grid = [x, z, 13, 1];
             }
+        if (V.plans)
+            for (const g of V.plans)
+                if (inside(g.x, g.y, 3)) {
+                    r.disc(g.x + g.def.w / 2, g.y + g.def.h / 2, g.def.w / 2, 3, 0.95, 0.85, 0.6, 0.42, 0.06);
+                }
+        if (V.marks)
+            for (const q of V.marks) {
+                const k = q.k === 1 ? [1.4, 0.3, 0.12] : q.k === 2 ? [1.2, 0.95, 0.4] : [0.55, 1.15, 0.7], f = 1 - q.t, g = Math.max(0.5, cam.dist * 0.022);
+                r.disc(q.x, q.y, g * (0.35 + f * 0.8), 0, k[0], k[1], k[2], f, 0.16, 0.12);
+                r.disc(q.x, q.y, g * 0.18, 1, k[0], k[1], k[2], f * 0.9, 0, 0.12);
+            }
+        for (const q of this.extra)
+            this.stillExtra(q);
         if (V.aim) {
             const k = V.aim.hostile ? [1.3, 0.3, 0.14] : [0.5, 1, 0.75];
             r.disc(V.aim.x, V.aim.y, V.aim.r, 2, k[0], k[1], k[2], 1, 0.1, 0.16);
@@ -919,6 +957,15 @@ export class Scene {
         for (const q of V.rally)
             r.disc(q.x, q.y, 0.7, 4, 0.95, 0.9, 0.75, 1, 0.1, 0.1);
         this.air(dt);
+    }
+    stillExtra(q) {
+        if (q.full) {
+            this.still(q.key, q.team, q.x, q.h, q.z, q.a, q.heat, q.spin ?? 0);
+            return;
+        }
+        const ids = this.ids(q.key), m = this.mats[43];
+        this.root(m, q.x, q.h, q.z, q.a, 0, 0, 0);
+        this.put(ids[0], m, q.team, q.heat, 0, 0, 0, 0.37, q.h, 1000, q.s);
     }
     /** Ash, dust or snow drifting past the camera. */
     air(dt) {

@@ -44,7 +44,13 @@ export interface View {
   dpr: number;
   bars: number;
   overlay: boolean;
+  /** Order markers: position, age 0..1, kind 0 move, 1 attack, 2 other. */
+  marks?: { x: number; y: number; t: number; k: number }[];
+  /** Ordered buildings that nobody started yet. */
+  plans?: { def: Def; x: number; y: number }[];
 }
+/** Free-standing model for menu scenes. */
+export interface Extra { key: string; x: number; z: number; h: number; a: number; s: number; heat: number; team: number; full?: boolean; spin?: number }
 
 export class Scene {
   w!: World;
@@ -336,6 +342,25 @@ export class Scene {
   /** Footsteps of giants for the sound engine: x, z, loudness. */
   steps: [number, number, number][] = [];
 
+  extra: Extra[] = [];
+
+  /** Queue a machine standing at rest anywhere in space: portraits and menu scenes. */
+  still(key: string, team: number, x: number, h: number, z: number, yaw: number, heat = 0, spin = 0, ghost = 0): void {
+    const M = model(key), ids = this.ids(key), A = this.mats, R = A[0], c = Math.cos(yaw), s = Math.sin(yaw);
+    this.root(R, x, h, z, yaw, 0, 0, 0);
+    const v = M.legs.length ? ({ feet: M.legs.map(l => { const X = x + l.fx * c - l.fz * s, Z = z + l.fx * s + l.fz * c; return { x: X, y: h, z: Z, sx: X, sy: h, sz: Z, tx: X, ty: h, tz: Z, t: 1, T: 1 }; }) } as unknown as Vis) : null;
+    M.parts.forEach((q, i) => {
+      const o = i === 0 && q.k === PK.Body ? R : A[i], pm = q.parent >= 0 ? A[q.parent] : R;
+      if (q.k === PK.Body) { this.put(ids[i], R, team, heat, ghost, 0, 0, 0.3, 0, 1000); return; }
+      if (q.k === PK.Leg1 || q.k === PK.Leg2) this.legPart(o, R, M, v!, q.s, q.k === PK.Leg1);
+      else if (q.k === PK.SpinY) this.child(o, pm, q.x, q.y, q.z, 1, spin * q.s);
+      else if (q.k === PK.SpinX) this.child(o, pm, q.x, q.y, q.z, 0, spin * q.s);
+      else if (q.k === PK.SpinZ) this.child(o, pm, q.x, q.y, q.z, 2, spin * q.s);
+      else this.child(o, pm, q.x, q.y, q.z, 1, 0);
+      this.put(ids[i], o, team, heat, ghost, 0, 0, 0.3, 0, 1000);
+    });
+  }
+
   /** Two-bone reach from hip to foot. */
   private legPart(o: Float32Array, R: Float32Array, M: Model, v: Vis, i: number, upper: boolean): void {
     const l = M.legs[i], f = v.feet![i];
@@ -560,9 +585,19 @@ export class Scene {
       if (rng > 1 && V.ghost.length === 1) r.disc(x, z, rng, 2, 0.95, 0.9, 0.78, 0.6, 0.07, 0.12);
       r.grid = [x, z, 13, 1];
     }
+    if (V.plans) for (const g of V.plans) if (inside(g.x, g.y, 3)) { r.disc(g.x + g.def.w / 2, g.y + g.def.h / 2, g.def.w / 2, 3, 0.95, 0.85, 0.6, 0.42, 0.06); }
+    if (V.marks) for (const q of V.marks) { const k: [number, number, number] = q.k === 1 ? [1.4, 0.3, 0.12] : q.k === 2 ? [1.2, 0.95, 0.4] : [0.55, 1.15, 0.7], f = 1 - q.t, g = Math.max(0.5, cam.dist * 0.022); r.disc(q.x, q.y, g * (0.35 + f * 0.8), 0, k[0], k[1], k[2], f, 0.16, 0.12); r.disc(q.x, q.y, g * 0.18, 1, k[0], k[1], k[2], f * 0.9, 0, 0.12); }
+    for (const q of this.extra) this.stillExtra(q);
     if (V.aim) { const k: [number, number, number] = V.aim.hostile ? [1.3, 0.3, 0.14] : [0.5, 1, 0.75]; r.disc(V.aim.x, V.aim.y, V.aim.r, 2, k[0], k[1], k[2], 1, 0.1, 0.16); r.disc(V.aim.x, V.aim.y, Math.min(1.1, V.aim.r * 0.3), 0, k[0], k[1], k[2], 0.9, 0.12, 0.16); }
     for (const q of V.rally) r.disc(q.x, q.y, 0.7, 4, 0.95, 0.9, 0.75, 1, 0.1, 0.1);
     this.air(dt);
+  }
+
+  private stillExtra(q: Extra): void {
+    if (q.full) { this.still(q.key, q.team, q.x, q.h, q.z, q.a, q.heat, q.spin ?? 0); return; }
+    const ids = this.ids(q.key), m = this.mats[43];
+    this.root(m, q.x, q.h, q.z, q.a, 0, 0, 0);
+    this.put(ids[0], m, q.team, q.heat, 0, 0, 0, 0.37, q.h, 1000, q.s);
   }
 
   /** Ash, dust or snow drifting past the camera. */

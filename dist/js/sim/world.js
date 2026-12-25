@@ -129,6 +129,29 @@ export class Player {
     has = (key) => this.cnt[KEY[key].id] > 0;
 }
 const GS = 2;
+/** Cells of a wall drawn from one point to another, without diagonal gaps. Shared with the placement preview. */
+export function wallLine(x, y, x1, y1) {
+    const cells = [], dx = Math.abs(x1 - x), dy = Math.abs(y1 - y), sx = x < x1 ? 1 : -1, sy = y < y1 ? 1 : -1;
+    let err = dx - dy;
+    for (let i = 0; i < 38; i++) {
+        cells.push([x, y]);
+        if (x === x1 && y === y1)
+            break;
+        if (err * 2 > -dy && (err * 2 >= dx - dy || dx >= dy) && x !== x1) {
+            err -= dy;
+            x += sx;
+        }
+        else if (y !== y1) {
+            err += dx;
+            y += sy;
+        }
+        else {
+            err -= dy;
+            x += sx;
+        }
+    }
+    return cells;
+}
 export class World {
     cfg;
     tick = 0;
@@ -979,24 +1002,7 @@ export class World {
                 const d = DEFS[c[2]];
                 if (!d || !d.wall || !this.allowed(p, d))
                     break;
-                const cells = [];
-                let x = c[3], y = c[4];
-                const x1 = c[5], y1 = c[6], dx = Math.abs(x1 - x), dy = Math.abs(y1 - y), sx = x < x1 ? 1 : -1, sy = y < y1 ? 1 : -1;
-                let err = dx - dy;
-                for (let i = 0; i < 38; i++) {
-                    cells.push([x, y]);
-                    if (x === x1 && y === y1)
-                        break;
-                    // No diagonal gaps: step along one axis at a time.
-                    if (err * 2 > -dy && (err * 2 >= dx - dy || dx >= dy) && x !== x1) {
-                        err -= dy;
-                        x += sx;
-                    }
-                    else {
-                        err += dx;
-                        y += sy;
-                    }
-                }
+                const cells = wallLine(c[3], c[4], c[5], c[6]);
                 for (const e of this.mine(pi, c, 7))
                     if (!e.def.b && e.def.builds.includes(d.key)) {
                         let q = c[1];

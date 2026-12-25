@@ -111,7 +111,7 @@ void main(){
   vec3 L=uSunC*nl*sh*clouds(vW.xz);
   vec3 e=c*(L+amb+vL*(.5+.7*hgt))+uSunC*sp*sh*nl;
   float glow=smoothstep(.2,-.42,vW.y)*uSlag; e+=c*vec3(3.2,.85,.18)*glow*(.6+.5*(1.-hgt));
-  e+=hot(d.g*(1.15-.55*hgt)*1.1);
+  e+=hot(d.g*(.98-.62*hgt)*.86);
   e=haze(e,vW);
   vec2 f=fow(vW.xz);
   if(uGrid.w>0.){ float gd=distance(vW.xz,uGrid.xy); vec2 g=abs(fract(vW.xz-.5)-.5)/fwidth(vW.xz); float li=1.-min(min(g.x,g.y),1.); e+=vec3(.5,.62,.6)*li*.16*uGrid.w*smoothstep(uGrid.z,uGrid.z*.35,gd); }
@@ -134,10 +134,10 @@ void main(){
     vec4 k=texture(uDet,vec3(p*.075+w+fl,3.)), k2=texture(uDet,vec3(p*.21-w*1.6-fl*1.7,3.)), n=texture(uDet,vec3(p*.03+fl*.5,0.));
     float crust=smoothstep(.3,.78,k.b*.62+k2.b*.34-.02+(n.a-.5)*1.5);
     float edge=smoothstep(.55,.02,dep);
-    float h=(1.-crust)*(.78+.3*sin(T*.7+n.a*14.))+edge*.42*(1.-crust*.6);
+    float ve=1.-abs(k.b-.5)*2., h=(1.-crust)*(.12+.5*k2.b*k2.b+.34*ve*ve+.1*sin(T*.7+n.a*14.))+edge*.34*(1.-crust*.6);
     vec3 nn=normalize(vec3((k.x-.5)*1.3+(k2.x-.5)*.6,1.,(k.y-.5)*1.3+(k2.y-.5)*.6));
     vec3 cr=vec3(.026,.02,.018)*(.6+k2.b)*(uSunC*max(dot(nn,uSun),0.)*shade(vW,vec3(0,1,0))+uSkyC*.8);
-    c=cr*crust+hot(.32+h*.92)*(1.-crust*.96)+vec3(.5,.09,.01)*(1.-crust)*.25;
+    c=cr*crust+hot(.25+h*.42)*(1.-crust*.96)+vec3(.5,.09,.01)*(1.-crust)*.25;
   } else {
     vec2 f1=vec2(T*.022,T*.013), f2=vec2(-T*.017,T*.02);
     vec2 a1=texture(uDet,vec3(p*.09+f1,0.)).xy-.5, a2=texture(uDet,vec3(p*.23+f2,1.)).xy-.5, a3=texture(uDet,vec3(p*.031+f2*.4,2.)).xy-.5;
@@ -201,9 +201,9 @@ void main(){
   float on=fA.w<-.5?.06:1.;
   if(em>0.) e+=(fl==3?hot(.5+.34*fli*em):vC.rgb*vC.rgb*3.6*em*fli)*on;
   // Forged steel: red-hot when new, embers in the holes when burning.
-  float heat=fA.y; if(heat>0.) e=mix(e,e*.3,min(heat*1.2,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
-  e+=hot(hole*dmg*(.5+.4*sin(uTime*3.+vO.x*9.+vO.y*7.)))*step(.45,dmg)*.6;
-  float cut=fB.w-vW.y; if(fB.w<900.) e+=hot(smoothstep(.34,0.,cut)*1.15+smoothstep(1.3,0.,cut)*.28);
+  float heat=fA.y; if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fB.z)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
+  float cold=abs(fA.x-10.)<.5?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*step(.45,dmg)*.8*cold;
+  float cut=fB.w-vW.y; if(fB.w<900.) e+=hot(smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24);
   e+=vec3(1.,.85,.6)*max(fA.w,0.)*.55;
   if(fA.z>.5){ float k=fA.z<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }
   if(uFlat>.5){ o=vec4(e,1); return; }
@@ -248,7 +248,7 @@ void main(){
     vec2 u=vU*.15+vec2(vF.y*.53,vF.y*.29-k*.12); float n=texture(uDet,vec3(u,1.)).a*.6+texture(uDet,vec3(u*2.3,2.)).b*.4;
     float b=smoothstep(1.,.05,r+(n-.5)*1.7)*(1.-k); c=hot(b*1.35*(1.-k*.55))*1.25; a=smoothstep(0.,.5,b)*.55*(1.-k); o=vec4(c*vC.rgb,a)*vC.a; return; }
   if(ty==2){ float b=exp(-r*r*4.5)-.011; b*=(1.-k)*(1.-k); o=vec4(vC.rgb*b,0.)*vC.a; return; } // glow
-  if(ty==3){ float b=smoothstep(1.,.0,abs(vU.x))*smoothstep(1.,.2,abs(vU.y))*(1.-k*k); o=vec4(vC.rgb*b*3.,0.)*vC.a; return; } // spark
+  if(ty==3){ float q=max(0.,1.-r*r), b=q*q*(1.-k)*(1.-k*k); o=vec4(vC.rgb*b*3.,0.)*vC.a; return; } // spark
   if(ty==4){ float w=mix(.32,.06,k), b=smoothstep(w,0.,abs(r-1.+w))*(1.-k)*(1.-k); o=vec4(vC.rgb*b,b*.12)*vC.a; return; } // shock ring
   if(ty==5){ float n=texture(uDet,vec3(vU*.2+vF.y,1.)).a; a=smoothstep(1.,.1,r+(n-.5)*1.3)*(1.-k)*smoothstep(0.,.2,k)*.55; c=vC.rgb*(uSunC*.42+uSkyC*.8); o=vec4(c*a,a)*vC.a; return; } // dust
   a=smoothstep(1.,.7,r)*(1.-k*k); o=vec4(vC.rgb*(uSunC*.4+uSkyC)*a,a)*vC.a; // speck
@@ -270,10 +270,10 @@ void main(){ vec2 q=aP*a0.z; float c=cos(a2.w),s=sin(a2.w); q=vec2(q.x*c-q.y*s,q
 export const GROUND_FS = `${HEAD}
 in vec2 vU; flat in vec4 vC, vP; in vec2 vX; out vec4 o; uniform float uTime; uniform sampler2D uFow; uniform vec2 uMap;
 void main(){ float r=length(vU), R=vP.x, t=vP.y; int k=int(vP.z+.5); float w=t/R, aa=fwidth(r)*1.2;
-  if(k==0){ float b=smoothstep(w+aa,w,abs(r-1.+w)); float in_=(1.-smoothstep(1.-w*2.,1.,r))*step(r,1.)*.1; float a=(b+in_)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.75); return; }   // selection ring
+  if(k==0){ w*=.62; float b=smoothstep(w+aa,w,abs(r-1.+w)); float in_=step(r,1.)*.05; float a=(b+in_)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.75); return; }   // selection ring
   if(k==1){ if(r>1.) discard; float b=exp(-r*r*4.)*(1.-r)*vC.a; o=vec4(vC.rgb*b*smoothstep(.2,.8,texture(uFow,vX/uMap).r),0.); return; }        // light pool
   if(k==2){ float an=atan(vU.y,vU.x); float d=step(.5,fract(an*R*.42+uTime*.35)); float b=smoothstep(w+aa,w,abs(r-1.+w))*(.35+.65*d); float f=step(r,1.)*(.045+.05*smoothstep(.5,1.,r)); float a=(b+f)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.6); return; } // dashed range
-  if(k==3){ vec2 q=abs(vU); float m=max(q.x,q.y); float b=smoothstep(1.-w-aa,1.-w,m)*step(m,1.); float a=(b*.9+.22*step(m,1.))*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.7); return; }   // cell square
+  if(k==3){ vec2 q=abs(vU); float m=max(q.x,q.y); float b=smoothstep(1.-w-aa,1.-w,m)*step(m,1.); float a=(b*.9+.09*step(m,1.))*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.7); return; }   // cell square
   if(k==4){ float q=fract(uTime*.9+vP.w), rr=1.-q*.62; float b=smoothstep(.09,.0,abs(r-rr))*(q)*(1.-q)*4.; float a=b*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.4); return; }  // order ping
   float s=abs(vU.x), y=vU.y; float ch=smoothstep(.16,.08,abs(s*.62+fract(y*2.-uTime*1.1)*.5-.42))*step(s,.72)*smoothstep(1.,.6,abs(y)); float a=ch*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.5); }`;
 /** Persistent marks painted into the map-space decal texture. */

@@ -566,4 +566,4 @@ const LET = {
 };
 for (const [k, seg] of Object.entries(LET))
     PROPS['let' + k] = m => { m.mat(M.steel); for (const [y0, z0, y1, z1] of seg)
-        bar(m, y0, z0, y1, z1, 0.17); };
+        bar(m, y0, -z0, y1, -z1, 0.17); };

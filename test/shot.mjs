@@ -7,7 +7,7 @@ export const root = path.resolve(import.meta.dirname, '..');
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 export const serve = (port, dir = root) => new Promise(ok => { const s = http.createServer((q, a) => { const f = path.join(dir, decodeURIComponent(new URL(q.url, 'http://x').pathname)); fs.readFile(f, (e, d) => { if (e) { a.writeHead(404); a.end(); } else { a.writeHead(200, { 'content-type': T[path.extname(f)] ?? 'application/octet-stream', 'cache-control': 'no-store' }); a.end(d); } }); }).listen(port, () => ok(s)); });
 export const launch = () => chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
-if (process.argv[2]) {
+if (process.argv[1].endsWith('shot.mjs') && process.argv[2]) {
   const port = 8100 + Math.floor(Math.random() * 800), s = await serve(port), b = await launch();
   const page = await (await b.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('[' + m.type() + ']', m.text().slice(0, 1500)); }); page.on('pageerror', e => console.log('[pageerror]', e.message.slice(0, 1500), e.stack?.split('\n').slice(1, 4).join(' | ')));

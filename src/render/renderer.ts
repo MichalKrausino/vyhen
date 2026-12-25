@@ -835,7 +835,7 @@ export class Renderer {
 }
 
 /** Neutral studio light for unit portraits. */
-const PORTRAIT: Look = { ...LOOKS[0], sun: [0.5, 0.75, 0.55], sunC: [1.25, 1.15, 1.0], sky: [0.34, 0.38, 0.44], gnd: [0.2, 0.17, 0.15], fog: [0.3, 0.3, 0.32] };
+const PORTRAIT: Look = { ...LOOKS[0], sun: [0.5, 0.75, 0.55], sunC: [2.1, 1.95, 1.7], sky: [0.5, 0.56, 0.62], gnd: [0.3, 0.26, 0.22], fog: [0.3, 0.3, 0.32] };
 
 /** Player colours, then 10 = burnt wreck, 11 = neutral. */
 const TEAM = new Float32Array(36);

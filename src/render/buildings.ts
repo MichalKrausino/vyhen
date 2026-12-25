@@ -512,4 +512,4 @@ const LET: Record<string, [number, number, number, number][]> = {
   E: [[0, -0.27, 1, -0.27], [0.03, -0.27, 0.03, 0.27], [0.5, -0.27, 0.5, 0.18], [0.97, -0.27, 0.97, 0.27]],
   N: [[0, -0.33, 1, -0.33], [0, 0.33, 1, 0.33], [1, -0.33, 0, 0.33], [1.36, -0.16, 1.16, 0], [1.16, 0, 1.36, 0.16]],
 };
-for (const [k, seg] of Object.entries(LET)) PROPS['let' + k] = m => { m.mat(M.steel); for (const [y0, z0, y1, z1] of seg) bar(m, y0, z0, y1, z1, 0.17); };
+for (const [k, seg] of Object.entries(LET)) PROPS['let' + k] = m => { m.mat(M.steel); for (const [y0, z0, y1, z1] of seg) bar(m, y0, -z0, y1, -z1, 0.17); };
