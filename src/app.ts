@@ -8,6 +8,7 @@ import { Match } from './play/match.js';
 import { Session, Solo, Source } from './play/session.js';
 import { Camera } from './render/camera.js';
 import { drawIcons } from './render/icons.js';
+import { Pace } from './render/pace.js';
 import { Renderer } from './render/renderer.js';
 import { Scene } from './render/scene.js';
 import { TPS } from './sim/defs.js';
@@ -40,7 +41,6 @@ class App implements Shell {
   private panel: HTMLElement | null = null;
   private dpr = 1;
   private last = 0;
-  private slow = 0; private fast = 0; private avg = 16;
   private saveT = 0;
   private hold = false;
   private cut: HTMLElement | null = null;
@@ -170,23 +170,11 @@ class App implements Shell {
   private touched = 0;
   /** Lower the internal resolution when frames take too long, raise it when there is room. */
   private pace(ms: number): void {
-    if (S.quality === 2 || ms > 250 || document.hidden || this.last < this.leave) return;
-    this.avg += (ms - this.avg) * 0.05;
-    if (this.avg > 21.5) { this.slow++; this.fast = 0; } else if (this.avg < 17.6) { this.fast++; this.slow = 0; } else this.slow = this.fast = 0;
-    if (this.slow > 45 && this.r.scale > 0.55) {
-      const d = this.drop;
-      if (d && d.n > 1 && this.avg > d.avg * 0.9) {
-        // Two steps down and no faster: the device saves power or the picture is not the cause. Keep it sharp.
-        this.r.scale = d.from; this.drop = null; this.leave = this.last + 240000;
-      } else {
-        this.drop = d ? { ...d, n: d.n + 1 } : { from: this.r.scale, avg: this.avg, n: 1 };
-        this.r.scale = Math.max(0.55, this.r.scale - 0.1);
-      }
-      this.slow = 0; this.avg = 18; this.size();
-    } else if (this.fast > 600 && this.r.scale < 1) { this.r.scale = Math.min(1, this.r.scale + 0.1); this.fast = 0; this.drop = null; this.size(); }
+    if (S.quality === 2 || document.hidden) return;
+    if (this.pacer?.of !== this.r) this.pacer = { of: this.r, p: new Pace(this.r.scale) };
+    if (this.pacer.p.frame(ms, this.last)) { this.r.scale = this.pacer.p.scale; this.size(); }
   }
-  private drop: { from: number; avg: number; n: number } | null = null;
-  private leave = 0;
+  private pacer: { of: Renderer; p: Pace } | null = null;
 
   /** While this window is covered the browser stops drawing. A match for two must go on, so a small worker keeps its pulse. */
   private pulse(): void {

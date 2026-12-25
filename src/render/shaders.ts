@@ -33,12 +33,13 @@ float shade(vec3 p, vec3 n){
   return s*.25;
 }
 vec3 veil(vec3 c, vec2 f){
+  if(min(f.x,f.y)>.885) return c;
   float v=smoothstep(.12,.88,f.x), e=smoothstep(.1,.85,f.y);
   float l=dot(c,vec3(.3,.55,.15));
   c=mix(mix(vec3(l),c,.45)*.3+uFogC*.012, c, v);
   return mix(uFogC*.028, c, e);
 }
-vec3 haze(vec3 c, vec3 p){ float d=distance(p,uEye); return mix(c,uFogC*.32,smoothstep(55.,330.,d)*.3); }
+vec3 haze(vec3 c, vec3 p){ vec3 q=p-uEye; float d=dot(q,q); return d<3600.?c:mix(c,uFogC*.32,smoothstep(55.,330.,sqrt(d))*.3); }
 `;
 
 const LIGHTS = `
@@ -157,17 +158,16 @@ void main(){
     c=mix(c,pc,k); hgt=mix(hgt,s.b,k); vec2 pn=(s.xy-.5)*1.5; n=normalize(mix(n,vec3(pn.x,1.,pn.y),k*.9)); }
   // Wear: tracks, scorch, heat.
   c=mix(c,c*vec3(.42,.4,.4),d.b*(.55+.4*hgt));
-  c=mix(c,vec3(.012,.0105,.0095)*(.6+hgt),clamp(d.r*(1.25-.5*hgt),0.,.94));
+  if(d.r>.003) c=mix(c,vec3(.012,.0105,.0095)*(.6+hgt),clamp(d.r*(1.25-.5*hgt),0.,.94));
   float wet=smoothstep(-.12,-.5,vW.y)*step(uSlag,.5); c*=1.-wet*.55;
   vec3 ar=air(vW.xz);
-  float ao=m.a*(.62+.45*hgt), sh=shade(vW,normalize(vN)), nl=max(dot(n,uSun),0.);
-  vec3 v=normalize(uEye-vW), hv=normalize(v+uSun);
-  float sp=pow(max(dot(n,hv),0.),mix(34.,80.,wet))*(.018+wet*.4+w.w*.03+w.z*.02);
+  float ao=m.a*(.62+.45*hgt), sh=shade(vW,normalize(vN)), nl=max(dot(n,uSun),0.), sun=nl*sh;
+  float sp=sun>.004?pow(max(dot(n,normalize(normalize(uEye-vW)+uSun)),0.),mix(34.,80.,wet))*(.018+wet*.4+w.w*.03+w.z*.02):0.;
   vec3 amb=mix(uGndC,uSkyC,n.y*.5+.5)*ao;
-  vec3 L=uSunC*nl*sh*ar.b;
-  vec3 e=c*(L+amb+vL*(.5+.7*hgt))+uSunC*sp*sh*nl;
-  float glow=smoothstep(.2,-.42,vW.y)*step(.5,uSlag); e+=c*uGlow*glow*(.6+.5*(1.-hgt));
-  e+=hot(d.g*(.98-.62*hgt)*.86);
+  vec3 L=uSunC*(sun*ar.b);
+  vec3 e=c*(L+amb+vL*(.5+.7*hgt))+uSunC*(sp*sun);
+  if(uSlag>.5&&vW.y<.2) e+=c*uGlow*(smoothstep(.2,-.42,vW.y)*(.6+.5*(1.-hgt)));
+  if(d.g>.003) e+=hot(d.g*(.98-.62*hgt)*.86);
   e=haze(e,vW);
   if(uGrid.w>0.){ float gd=distance(vW.xz,uGrid.xy); vec2 g=abs(fract(vW.xz-.5)-.5)/fwidth(vW.xz); float li=1.-min(min(g.x,g.y),1.); e+=vec3(.5,.62,.6)*li*.16*uGrid.w*smoothstep(uGrid.z,uGrid.z*.35,gd); }
   e=veil(e,ar.rg);
@@ -310,16 +310,15 @@ void main(){
   // Frozen: rime on everything that faces up, blue shade elsewhere.
   if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.66,.8,.92),ice*.62); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
   c*=c;
-  float dmg=fS.z; float hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9*step(.02,dmg));
-  float ao=vA*vA*.35+vA*.65, sh=shade(vW,n), nl=max(dot(n,uSun),0.);
-  vec3 h=normalize(v+uSun), f0=mix(vec3(.04),c,metal); float nh=max(dot(n,h),0.),nv=max(dot(n,v),.05);
-  vec3 F=f0+(1.-f0)*pow(1.-max(dot(h,v),0.),5.);
-  vec3 dif=c*(1.-metal*.72);
-  vec3 S=uSunC*nl*sh*vF.z;
-  vec3 rf=reflect(-v,n); vec3 env=mix(uGndC*.55,mix(uFogC*.85,uSkyC*1.9,smoothstep(0.,.7,rf.y)),smoothstep(-.25,.2,rf.y));
-  vec3 e=dif*(S+mix(uGndC,uSkyC,n.y*.5+.5)*ao+vL)+min(ggx(nh,max(rough,.16)),24.)*F*S*.25+env*(f0+(1.-rough)*.12*pow(1.-nv,3.))*ao*(1.-rough*.62);
+  float dmg=fS.z, hole=0.; if(dmg>=.02){ hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9); }
+  // Machines fill the screen in a big battle, so their light is the dearest part of the picture: no powers, gloss only in the sun.
+  float ao=vA*(vA*.35+.65), nl=max(dot(n,uSun),0.), sun=nl>0.?nl*shade(vW,n):0., nr=dot(n,v), nv=max(nr,.05), fr=1.-nv, f2=fr*fr, ry=2.*nr*n.y-v.y;
+  vec3 f0=mix(vec3(.04),c,metal), S=uSunC*(sun*vF.z);
+  vec3 env=mix(uGndC*.55,mix(uFogC*.85,uSkyC*1.9,smoothstep(0.,.7,ry)),smoothstep(-.25,.2,ry));
+  vec3 e=c*(1.-metal*.72)*(S+mix(uGndC,uSkyC,n.y*.5+.5)*ao+vL)+env*(f0+(1.-rough)*.12*f2*fr)*(ao*(1.-rough*.62));
+  if(sun>.004){ vec3 h=normalize(v+uSun); float hv=1.-max(dot(h,v),0.), h2=hv*hv; e+=S*(f0+(1.-f0)*(h2*h2*hv))*(min(ggx(max(dot(n,h),0.),max(rough,.16)),24.)*.25); }
   // A cool rim keeps machines apart from the ground and from each other.
-  e+=(uSkyC*.9+uSunC*.05)*pow(1.-nv,2.6)*(.35+.65*deck)*ao*.62;
+  e+=(uSkyC*.9+uSunC*.05)*(f2*(.41+.59*fr)*(.35+.65*deck)*ao*.62);
   float fli=1.;
   if(fl==3) fli=.72+.28*sin(uTime*7.+seed*40.+vO.x*5.)*sin(uTime*11.3+vO.z*7.);
   if(fl==4) fli=.35+.65*step(.32,fract(seed*7.3+floor(vO.x*2.1)*.37+floor(vO.z*2.3)*.61));
@@ -328,8 +327,8 @@ void main(){
   if(em>0.) e+=(fl==3?hot(.5+.34*fli*em):vC.rgb*vC.rgb*3.6*em*fli)*on;
   // Forged steel: red-hot when new, embers in the holes when burning.
   float heat=fH.x; if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
-  float cold=tm==10?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*step(.45,dmg)*.8*cold;
-  e+=vec3(1.,.85,.6)*fS.y*.55;
+  if(dmg>=.45){ float cold=tm==10?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*(.8*cold); }
+  if(fS.y>0.) e+=vec3(1.,.85,.6)*fS.y*.55;
 #ifdef CUT
   float cut=fC.y-vW.y; if(fC.y<900.) e+=hot(smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24);
   if(fC.x>.5){ float k=fC.x<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }
