@@ -50,3 +50,8 @@ Artefakt v Claude zůstává (slug 959ba30b-…), stejný dist/.
 Postup:
 1. Výběr strojů (kreslení prstem, filtry druhů, živý náhled, skupiny)  2. Větší armády (stropy, ekonomika, výroba)  3. Shader a materiály strojů + detaily
 4. Krajina: nové povrchy, rekvizity, nové krajiny a typy map  5. Nové UI (plechové panely)  6. Nové stroje a kolosy  7. Testy, vyvážení, výkon, nasazení
+
+Obtížnost (25. 12.: "i nejlehčí je moc těžká"): pět stupňů v jedné tabulce `SKILL` v sim/ai.ts, pro Přežití `EASE` v sim/survival.ts. Lehčí soupeři mají klid na začátku, strop příjmu a armády podle síly hráče a první útoky jen na okraje základny.
+Zkouška: `node test/novice.mjs diffs=0,1,2` (začátečník, jedno rozhodnutí za 7 s) a `who=learned` (už hru zná), s `mode=preziti` pro vlny; `test/trace.mjs` ukáže průběh po minutách.
+Cíl: Klidnou začátečník vyhraje vždy, Lehkou většinou, Střední je půl na půl pro toho, kdo hru zná.
+Stroje hráče bez rozkazu brání základnu samy (World.watch, idle v sim/orders.ts); rozkaz Držet to vypne.
