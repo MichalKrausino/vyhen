@@ -40,3 +40,13 @@ render/* (WebGL2) · ui/* · audio/* · net/* · app.ts
 - AI vs AI games finish; no personality wins > 70 % ; every unit type gets built and is useful.
 - Two clients stay in sync (hash) for a whole game with lag + drops.
 - No console errors. Every screen looks like a finished product.
+
+# Verze 2 (25. 12. 2026) – podle Michalových odpovědí
+Odpovědi: iPhone 50+ snímků; vadí mu VÝBĚR STROJŮ; líp má vypadat: stroje a stavby, krajina, menu a tlačítka; chce VĚTŠÍ ARMÁDY i VÍC DRUHŮ strojů; přidat nové stroje a kolosy, nové krajiny a mapy.
+Celá obrazovka: hotovo jako samostatná stránka https://michalkrausino.github.io/vyhen/ (repo MichalKrausino/vyhen, větev main = zdroj, větev web = stránka; `sh tools/deploy.sh "popis"`). iPhone: iOS 27.2, 402x874.
+Ve dvou mimo Claude: src/net/web.ts (kód místnosti, Supabase Realtime projekt Todo-app jen jako ústředna, pak WebRTC). Ukládání jen v zařízení (tak si vybral).
+Artefakt v Claude zůstává (slug 959ba30b-…), stejný dist/.
+
+Postup:
+1. Výběr strojů (kreslení prstem, filtry druhů, živý náhled, skupiny)  2. Větší armády (stropy, ekonomika, výroba)  3. Shader a materiály strojů + detaily
+4. Krajina: nové povrchy, rekvizity, nové krajiny a typy map  5. Nové UI (plechové panely)  6. Nové stroje a kolosy  7. Testy, vyvážení, výkon, nasazení
