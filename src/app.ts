@@ -19,7 +19,10 @@ import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h, icon, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
-import { Screens, Shell, cardPick, endPanel, help, news, overlay, restep, settings } from './ui/screens.js';
+import { overlay } from './ui/over.js';
+import { Screens, Shell, cardPick, endPanel, help, news, restep, settings } from './ui/screens.js';
+import { mine, next, pathPick, treePanel } from './ui/tree.js';
+import { PATH, Path, maskOf } from './sim/tree.js';
 import { DIFFS } from './ui/texts.js';
 import { S, onSettings, save, store } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
@@ -81,7 +84,7 @@ class App implements Shell {
   }
   /** Once after a big update, for those who have played before. */
   private news(): void {
-    const k = 'vyhen.novinky', now = '2', before = store.get('vyhen.nastaveni') !== null;
+    const k = 'vyhen.novinky', now = '3', before = store.get('vyhen.nastaveni') !== null;
     if (store.get(k) === now) return;
     store.set(k, now);
     if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }));
@@ -155,7 +158,7 @@ class App implements Shell {
     if (this.pair.active) this.pair.tick();
     if (this.match) this.match.frame(dt, this.dpr);
     else this.stage.frame(dt);
-    this.snd.tick(dt, this.sc.steps);
+    this.snd.tick(dt, this.sc.steps, this.match ? this.sc.show : undefined);
     this.r.render(this.cam, dt, true);
     if (!calm) this.pace(raw * 1000);
     if (this.bench) { this.benchBar!.style.transform = `scaleX(${this.bench.part.toFixed(3)})`; const q = this.bench.frame(raw * 1000, performance.now() - c0); if (q) this.benchEnd(q); return; }
@@ -272,6 +275,10 @@ class App implements Shell {
   waiting(): { name: string; go: () => void } | null { const g = this.pair.waiting(); return g ? { name: g.n, go: () => this.pair.rejoin() } : null; }
 
   start(cfg: MatchCfg, guided = false): void {
+    // Alone against the computer only the directions opened so far come up; the newest one for certain.
+    const me = cfg.slots[0], race = me.race ?? 0, fresh = PATH[S.fresh];
+    cfg = { ...cfg, slots: [{ ...me, paths: maskOf(mine(race, S.dirs).map(q => q.key)), first: fresh?.race === race ? fresh.id : undefined }, ...cfg.slots.slice(1)] };
+    if (S.fresh) { S.fresh = ''; save(); }
     this.lastCfg = cfg;
     this.lesson = guided;
     this.play(new World(cfg), 0, new Solo(0));
@@ -290,7 +297,7 @@ class App implements Shell {
     const old = this.match, me = s.me;
     if (keep) { old?.dispose(); this.ui.replaceChildren(); s.hooks.length = 0; }
     this.match = new Match(s, this.r, this.cam, this.sc, this.P, this.cv, {
-      pause: () => this.pause(), pick: () => this.pick(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t, me, (x, z) => { const m = q.map; const i = Math.floor(z) * m.w + Math.floor(x); return this.sc.open || q.fog.vis[t][i] > 0; }), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
+      pause: () => this.pause(), pick: () => this.pick(), path: () => this.path(), tree: () => this.tree(), over: t => this.over(t), sound: (q, t) => this.snd.events(q, t, me, (x, z) => { const m = q.map; const i = Math.floor(z) * m.w + Math.floor(x); return this.sc.open || q.fog.vis[t][i] > 0; }), beep: k => this.snd.ui(k), click: () => this.click(), wake: () => this.snd.wake(),
     });
     this.ui.append(this.match.hud.root);
     if (keep && old) this.match.like(old);
@@ -348,13 +355,50 @@ class App implements Shell {
     const end = (): void => { if (stop) m.s.paused = false; this.closePanel(); };
     this.show(cardPick(m.s.p.offer, m.s.p.pick, id => { m.s.send([C.Card, id]); this.snd.ui('stavba'); end(); }, () => { this.click(); end(); }));
   }
+  /** Choice of a direction of development. */
+  path(): void {
+    const m = this.match;
+    if (!m || !m.s.p.draw.length) return;
+    const stop = S.autopause && m.s.src.solo;
+    if (stop) m.s.paused = true;
+    const end = (): void => { if (stop) m.s.paused = false; this.closePanel(); };
+    this.click();
+    this.show(pathPick(m.s, this.P, {
+      take: id => { m.s.send([C.Path, id]); this.snd.ui('stavba'); end(); m.hud.setTab('vyvoj', true); },
+      redraw: () => { this.click(); m.s.send([C.Redraw]); m.s.nudge(); },
+      later: () => { this.click(); end(); },
+    }));
+  }
+  /** The whole tree. */
+  tree(): void {
+    const m = this.match;
+    if (!m || m.over) return;
+    const stop = S.autopause && m.s.src.solo;
+    if (stop) m.s.paused = true;
+    const end = (): void => { if (stop) m.s.paused = false; this.closePanel(); };
+    this.click();
+    const o = treePanel(m.s, this.P, {
+      start: (t, a) => { m.s.send([C.Dev, t, a]); this.snd.ui('stavba'); end(); },
+      stop: () => { this.click(); m.s.send([C.Dev, -1]); m.s.nudge(); },
+      path: () => { end(); this.path(); },
+      close: () => { this.click(); end(); },
+    }, m.hud.foesKnown());
+    o.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); } });
+    o.addEventListener('pointerdown', e => { if (e.target === o) end(); });
+    this.show(o);
+  }
   private over(team: number): void {
     const m = this.match!;
     if (m.s.src.solo) this.cloud.drop(); else this.pair.dropSave();
     if (m.s.w.cfg.mode === 'preziti') { const n = m.s.w.horde?.wave ?? 0; this.newBest = n > (S.best.preziti ?? 0); if (this.newBest) { S.best.preziti = n; save(); } }
     this.wonTeam = team;
+    // Every battle that was really fought opens one more direction.
+    const w = m.s.w, race = m.s.p.race, a = next(race, S.dirs);
+    this.opened = a && (w.cfg.mode === 'preziti' ? (w.horde?.wave ?? 0) >= 5 : w.tick > 180 * TPS) ? a : null;
+    if (this.opened) { S.dirs = [...S.dirs, this.opened.key]; S.fresh = this.opened.key; save(); }
     setTimeout(() => { if (this.match === m) this.finish(); }, 2600);
   }
+  private opened: Path | null = null;
   private newBest = false;
   private wonTeam = -1;
   private finish(): void {
@@ -366,7 +410,7 @@ class App implements Shell {
       step: m.s.src.solo && c && !this.lesson && to >= 0 && to < DIFFS.length ? {
         diff: to, go: () => { this.click(); const k = surv ? 'preziti' : 'bitva'; S.last[k] = { ...(S.last[k] as object | undefined), diff: to }; save(); this.start(restep(c, to)); },
       } : null,
-      win, draw: false, s: m.s, best: S.best.preziti ?? 0, newBest: this.newBest,
+      opened: this.opened, win, draw: false, s: m.s, best: S.best.preziti ?? 0, newBest: this.newBest,
       again: m.s.src.solo && this.lastCfg ? () => { this.click(); this.start({ ...this.lastCfg!, map: { ...this.lastCfg!.map } }); } : null,
       menu: () => { this.click(); this.menu(); }, look: () => { this.click(); this.closePanel(); },
     }));

@@ -16,6 +16,8 @@ import type { Session } from './session.js';
 export interface MatchHooks {
   pause(): void;
   pick(): void;
+  path(): void;
+  tree(): void;
   over(team: number): void;
   sound(w: World, team: number): void;
   beep(k: string): void;
@@ -33,7 +35,7 @@ export class Match {
   guide: Guide | null = null;
 
   constructor(readonly s: Session, readonly r: Renderer, readonly cam: Camera, readonly sc: Scene, P: Portraits, cv: HTMLCanvasElement, readonly hk: MatchHooks) {
-    const w = s.w, p = s.p, hq = w.ents.find(e => e.owner === s.me && e.def.key === 'velitelstvi');
+    const w = s.w, p = s.p, hq = w.ents.find(e => e.owner === s.me && e.def.hq);
     sc.open = false;
     sc.extra = [];
     sc.setWorld(w);
@@ -44,7 +46,7 @@ export class Match {
     this.ctl = new Control(s, cam, this.rig, sc);
     this.ctl.beep = k => hk.beep(k);
     this.hud = new Hud(s, this.ctl, this.rig, sc, P, {
-      pause: () => hk.pause(), pick: () => hk.pick(), click: () => hk.click(),
+      pause: () => hk.pause(), pick: () => hk.pick(), path: () => hk.path(), tree: () => hk.tree(), click: () => hk.click(),
       speed: () => { s.speed = s.speed === 1 ? 1.5 : s.speed === 1.5 ? 2 : s.speed === 2 ? 0.5 : 1; hk.click(); },
     });
     this.input = new Input(cv, this.ctl, {

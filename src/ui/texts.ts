@@ -14,12 +14,11 @@ export const TABS: readonly { k: string; name: string; ic: IconName }[] = [
   { k: 'eko', name: 'Zdroje', ic: 'kov' },
   { k: 'vyroba', name: 'Výroba', ic: 'dilna' },
   { k: 'obrana', name: 'Obrana', ic: 'vez' },
-  { k: 'zbrane', name: 'Zbraně', ic: 'raketa' },
+  { k: 'vyvoj', name: 'Vývoj', ic: 'strom' },
 ];
 
 export const CARD_IC: Record<string, IconName> = {
-  palba: 'cil', vysadek: 'raketa', emp: 'proud', opravy: 'oprava', druzice: 'oko', stit: 'drzet', nalet: 'letadlo', ocel: 'tank', hlavne: 'vez', motor: 'rychle', vrty: 'kov',
-  serie: 'dilna', beton: 'drzet', srot: 'rozebrat', dalka: 'cil', generatory: 'proud', kolos: 'hvezda', kridla: 'letadlo', veterani: 'hvezda', stavari: 'stavba',
+  palba: 'cil', vysadek: 'raketa', emp: 'proud', opravy: 'oprava', druzice: 'oko', stit: 'drzet', nalet: 'letadlo',
 };
 export const CARD_SHORT: Record<string, string> = { palba: 'Přepad', vysadek: 'Výsadek', emp: 'Puls', opravy: 'Opravy', druzice: 'Družice', stit: 'Štít', nalet: 'Nálet' };
 

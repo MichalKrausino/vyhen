@@ -1,0 +1,3 @@
+#!/bin/sh
+# A frozen copy of the build for long measurements in the background: sh tools/snap.sh name, then run /tmp/snap-name/test/…
+d=/tmp/snap-$1; mkdir -p "$d"; cp -r dist test package.json "$d"/; echo "$d"

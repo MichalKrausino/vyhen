@@ -24,11 +24,15 @@ export interface Settings {
   /** Last used match set-up, so that a rematch is one tap away. */
   last: Record<string, unknown>;
   best: Record<string, number>;
+  /** Directions of development that may come up in a battle against the computer; more open after every finished battle. */
+  dirs: string[];
+  /** The one opened last: the next battle surely offers it. */
+  fresh: string;
 }
 const KEY = 'vyhen.nastaveni';
 const DEF: Settings = {
   name: '', color: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, batch: 5, shake: true, edge: false,
-  autopause: true, guided: false, last: {}, best: {},
+  autopause: true, guided: false, last: {}, best: {}, dirs: [], fresh: '',
 };
 export const store = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },

@@ -410,6 +410,8 @@ void main(){ float r=length(vU), R=vP.x, t=vP.y; int k=int(vP.z+.5); float w=t/R
   if(k==2){ float an=atan(vU.y,vU.x); float d=step(.5,fract(an*R*.42+uTime*.35)); float b=smoothstep(w+aa,w,abs(r-1.+w))*(.35+.65*d); float f=step(r,1.)*(.045+.05*smoothstep(.5,1.,r)); float a=(b+f)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.6); return; } // dashed range
   if(k==3){ vec2 q=abs(vU); float m=max(q.x,q.y); float b=smoothstep(1.-w-aa,1.-w,m)*step(m,1.); float a=(b*.9+.09*step(m,1.))*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.7); return; }   // cell square
   if(k==4){ float q=fract(uTime*.9+vP.w), rr=1.-q*.62; float b=smoothstep(.09,.0,abs(r-rr))*(q)*(1.-q)*4.; float a=b*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.4); return; }  // order ping
+  if(k==5){ float an=atan(vU.x,-vU.y)/6.2831853+.5; float b=smoothstep(w+aa,w,abs(r-1.+w)); float a=b*(.16+.84*step(an,vP.w))*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.7); return; }  // progress around a circle
+  if(k==6){ if(r>1.) discard; float b=smoothstep(w+aa,w,abs(r-1.+w)), c=smoothstep(w*.8+aa,w*.8,abs(r-1.+vP.w))*step(.02,1.-vP.w); float s6=smoothstep(.45,.55,abs(fract((vU.x+vU.y)*R*.55-uTime*.5)-.5)*2.); float a=min(1.,b+c*.9+.14+.24*s6)*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a*(1.+(b+c)*1.6),a); return; }  // danger, closing in
   float s=abs(vU.x), y=vU.y; float ch=smoothstep(.16,.08,abs(s*.62+fract(y*2.-uTime*1.1)*.5-.42))*step(s,.72)*smoothstep(1.,.6,abs(y)); float a=ch*vC.a; if(a<.004) discard; o=vec4(vC.rgb*a,a*.5); }`;
 
 /** Persistent marks painted into the map-space decal texture. */
@@ -440,11 +442,19 @@ void main(){ vec3 c=s(vec2(0))*.25+(s(vec2(-1,-1))+s(vec2(1,-1))+s(vec2(-1,1))+s
 export const UP_FS = `${HEAD}
 in vec2 vU; out vec4 o; uniform sampler2D uT; uniform vec2 uE; uniform float uK;
 void main(){ vec3 c=texture(uT,vU).rgb*4.; c+=(texture(uT,vU+vec2(-1,0)*uE).rgb+texture(uT,vU+vec2(1,0)*uE).rgb+texture(uT,vU+vec2(0,-1)*uE).rgb+texture(uT,vU+vec2(0,1)*uE).rgb)*2.; c+=texture(uT,vU+vec2(-1,-1)*uE).rgb+texture(uT,vU+vec2(1,-1)*uE).rgb+texture(uT,vU+vec2(-1,1)*uE).rgb+texture(uT,vU+vec2(1,1)*uE).rgb; o=vec4(c/16.*uK,1); }`;
-export const COMP_FS = `${HEAD}
+const comp = (storm: boolean): string => `${HEAD}
 in vec2 vU; out vec4 o; uniform sampler2D uT, uB; uniform float uExp, uTime, uBl, uVig; uniform vec3 uTint; uniform vec4 uWhite;
+${storm ? 'uniform sampler2DArray uDet; uniform vec4 uPan, uHaze; uniform float uStorm;' : ''}
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-void main(){ vec3 c=texture(uT,vU).rgb+texture(uB,vU).rgb*uBl; vec2 q=vU-.5; c*=1.-dot(q,q)*uVig; c=c*uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.02); c=mix(c,c*c*(3.-2.*c),.22); c=mix(c,uWhite.rgb,uWhite.a);
+void main(){ vec3 c=texture(uT,vU).rgb+texture(uB,vU).rgb*uBl; vec2 q=vU-.5; c*=1.-dot(q,q)*uVig; c=c*uExp*uTint; c=aces(c); c=pow(c,vec3(1./2.2)); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.02); c=mix(c,c*c*(3.-2.*c),.22);
+${storm ? `  // Banks of sand, snow or mist race over the ground: three layers of noise fixed to the map, each with its own wind.
+  vec2 p=uPan.xy+q*uPan.zw; float t=uTime;
+  float n1=texture(uDet,vec3(p*vec2(.011,.016)+vec2(-t*.05,t*.006),1.)).a, n2=texture(uDet,vec3(p*vec2(.02,.055)+vec2(-t*.17,t*.02),1.)).a, n3=texture(uDet,vec3(p*vec2(.045,.24)+vec2(-t*.5,0.),1.)).a;
+  float hz=smoothstep(.34,.72,n1)*.55+smoothstep(.42,.8,n2)*.4+smoothstep(.52,.9,n3)*.3+dot(q,q)*.5; c=mix(c,uHaze.rgb*(.8+.35*n2),clamp(hz,0.,1.)*uStorm*uHaze.a);` : ''}
+  c=mix(c,uWhite.rgb,uWhite.a);
   float n=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453); o=vec4(c+(n-.5)/170.,l); }`;
+export const COMP_FS = comp(false);
+export const STORM_FS = comp(true);
 export const FXAA_FS = `${HEAD}
 in vec2 vU; out vec4 o; uniform sampler2D uT; uniform vec2 uE;
 float L(vec3 c){ return dot(c,vec3(.299,.587,.114)); }

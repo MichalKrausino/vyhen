@@ -19,6 +19,7 @@ export class Sound {
   music: Music | null = null;
   private fight = 0;
   private sun: { s: AudioBufferSourceNode; g: GainNode } | null = null;
+  private wind: { s: AudioBufferSourceNode; g: GainNode } | null = null;
   private wantMode: 'titul' | 'hra' | 'ticho' = 'titul';
 
   constructor(readonly cam: Camera) {
@@ -65,7 +66,7 @@ export class Sound {
   sleep(): void { if (this.ctx?.state === 'running') void this.ctx.suspend(); }
 
   /** Called every frame: prepare more sounds, let the music follow the fight. */
-  tick(dt: number, steps: readonly [number, number, number][]): void {
+  tick(dt: number, steps: readonly [number, number, number][], show?: { gloom: number; cues: { k: string; x: number; z: number; v: number }[] }): void {
     if (!this.ctx) return;
     for (let i = 0; i < 2 && this.todo.length; i++) {
       const [k, v] = this.todo.shift()!, a = RECIPES[k].make(v), b = this.ctx.createBuffer(1, a.length, RATE);
@@ -77,6 +78,11 @@ export class Sound {
     this.fight = Math.max(0, this.fight - dt * 0.055);
     if (this.music) this.music.heat = Math.min(1, 0.16 + this.fight);
     for (const [x, z, k] of steps) this.play('krok', x, z, k, 0.9 + Math.random() * 0.2);
+    if (show) {
+      for (const q of show.cues) if (q.k === 'hrom') this.play('hrom', this.cam.x, this.cam.z, q.v * (0.5 + Math.random() * 0.4), 0.8 + Math.random() * 0.3, 1.2); else this.play('svist', q.x, q.z, 1, 1, 0.12);
+      show.cues.length = 0;
+      this.blow(show.gloom);
+    }
   }
 
   /** Play something in the world. Returns quietly when it would not be heard. */
@@ -114,7 +120,7 @@ export class Sound {
     this.sunAt(sun);
     for (let i = 0; i < w.evN; i++) {
       const e = w.ev[i], x = e.x, z = e.y, mine = e.o === me;
-      const see = e.k === EK.Nuke || e.k === EK.Launch || mine || lit(x, z);
+      const see = e.k === EK.Nuke || e.k === EK.Launch || e.k === EK.Weather || e.k === EK.Drop || e.k === EK.Lab || mine || lit(x, z);
       if (!see) continue;
       switch (e.k) {
         case EK.Shot: {
@@ -158,6 +164,14 @@ export class Sound {
         case EK.Intercept: this.ui('vybuch2', 0.8, 0.8); break;
         case EK.Quake: this.play('zem', x, z, 1.5); break;
         case EK.Level: if (mine) this.ui('povyseni', 0.9); break;
+        case EK.Offer: if (mine) this.ui('povyseni', 0.7, 1.12); break;
+        case EK.Path: if (mine) { this.ui('vlna', 0.6, 1.3); this.ui('hotovo', 0.8, 0.75); } break;
+        case EK.Drop: if (e.b) this.play('vybuch1', x, z, 0.7, 0.8); else this.ui('radio', 0.7, 1, 1); break;
+        case EK.Found: this.play('hotovo', x, z, mine ? 1 : 0.6, 1.3); break;
+        case EK.Lab: if (e.a === team) this.ui('jadro', 0.9); else if (e.b === team) this.ui('stitdolu', 0.6, 0.8); break;
+        case EK.Weather: if (e.b === 0) this.ui('sirena', 0.34, e.a === 1 ? 0.8 : 1.1, 2); break;
+        case EK.Vein: this.play('zem', x, z, 1, 1.2); break;
+        case EK.Heat: this.ui('vlna', 0.8, 0.7); break;
         case EK.Wave: this.ui('vlna', 1, e.b === KOLOS ? 0.7 : 1); break;
         case EK.Weld: this.play('svar', x, z, 0.8, 1, 0.11); break;
         case EK.Salvage: this.play('svar', x, z, 0.8, 0.7, 0.13); break;
@@ -171,6 +185,14 @@ export class Sound {
     if (guns) this.fight = Math.min(0.85, this.fight + guns * 0.0045);
   }
 
+  /** Wind of a storm. */
+  private blow(k: number): void {
+    const c = this.ctx!, b = this.bufs.get('vitr')?.[0];
+    if (k > 0.03 && !this.wind && b) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(this.fx); s.start(); this.wind = { s, g }; }
+    if (!this.wind) return;
+    if (k > 0.03) this.wind.g.gain.setTargetAtTime(RECIPES.vitr.vol * k, c.currentTime, 0.4);
+    else { const q = this.wind; this.wind = null; q.g.gain.setTargetAtTime(0, c.currentTime, 0.3); q.s.stop(c.currentTime + 1.5); }
+  }
   private sunAt(p: { x: number; y: number } | null): void {
     if (!p) { this.sunOff(); return; }
     const b = this.bufs.get('slunce')?.[0], c = this.ctx!;

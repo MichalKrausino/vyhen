@@ -39,11 +39,11 @@ export const KOLOS = WAVES.length - 1;
 const BREAK = 62;
 /** Survival by difficulty: size of waves, seconds before the first one, extra pause, how much later heavy kinds and more gates come, and when machines start to harden. */
 export const EASE: readonly { size: number; first: number; gap: number; late: number; hard: number }[] = [
-  { size: 0.3, first: 260, gap: 45, late: 2, hard: 40 },
-  { size: 0.52, first: 190, gap: 24, late: 1.5, hard: 32 },
-  { size: 0.75, first: 145, gap: 12, late: 1.2, hard: 28 },
-  { size: 1.15, first: 115, gap: 2, late: 1, hard: 24 },
-  { size: 1.8, first: 110, gap: 0, late: 1, hard: 22 },
+  { size: 0.44, first: 260, gap: 40, late: 2, hard: 32 },
+  { size: 0.76, first: 190, gap: 22, late: 1.5, hard: 26 },
+  { size: 1.05, first: 145, gap: 12, late: 1.2, hard: 23 },
+  { size: 1.5, first: 115, gap: 2, late: 1, hard: 20 },
+  { size: 2.2, first: 110, gap: 0, late: 1, hard: 18 },
 ];
 /** Metal value of a wave. Grows with what a decent economy can put up in the same time. */
 const grow = (n: number): number => 200 * n + 54 * n * n + 3.1 * n * n * n;

@@ -2,7 +2,7 @@
 import { DEFS, KEY, TPS } from '../dist/js/sim/defs.js';
 import { COSTS, RACES, nextRow } from '../dist/js/sim/tree.js';
 export const C = { Move: 1, AMove: 2, Attack: 4, Build: 7, Produce: 8, Morph: 10, Card: 15, Path: 17, Dev: 18 };
-const FIGHT = d => !d.b && !d.wild && d.weapons.length && !d.weapons[0].kami;
+const FIGHT = d => !d.b && !d.wild && d.weapons.length && !d.weapons[0].kami && !d.weapons[0].emp;
 
 /** What both of them need to know about their base. */
 function look(w, p, st) {

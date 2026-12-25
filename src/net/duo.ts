@@ -62,7 +62,7 @@ export class Duo {
   onChange: () => void = () => {};
 
   constructor(readonly sh: DuoShell) {
-    this.q = { kind: 'spolu', biome: 0, shape: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, ...(S.last.dva as Partial<DuoSetup> | undefined) };
+    this.q = { kind: 'spolu', biome: 0, shape: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, events: true, ...(S.last.dva as Partial<DuoSetup> | undefined) };
     this.q.seed = roll();
   }
 
@@ -356,6 +356,7 @@ export class Duo {
       seg('Zásoby kovu na začátku', [{ v: 500, name: '500' }, { v: 900, name: '900' }, { v: 2500, name: '2\u00a0500' }, { v: 8000, name: '8\u00a0000' }], () => q.metal, v => { q.metal = v; send(); }),
       !surv && seg('Velikost armád', [{ v: 0, name: 'Menší' }, { v: 1, name: 'Velké' }, { v: 2, name: 'Obří' }], () => q.army, v => { q.army = v; send(); }),
       toggle('Mlha války', 'Vidíte jen tam, kde máte stroje nebo stavby.', () => q.fog, v => { q.fog = v; send(); }),
+      toggle('Dění na mapě', 'Zásilky z oběžné dráhy, laboratoře, bouře a meteority.', () => q.events, v => { q.events = v; send(); }),
     ));
     form.addEventListener('pointerup', () => setTimeout(send, 60));
     body.append(form);

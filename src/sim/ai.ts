@@ -25,8 +25,10 @@ export interface Skill {
   mines: number; lines: number; towers: number;
   /** Largest share of aircraft and of artillery in the army. */
   air: number; arty: number;
-  /** Stops growing its economy at this income per second. */
+  /** Stops growing its economy at this income per second, and never gets more than a quarter above it. */
   rich: number;
+  /** Seconds after which it slowly runs out of breath, so that no battle on an easy level drags on. */
+  tire: number;
   /** Earliest seconds of the four steps of development, and its speed. */
   steps: readonly number[]; wit: number;
   /** What it goes for on the map: 1 laboratories, 2 supplies too. */
@@ -37,16 +39,18 @@ export interface Skill {
   sup: boolean; raid: number; full: boolean;
 }
 export const SKILL: readonly Skill[] = [
-  { rate: 0.5, slow: 3.5, calm: 600, rest: 210, push: 0.25, base: 260, keep: 0.3, mines: 6, lines: 2, towers: 0.3, air: 0.08, arty: 0.08, rich: 34, steps: [300, 720, 1500, 1e9], wit: 0.6, greed: 0, hq: 7, sup: false, raid: 1e9, full: false },
-  { rate: 0.7, slow: 2.6, calm: 390, rest: 150, push: 0.42, base: 420, keep: 0.5, mines: 9, lines: 3, towers: 0.5, air: 0.16, arty: 0.14, rich: 60, steps: [200, 480, 960, 1800], wit: 0.7, greed: 1, hq: 5, sup: false, raid: 1e9, full: false },
-  { rate: 0.75, slow: 1.9, calm: 270, rest: 130, push: 0.48, base: 520, keep: 0.56, mines: 10, lines: 4, towers: 0.55, air: 0.2, arty: 0.16, rich: 74, steps: [140, 340, 720, 1260], wit: 0.8, greed: 2, hq: 3, sup: true, raid: 600, full: false },
-  { rate: 0.95, slow: 1.4, calm: 160, rest: 45, push: 1.1, base: 900, keep: 1.5, mines: 24, lines: 9, towers: 0.9, air: 0.5, arty: 0.22, rich: 260, steps: [60, 200, 460, 840], wit: 1, greed: 2, hq: 2, sup: true, raid: 260, full: true },
-  { rate: 1.15, slow: 1, calm: 0, rest: 0, push: 0, base: 0, keep: 0, mines: 40, lines: 16, towers: 1, air: 1, arty: 0.24, rich: 1e9, steps: [0, 0, 0, 0], wit: 1.15, greed: 2, hq: 1, sup: true, raid: 0, full: true },
+  { rate: 0.5, slow: 3.5, calm: 600, rest: 210, push: 0.25, base: 260, keep: 0.3, mines: 6, lines: 2, towers: 0.3, air: 0.08, arty: 0.08, rich: 34, tire: 1080, steps: [300, 720, 1500, 1e9], wit: 0.6, greed: 0, hq: 7, sup: false, raid: 1e9, full: false },
+  { rate: 0.7, slow: 2.6, calm: 390, rest: 150, push: 0.42, base: 420, keep: 0.5, mines: 9, lines: 3, towers: 0.5, air: 0.16, arty: 0.14, rich: 60, tire: 1320, steps: [200, 480, 960, 1800], wit: 0.7, greed: 1, hq: 5, sup: false, raid: 1e9, full: false },
+  { rate: 0.75, slow: 1.9, calm: 270, rest: 130, push: 0.48, base: 520, keep: 0.56, mines: 10, lines: 4, towers: 0.55, air: 0.2, arty: 0.16, rich: 80, tire: 1680, steps: [140, 340, 720, 1260], wit: 0.8, greed: 2, hq: 3, sup: true, raid: 600, full: false },
+  { rate: 0.95, slow: 1.4, calm: 160, rest: 45, push: 1.1, base: 900, keep: 1.5, mines: 24, lines: 9, towers: 0.9, air: 0.5, arty: 0.22, rich: 260, tire: 0, steps: [60, 200, 460, 840], wit: 1, greed: 2, hq: 2, sup: true, raid: 260, full: true },
+  { rate: 1.15, slow: 1, calm: 0, rest: 0, push: 0, base: 0, keep: 0, mines: 40, lines: 16, towers: 1, air: 1, arty: 0.24, rich: 1e9, tire: 0, steps: [0, 0, 0, 0], wit: 1.15, greed: 2, hq: 1, sup: true, raid: 0, full: true },
 ];
 
 /** A partner of a human does not hold back for the enemy's sake; only its economy follows the level. */
-const MATE: readonly Skill[] = SKILL.map(k => ({ ...k, push: 0, keep: 0, hq: 0, lines: Math.max(4, k.lines), air: Math.max(0.3, k.air), arty: 0.24 }));
+const MATE: readonly Skill[] = SKILL.map(k => ({ ...k, push: 0, keep: 0, tire: 0, hq: 0, lines: Math.max(4, k.lines), air: Math.max(0.3, k.air), arty: 0.24 }));
 const skill = (s: AiState): Skill => (s.mate ? MATE : SKILL)[s.diff];
+/** Strength left in a long battle, 1 to 0.15. */
+const breath = (w: World, K: Skill): number => (K.tire ? clamp(1 - (w.tick / TPS - K.tire) / 1000, 0.15, 1) : 1);
 /** How many attacks only bite at the edges of a base. */
 const edge = (s: AiState): number => { const n = skill(s).hq; return n ? n + (s.crowd - 1) * 1.5 : 0; };
 
@@ -430,7 +434,7 @@ function produce(w: World, p: Player, s: AiState): void {
   // They do not save either, otherwise a beaten army would be back within a minute.
   if (K.keep) p.metal = Math.min(p.metal, 1600 + p.inc * 25);
   // Easier opponents do not outgrow the player: they wait until he has something to fight with.
-  if (K.keep && army > Math.max(K.base * (1.6 + w.tick / TPS / 300), s.foe * K.keep)) return;
+  if (K.keep && army > Math.max(K.base * (1.6 + w.tick / TPS / 300), s.foe * K.keep) * breath(w, K)) return;
   // Rich and nearly full: leave room for what is worth it.
   const big = p.cnt[KEY.kolosarna.id] > 0 && p.metal > 3500, room = p.cap - p.pop - (big ? 24 : 0), pick = p.metal > 5000 && p.pop > p.cap * 0.7;
   for (const e of f) {
@@ -552,7 +556,7 @@ function command(w: World, p: Player, s: AiState): void {
     let hm = 0;
     for (const e of home) hm += might(e);
     /* An easier opponent sends only as much as the player can take, and leaves him time in between. */
-    const K = skill(s), most = K.push ? Math.max(K.base * (1 + s.atk * 0.3), s.foe * K.push) : 1e9;
+    const K = skill(s), most = K.push ? Math.max(K.base * (1 + s.atk * 0.3), s.foe * K.push) * breath(w, K) : 1e9;
     const bigger = K.push ? Math.min(most * 0.8, s.need) : Math.max(s.need, s.style === 1 && manner(s) === 0 ? 1100 : 0);
     if (K.push && (T < K.calm * TPS || T - s.t < K.rest * (0.4 + 0.6 * s.crowd) * TPS)) { /* not yet */ }
     else if (K.push && home.length >= 3 && hm >= bigger) {

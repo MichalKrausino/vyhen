@@ -1,5 +1,4 @@
 // Touch, mouse, trackpad and keyboard. Turns gestures into camera moves and calls on Control.
-import { KEY } from '../sim/defs.js';
 import { S } from '../ui/settings.js';
 import type { Control, OrderKind } from './control.js';
 
@@ -362,7 +361,7 @@ export class Input {
       case 'KeyH': c.hold(); break;
       case 'KeyF': c.nextIdle(); break;
       case 'Space': e.preventDefault(); this.hk.alertJump(); break;
-      case 'Home': { const q = c.w.ents.find(o => c.mine(o) && o.def === KEY.velitelstvi); if (q) c.rig.jump(q.x, q.y); break; }
+      case 'Home': { const q = c.w.ents.find(o => c.mine(o) && o.def.hq); if (q) c.rig.jump(q.x, q.y); break; }
       case 'Equal': case 'NumpadAdd': c.rig.zoom(0.8, (this.cv.width / 2), this.cv.height / 2); break;
       case 'Minus': case 'NumpadSubtract': c.rig.zoom(1.25, this.cv.width / 2, this.cv.height / 2); break;
     }

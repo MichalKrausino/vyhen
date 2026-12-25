@@ -55,6 +55,8 @@ export class Kit {
 
 export const BUILD: Record<string, (k: Kit, d: Def) => void> = {};
 export const PROPS: Record<string, Fn> = {};
+/** Things with moving parts that are not in the list of machines. */
+export const KITS: Record<string, (k: Kit) => void> = {};
 
 const cache = new Map<string, Model>();
 export function model(key: string): Model {
@@ -62,6 +64,7 @@ export function model(key: string): Model {
   if (!m) {
     const d = DEFS.find(q => q.key === key) ?? null, k = new Kit(d);
     if (d) (BUILD[key] ?? BUILD.fallback)(k, d);
+    else if (KITS[key]) KITS[key](k);
     else k.body(PROPS[key]);
     m = k.done();
     cache.set(key, m);

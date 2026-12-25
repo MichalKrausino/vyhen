@@ -64,6 +64,16 @@ export class Session {
     this.alpha = Math.min(1, this.acc);
   }
 
+  /** Carry out what was just ordered although the game is paused. One tick passes. */
+  nudge(): void {
+    if (!this.src.solo || !this.paused) return;
+    const c = this.src.take(this.w);
+    if (!c) return;
+    this.w.step(c);
+    this.src.done(this.w);
+    for (const f of this.hooks) f(this.w);
+  }
+
   private sample(): void {
     const w = this.w, v = w.players.map(() => 0);
     for (const e of w.ents) v[e.owner] += e.def.cost * (e.def.b ? e.build : 1);

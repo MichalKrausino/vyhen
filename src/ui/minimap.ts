@@ -2,6 +2,7 @@
 import { COLORS, LOOKS, css, rgb } from '../render/looks.js';
 import type { Camera } from '../render/camera.js';
 import { GameMap, LIQ_Y } from '../sim/map.js';
+import { HK } from '../sim/events.js';
 import type { World } from '../sim/world.js';
 
 /** Terrain picture, k pixels per cell. */
@@ -71,6 +72,7 @@ export class Minimap {
       this.fog.getContext('2d')!.putImageData(this.fd, 0, 0);
       g.drawImage(this.fog, 0, 0, n, n);
     }
+    if (w.life) this.life(g, k, q, known);
     /* Everybody: buildings as squares, machines as dots, giants large */
     for (const pass of [0, 1]) for (const e of w.ents) {
       if (e.def.b !== (pass === 0) || (!open && !(e.seen & bit) && !(e.def.b && e.known & bit))) continue;
@@ -90,6 +92,22 @@ export class Minimap {
     g.stroke();
     this.pings = this.pings.filter(p => this.time - p.t < 3.2);
     for (const p of this.pings) { const a = (this.time - p.t) % 0.8 / 0.8; g.strokeStyle = p.c; g.globalAlpha = 1 - a; g.lineWidth = 2 * q; g.beginPath(); g.arc(p.x * k, p.y * k, (3 + a * 12) * q, 0, 7); g.stroke(); g.globalAlpha = 1; }
+  }
+
+  /** Laboratories, supplies and places to keep away from. */
+  private life(g: CanvasRenderingContext2D, k: number, q: number, known: (x: number, y: number) => boolean): void {
+    const L = this.w.life!, beat = 0.55 + 0.45 * Math.sin(this.time * 6);
+    for (const l of L.labs) if (known(l.x, l.y)) {
+      const p = this.w.players.find(o => o.team === l.team), s = 4.2 * q;
+      g.beginPath(); g.moveTo(l.x * k, l.y * k - s); g.lineTo(l.x * k + s, l.y * k); g.lineTo(l.x * k, l.y * k + s); g.lineTo(l.x * k - s, l.y * k); g.closePath();
+      g.fillStyle = p ? COL[p.color] : '#8b97a0'; g.fill(); g.strokeStyle = '#fff4dc'; g.lineWidth = 1.2 * q; g.stroke();
+    }
+    for (const d of L.drops) { const s = 2.8 * q; g.fillStyle = `rgb(255 196 84 / ${d.t > 0 ? beat : 1})`; g.fillRect(d.x * k - s, d.y * k - s, s * 2, s * 2); g.fillStyle = '#5a2c04'; g.fillRect(d.x * k - s, d.y * k - q * 0.6, s * 2, q * 1.2); g.fillRect(d.x * k - q * 0.6, d.y * k - s, q * 1.2, s * 2); }
+    const h = L.now;
+    if (!h || h.k === HK.Storm) return;
+    g.fillStyle = `rgb(255 84 44 / ${beat})`;
+    if (h.k === HK.Meteors) { for (let i = 0; i < h.pts.length; i += 3) if (h.pts[i + 2] > -h.t) { g.beginPath(); g.arc(h.pts[i] * k, h.pts[i + 1] * k, 1.9 * q, 0, 7); g.fill(); } }
+    else if (h.t > 0) for (let i = 0; i < h.pts.length; i += 2) { g.strokeStyle = h.k === HK.Vein ? `rgb(255 226 173 / ${beat})` : g.fillStyle; g.lineWidth = 1.6 * q; g.beginPath(); g.arc(h.pts[i] * k, h.pts[i + 1] * k, 4.5 * q, 0, 7); g.stroke(); }
   }
 }
 const COL = COLORS.map(c => css(c.hex));

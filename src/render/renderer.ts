@@ -35,6 +35,10 @@ export class Renderer {
   look: Look = LOOKS[0];
   time = 0;
   white = 0;
+  /** Darkness of a storm, 0 to 1, and a flash of lightning that fades by itself. */
+  gloom = 0; flash = 0;
+  /** Colour of what a storm carries and how thick it is. */
+  haze: [number, number, number, number] = [0.8, 0.6, 0.45, 0.8];
   private P: Record<string, Prog> = {};
   private empty: WebGLVertexArrayObject;
   private det!: WebGLTexture;
@@ -106,6 +110,7 @@ export class Renderer {
     mk('down', S.QUAD_VS, S.DOWN_FS);
     mk('up', S.QUAD_VS, S.UP_FS);
     mk('comp', S.QUAD_VS, S.COMP_FS);
+    mk('boure', S.QUAD_VS, S.STORM_FS);
     mk('fxaa', S.QUAD_VS, S.FXAA_FS);
     mk('over', S.OVER_VS, S.OVER_FS);
     for (const [k, f] of wait) this.P[k] = f();
@@ -508,10 +513,12 @@ export class Renderer {
     gl.uniformMatrix4fv(u.uVP, false, vp);
     if (u.uEye) gl.uniform3fv(u.uEye, cam.eye);
     if (u.uSun) { const s = L.sun, l = Math.hypot(...s); gl.uniform3f(u.uSun, s[0] / l, s[1] / l, s[2] / l); }
-    if (u.uSunC) gl.uniform3fv(u.uSunC, L.sunC);
-    if (u.uSkyC) gl.uniform3fv(u.uSkyC, L.sky);
-    if (u.uGndC) gl.uniform3fv(u.uGndC, L.gnd);
-    if (u.uFogC) gl.uniform3fv(u.uFogC, L.fog);
+    // A storm takes most of the sun, thickens the haze and leaves a flat light in the colour of what it carries.
+    const G = this.gloom, F = this.flash * G, s1 = 1 - G * 0.8 + F * 1.1, k1 = 1 - G * 0.26 + F * 1.3, g1 = G * 0.3, c = L.sunC, y = L.sky, f = L.fog;
+    if (u.uSunC) gl.uniform3f(u.uSunC, c[0] * s1, c[1] * s1, c[2] * s1);
+    if (u.uSkyC) gl.uniform3f(u.uSkyC, y[0] * k1 + f[0] * g1 * 0.3, y[1] * k1 + f[1] * g1 * 0.3, y[2] * k1 + f[2] * g1 * 0.3);
+    if (u.uGndC) gl.uniform3f(u.uGndC, L.gnd[0] * k1, L.gnd[1] * k1, L.gnd[2] * k1);
+    if (u.uFogC) gl.uniform3f(u.uFogC, f[0] * (1 + g1), f[1] * (1 + g1), f[2] * (1 + g1));
     if (u.uTime) gl.uniform1f(u.uTime, this.time);
     if (u.uShOn) gl.uniform1f(u.uShOn, this.shOn ? 1 : 0);
     if (u.uSM) gl.uniformMatrix4fv(u.uSM, false, this.shM);
@@ -645,6 +652,7 @@ export class Renderer {
     const gl = this.gl;
     if (gl.isContextLost()) { this.lost = true; return; }
     this.stats.draws = this.stats.tris = 0;
+    this.flash = Math.max(0, this.flash - dt * 4.5);
     if (this.gdirty) this.uploadGeo();
     this.uploadInst();
     this.decals(dt);
@@ -797,7 +805,14 @@ export class Renderer {
     gl.disable(gl.BLEND);
 
     /* Tone mapping and edges */
-    p = this.use('comp');
+    p = this.use(this.gloom > 0.01 ? 'boure' : 'comp');
+    if (this.gloom > 0.01) {
+      const h = this.haze, w = cam.w / cam.scale;
+      this.tex(0, this.det, p.u.uDet, gl.TEXTURE_2D_ARRAY);
+      gl.uniform4f(p.u.uPan, cam.x, cam.z, w, (-w * cam.h) / cam.w * 1.25);
+      gl.uniform4f(p.u.uHaze, h[0], h[1], h[2], h[3]);
+      gl.uniform1f(p.u.uStorm, this.gloom);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.ldrF);
     gl.viewport(0, 0, this.iw, this.ih);
     this.tex(6, this.hdr, p.u.uT);

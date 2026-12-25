@@ -7,6 +7,7 @@ import { CARDS } from '../sim/doctrine.js';
 import { SUN_R, SUN_T } from '../sim/supers.js';
 import type { Camera } from './camera.js';
 import { Fx } from './fx.js';
+import { Happen } from './happen.js';
 import { iconOf } from './icons.js';
 import { Model, PK, model } from './kit.js';
 import './units.js';
@@ -77,6 +78,7 @@ export interface Extra { key: string; x: number; z: number; h: number; a: number
 export class Scene {
   w!: World;
   fx: Fx;
+  readonly show = new Happen(this);
   private vis = new Map<number, Vis>();
   private mid = new Map<string, number[]>();
   private props: Prop[] = [];
@@ -120,6 +122,7 @@ export class Scene {
     this.fx.dustC = [s[0], s[1], s[2]];
     this.fx.smokeC = [0.05 + k[0] * 0.6, 0.045 + k[1] * 0.6, 0.042 + k[2] * 0.6];
     this.scatter();
+    this.show.reset();
     // A tile of bare rock colour for the loose stones.
     for (const e of w.ents) this.look(e).heat = 0;
   }
@@ -131,7 +134,7 @@ export class Scene {
     this.soft.clear();
     let q = S * 7 + 11;
     const rnd = (): number => { q = (Math.imul(q, 1103515245) + 12345) & 0x7fffffff; return q / 0x7fffffff; };
-    const busy = [...map.ores.map(o => ({ ...o, r: 2.2 })), ...map.vents.map(o => ({ ...o, r: 2.6 })), ...map.spawns.map(o => ({ ...o, r: 7 }))];
+    const busy = [...map.ores.map(o => ({ ...o, r: 2.2 })), ...map.vents.map(o => ({ ...o, r: 2.6 })), ...map.spawns.map(o => ({ ...o, r: 7 })), ...(this.w.life?.labs ?? []).map(o => ({ x: o.x, y: o.y, r: 3.6 }))];
     const free = (x: number, z: number, k = 1): boolean => !busy.some(b => (b.x - x) ** 2 + (b.y - z) ** 2 < b.r * b.r * k);
     const add = (key: string, x: number, z: number, s: number, sink = 0, a = rnd() * 6.28): void => {
       const p: Prop = { ids: this.ids(key), x, z, h: this.r.sample(x, z) - sink, a, s, sh: BIG.has(key) ? 1 : 0.8 + rnd() * 0.5, r: s, occ: false, flat: 0, tip: TIP.has(key), rad: BIG.has(key) ? s * 3.4 : key[0] === 's' ? s * 1.6 : s };
@@ -178,8 +181,14 @@ export class Scene {
       if (X < 2 || Z < 2 || X > n - 2 || Z > n - 2 || nav.liq[c] || nav.slope[c] > 0.3 || nav.clr[0][c] < 2 || !free(X, Z, 1.5) || Math.min(fx, fz) > 5) continue;
       const v = rnd(); if (v < 0.42) add('lampa', X, Z, 0.95 + rnd() * 0.2, 0, along ? Math.PI * 1.5 : Math.PI); else if (v < 0.6) add('auto', X - (along ? 0 : 1.6), Z - (along ? 1.6 : 0), 0.95, 0.02, (along ? 0 : 1.57) + (rnd() - 0.5) * 0.7);
     }
-    for (const o of map.ores) this.props.push({ ids: this.ids('ore'), x: o.x, z: o.y, h: this.r.sample(o.x, o.y), a: rnd() * 6.28, s: 1.02, sh: 1, r: 0.9, occ: false, flat: 0, tip: false, rad: 1.1 });
+    for (const o of map.ores) this.addOre(o.x, o.y, rnd() * 6.28).s = 1.02;
     for (const o of map.vents) this.props.push({ ids: this.ids('vent'), x: o.x, z: o.y, h: this.r.sample(o.x, o.y), a: rnd() * 6.28, s: 1.1, sh: 1, r: 1.2, occ: false, flat: 0, tip: false, rad: 1.4 });
+  }
+  /** Ore on a vein. It starts small, the caller lets it grow. */
+  addOre(x: number, z: number, a = x * 2.4): Prop {
+    const p: Prop = { ids: this.ids('ore'), x, z, h: this.r.sample(x, z), a, s: 0.05, sh: 1, r: 0.9, occ: false, flat: 0, tip: false, rad: 1.1 };
+    this.props.push(p);
+    return p;
   }
   /** Decorations that heavy machines run over, by cell. */
   private soft = new Map<number, Prop[]>();
@@ -206,7 +215,7 @@ export class Scene {
   sees(e: Ent, team: number): boolean {
     return this.open || (e.seen & (1 << team)) !== 0 || (e.def.b && (e.known & (1 << team)) !== 0);
   }
-  private lit(team: number, x: number, z: number): boolean {
+  lit(team: number, x: number, z: number): boolean {
     if (this.open) return true;
     const w = this.w.map.w, X = Math.floor(x), Z = Math.floor(z);
     return X < 0 || Z < 0 || X >= w || Z >= this.w.map.h || this.w.fog.vis[team][Z * w + X] > 0;
@@ -580,6 +589,7 @@ export class Scene {
           break;
         }
         case EK.Rank: if (seen) { const q = w.byId[e.id]; if (q) for (let k = 0; k < 10; k++) r.emit(6, x + (Math.random() - 0.5), h + 0.3, z + (Math.random() - 0.5), 0, 1.6 + Math.random(), 0, 0.9, 0.05, 0.03, 3, 2.2, 0.7, 0.5, 0, 0); } break;
+        case EK.Vein: case EK.Weather: case EK.Drop: case EK.Found: case EK.Lab: this.show.event(e); break;
         default: break;
       }
     }
@@ -653,6 +663,7 @@ export class Scene {
 
     this.shots(a, dt, T, inside);
     this.zones(a, dt, T, inside);
+    this.show.frame(a, dt, T, inside);
 
     for (const k of fx.chunks) { this.root(m, k.x, k.y, k.z, k.a, Math.sin(k.b) * 2, Math.cos(k.b) * 2, k.b); this.put(k.mesh, m, 10, Math.max(0, k.heat * (1 - k.t / 2.2)), 0, 0, 0, k.b, 0, 1000, k.s * Math.min(1, (3.4 - k.t) * 2)); }
 
@@ -692,7 +703,7 @@ export class Scene {
   /** Ash, dust or snow drifting past the camera. */
   private air(dt: number): void {
     const k = this.r.look.air, c = this.cam;
-    if (k === 2 || c.dist > 62) return;
+    if (k === 2 || c.dist > 62 || this.show.gloom > 0.4) return;
     const n = (k === 3 ? 60 : k === 1 ? 26 : 12) * dt;
     for (let i = 0; i < n || Math.random() < n - i; i++) {
       if (i > n) break;

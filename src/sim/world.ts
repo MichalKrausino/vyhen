@@ -189,6 +189,8 @@ export class Player {
   m: Mods = baseMods();
   alive = true;
   rate = 1;
+  /** Highest income, given by the difficulty. */
+  top = 1e9;
   cnt: Uint16Array = new Uint16Array(DEFS.length);
   /** Including unfinished buildings and queued production. */
   all: Uint16Array = new Uint16Array(DEFS.length);
@@ -305,6 +307,7 @@ export class World {
       if (s.kind === 'ai') {
         p.rate = SKILL[s.diff].rate;
         p.wit = SKILL[s.diff].wit;
+        if (SKILL[s.diff].keep && !SKILL[s.diff].full) p.top = SKILL[s.diff].rich * 1.25;
         p.ai = newAi(this, p, s.diff, s.style);
       }
     }
@@ -656,7 +659,7 @@ export class World {
         p.inc += e.def.income * p.rate * (e.def.power < 0 ? p.eff : 1) * (e.def.site === Site.Ore ? p.m.ore : 1);
       }
     }
-    for (const p of this.players) { p.metal += p.inc / TPS; p.st.metal += p.inc / TPS; }
+    for (const p of this.players) { p.inc = Math.min(p.inc, p.top); p.metal += p.inc / TPS; p.st.metal += p.inc / TPS; }
     for (let i = 0; i < this.jobN; i++) { const j = this.jobs[i]; want[j.p] += j.rate * j.cost; }
     for (let i = 0; i < np; i++) {
       const p = this.players[i];

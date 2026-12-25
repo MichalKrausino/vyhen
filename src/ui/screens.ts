@@ -8,10 +8,13 @@ import type { MatchCfg, SlotCfg } from '../sim/world.js';
 import type { Session } from '../play/session.js';
 import { IconName, Kid, btn, clock, flag, h, icon, num, num1, plural, put } from './dom.js';
 import { group, seg, slider, toggle } from './forms.js';
+import { overlay } from './over.js';
 import { paintMap } from './minimap.js';
 import { S, save } from './settings.js';
 import { ARMOR, ARMS, CARD_IC, DIFFS, SURV, dps, extras, moves, reach, short, versus } from './texts.js';
 import type { Stage } from './stage.js';
+import { PATH_IC, mine, order, pathInfo } from './tree.js';
+import { PERKS, Path } from '../sim/tree.js';
 
 /** What the screens need from the application. */
 export interface Shell {
@@ -35,8 +38,8 @@ export interface Shell {
 }
 export type Name = 'titul' | 'bitva' | 'preziti' | 'dva' | 'arzenal' | 'nastaveni' | 'napoveda';
 
-export interface Setup { biome: number; /** Plan of the map, see SHAPES. */ shape: number; size: number; seed: number; sides: '1v1' | '2v2' | 'ffa'; diff: number; style: number; metal: number; army: number; fog: boolean }
-const BASE: Setup = { biome: 0, shape: 0, size: 144, seed: 1, sides: '1v1', diff: 0, style: -1, metal: 900, army: 1, fog: true };
+export interface Setup { biome: number; /** Plan of the map, see SHAPES. */ shape: number; size: number; seed: number; sides: '1v1' | '2v2' | 'ffa'; diff: number; style: number; metal: number; army: number; fog: boolean; /** Supplies, laboratories, weather. */ events: boolean }
+const BASE: Setup = { biome: 0, shape: 0, size: 144, seed: 1, sides: '1v1', diff: 0, style: -1, metal: 900, army: 1, fog: true, events: true };
 export const roll = (): number => 1 + Math.floor(Math.random() * 99999);
 const AI_NAMES = ['Kovář', 'Tavič', 'Horník', 'Slévač', 'Strojník', 'Válcíř', 'Palič'];
 /** Army limits per number of players, so that phones keep up. */
@@ -53,13 +56,20 @@ export function battle(q: Setup): MatchCfg {
   }
   // Two against two: partners start next to each other.
   if (n === 4 && q.sides === '2v2') { slots[2].spawn = 1; slots[1].spawn = 2; }
-  return { map: mapOf(q, n), slots, mode: 'bitva', metal: q.metal, cap: CAPS[n][q.army], fog: q.fog, diff: q.diff };
+  return { map: mapOf(q, n), slots, mode: 'bitva', metal: q.metal, cap: CAPS[n][q.army], fog: q.fog, diff: q.diff, events: q.events !== false };
 }
 export function survival(q: Setup, friends = 1): MatchCfg {
   return {
-    map: mapOf({ ...q, size: 128 }, 1), mode: 'preziti', metal: q.metal, cap: 500, fog: q.fog, diff: q.diff,
+    map: mapOf({ ...q, size: 128 }, 1), mode: 'preziti', metal: q.metal, cap: 500, fog: q.fog, diff: q.diff, events: q.events !== false,
     slots: Array.from({ length: friends }, (_, i) => ({ kind: 'human' as const, team: 0, name: i ? 'Spoluhráč' : myName(), color: i ? (S.color === 1 ? 0 : 1) : S.color, diff: 1, style: 0, spawn: i })),
   };
+}
+
+/** Which directions of development are open and what opens the rest. */
+export function pathRow(race: number): HTMLElement {
+  const all = order(race), have = mine(race, S.dirs);
+  return h('div', 'field', h('span', 'f-l', 'Směry vývoje'), h('div', 'smery', ...all.map(a => h('span', have.includes(a) ? 'sm' : 'sm ne', icon(have.includes(a) ? PATH_IC[a.key] : 'zamek'), a.name))),
+    h('p', 'f-d', have.length < all.length ? 'V bitvě vybíráš ze tří. Každá dohraná bitva otevře další směr.' : 'Máš všechny. V bitvě ti z nich vždycky padnou tři.'));
 }
 
 export class Screens {
@@ -157,6 +167,8 @@ export class Screens {
       seg('Zásoby kovu na začátku', [{ v: 500, name: '500' }, { v: 900, name: '900' }, { v: 2500, name: '2\u00a0500' }, { v: 8000, name: '8\u00a0000' }], () => q.metal, v => { q.metal = v; }, v => v <= 500 ? 'Pomalý rozjezd, každý důl se počítá.' : v <= 900 ? 'Běžný start.' : v <= 2500 ? 'Rychlá první vlna strojů.' : 'Rovnou k velkým strojům.'),
       !surv && seg('Velikost armád', [{ v: 0, name: 'Menší' }, { v: 1, name: 'Velké' }, { v: 2, name: 'Obří' }], () => q.army, v => { q.army = v; }, v => 'Nejvýš ' + CAPS[q.sides === '1v1' ? 2 : 4][v] + ' bodů armády na hráče. Tank bere 1, kolos 20.'),
       toggle('Mlha války', 'Vidíš jen tam, kde máš stroje nebo stavby.', () => q.fog, v => { q.fog = v; }),
+      toggle('Dění na mapě', 'Zásilky z oběžné dráhy, opuštěné laboratoře, bouře a meteority.', () => q.events, v => { q.events = v; }),
+      pathRow(0),
     ));
     const go = btn('go', () => { S.last[k] = { ...q }; save(); this.sh.start(surv ? survival(q) : battle(q)); }, h('span', '', surv ? 'Začít přežití' : 'Začít bitvu'));
     const s = this.sheet(surv ? 'Přežití' : 'Rychlá bitva', form, () => this.open('titul'), [go] as unknown as Kid);
@@ -168,14 +180,22 @@ export class Screens {
 
   private arsenal(): void {
     const sh = this.sh, cats: [string, (d: Def) => boolean][] = [
-      ['Pozemní', d => !d.b && !d.giant && !d.alt && d.nav !== 2], ['Letadla', d => !d.b && !d.giant && d.alt > 0], ['Lodě', d => !d.b && !d.giant && d.nav === 2], ['Kolosy', d => d.giant],
+      ['Směry', () => false], ['Pozemní', d => !d.b && !d.giant && !d.alt && d.nav !== 2], ['Letadla', d => !d.b && !d.giant && d.alt > 0], ['Lodě', d => !d.b && !d.giant && d.nav === 2], ['Kolosy', d => d.giant],
       ['Zdroje', d => d.b && d.tab === 'eko'], ['Výroba', d => d.b && d.tab === 'vyroba' && !d.sup], ['Obrana', d => d.b && d.tab === 'obrana'], ['Superzbraně', d => d.b && !!d.sup],
     ];
-    let cat = 3, cur: Def = KEY.svarog;
+    let cat = 0, cur: Def = KEY.svarog;
     const list = h('div', 'a-list'), tabs = h('div', 'a-tabs'), info = h('section', 'a-info'), hd = h('header', 'a-head', btn('back', () => { sh.click(); this.open('titul'); }, icon('zpet'), h('span', '', 'Zpět')), h('h2', '', 'Arzenál'));
     const side = h('div', 'a-side', hd, tabs, list);
     side.dataset.cover2 = '1';
     info.dataset.cover = 'r';
+    /** A direction of development: its text, with its strongest machine on the stand. */
+    const pickPath = (a: Path): void => {
+      const top = DEFS.find(d => a.rows[3].some(i => d.name === PERKS[i].name && !d.b)) ?? KEY[a.root.open[0]];
+      sh.stage.inspect(top, S.color);
+      for (const b of list.children) { const on = (b as HTMLElement).dataset.k === 'smer-' + a.key; flag(b, 'on', on); b.setAttribute('aria-current', String(on)); }
+      info.replaceChildren(...pathInfo(a, mine(a.race, S.dirs).includes(a)));
+      this.layout();
+    };
     const pick = (d: Def): void => {
       cur = d;
       sh.stage.inspect(d, S.color);
@@ -197,6 +217,12 @@ export class Screens {
     const show = (i: number, d?: Def): void => {
       cat = i;
       [...tabs.children].forEach((b, j) => { flag(b, 'on', j === cat); b.setAttribute('aria-selected', String(j === cat)); });
+      if (!i) {
+        const a = order(0), have = mine(0, S.dirs);
+        list.replaceChildren(...a.map(q => { const b = btn('a-it', () => { sh.click(); pickPath(q); }, h('b', '', q.name), h('span', '', have.includes(q) ? q.motto : 'Zatím zamčený')); b.dataset.k = 'smer-' + q.key; return b; }));
+        pickPath(a[0]);
+        return;
+      }
       const all = DEFS.filter(cats[i][1]).filter(q => q.tab !== '' || (!q.b && !q.wild));
       list.replaceChildren(...all.map(q => { const b = btn('a-it', () => { sh.click(); pick(q); }, h('b', '', q.name), h('span', '', q.role)); b.dataset.k = q.key; return b; }));
       pick(d ?? all[0]);
@@ -212,7 +238,7 @@ export class Screens {
     pad.addEventListener('wheel', e => { e.preventDefault(); sh.stage.zoom = Math.min(1.5, Math.max(0.6, sh.stage.zoom * Math.exp(e.deltaY * 0.002))); }, { passive: false });
     this.root.append(pad, side, info);
     sh.stage.zoom = 1;
-    show(3, cur);
+    show(0, cur);
     this.off = () => { clearTimeout(t); };
   }
 }
@@ -278,7 +304,7 @@ export function mapPick(q: Setup, slots: () => number, fixed: boolean, two?: Sea
 
 export function guideCfg(): MatchCfg {
   return {
-    map: { size: 112, slots: 2, seed: 21, biome: 0, liquid: 0.3, relief: 0.4, ore: 1 }, mode: 'bitva', metal: 1200, cap: 200, fog: true, diff: 0,
+    map: { size: 112, slots: 2, seed: 21, biome: 0, liquid: 0.3, relief: 0.4, ore: 1 }, mode: 'bitva', metal: 1200, cap: 200, fog: true, diff: 0, events: false,
     slots: [{ kind: 'human', team: 0, name: myName(), color: S.color, diff: 1, style: 0, spawn: 0 }, { kind: 'ai', team: 1, name: 'Učeň', color: S.color === 1 ? 0 : 1, diff: 0, style: 2, spawn: 1 }],
   };
 }
@@ -305,7 +331,7 @@ export function settings(sh: Pick<Shell, 'apply' | 'click' | 'test'>, inGame = f
       !touch && seg('Pravé tlačítko na zem', [{ v: 'presun', name: 'Přesun' }, { v: 'postup', name: 'Postup' }] as const, () => S.right, set(v => { S.right = v; }), v => v === 'presun' ? 'Stroje jen jedou. Bojovat je pošleš klávesou A.' : 'Stroje cestou bojují.'),
       !touch && seg('Kolečko a dva prsty', [{ v: 'auto', name: 'Automaticky' }, { v: 'posun', name: 'Posouvá' }, { v: 'zoom', name: 'Přibližuje' }] as const, () => S.wheel, set(v => { S.wheel = v; }), v => v === 'auto' ? 'Trackpad posouvá, kolečko myši přibližuje.' : v === 'posun' ? 'Přiblížíš sevřením prstů.' : 'Mapu posuneš šipkami nebo pravým tlačítkem.'),
       !touch && toggle('Posun u okraje', 'Mapa jede, když najedeš kurzorem na kraj.', () => S.edge, set(v => { S.edge = v; })),
-      toggle('Pauza při výběru posily', 'Jen ve hře pro jednoho.', () => S.autopause, set(v => { S.autopause = v; }))),
+      toggle('Pauza při rozhodování', 'Hra pro jednoho počká, než vybereš směr nebo posilu.', () => S.autopause, set(v => { S.autopause = v; }))),
   );
 }
 
@@ -313,29 +339,13 @@ export function help(): HTMLElement {
   const t = (a: [string, string][]): HTMLElement => h('dl', 'keys', ...a.flatMap(([k, v]) => [h('dt', '', k), h('dd', '', v)]));
   const touch = matchMedia('(pointer:coarse)').matches;
   const T = group('Dotykem', t([['Jeden prst', 'Posouvá mapu'], ['Dva prsty', 'Přiblíží nebo oddálí, až do velitelského pohledu s ikonami'], ['Podržet a táhnout', 'Vybere stroje, přes které přejedeš nebo které zakroužkuješ'], ['Tlačítko Vybrat', 'Jeden prst teď vybírá a každý tah přidává další stroje. Klepnutím na zem je pošleš'], ['Klepnutí na stroj', 'Vybere ho. Podruhé všechny stejné na obrazovce, potřetí na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Klepnutí na zem', 'Pošle tam vybrané stroje, cestou bojují'], ['Dvojité klepnutí na zem', 'Rychlý přesun bez boje'], ['Klepnutí na nepřítele', 'Zaútočí na něj'], ['Podržet tlačítko stavby', 'Ukáže, co umí a proti čemu je dobrá']]));
-  const M = group('Na počítači', t([['Levé tlačítko', 'Vybere, tažením vybere rámečkem. S Alt z výběru ubírá'], ['Dvojklik na stroj', 'Vybere všechny stejné na obrazovce, trojklik na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Pravé tlačítko', 'Přesun, na nepříteli útok, na poškozené stavbě oprava'], ['Dva prsty na trackpadu', 'Posouvají mapu, sevřením přiblíží'], ['Shift', 'Přidá k výběru, řetězí rozkazy a staví víc kusů'], ['A, M', 'Postup s bojem, přesun'], ['S, H, P, G', 'Stát, držet pozici, hlídka, doprovod'], ['B, V', 'Stavby po záložkách, výroba strojů'], ['Q až L', 'Karty ve spodním panelu zleva'], ['F', 'Další nečinný stavitel'], ['Cmd + A', 'Celá armáda'], ['Shift + 1 až 9', 'Uloží skupinu, číslo ji vyvolá'], ['Mezerník', 'Skočí na poslední hlášení'], ['Esc', 'Zruší, nebo otevře nabídku']]));
-  const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Stroje bez rozkazu jedou bránit základnu samy a pak se vrátí. Mají-li zůstat stát, dej jim rozkaz Držet.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i hlubinné doly.'), h('li', '', 'Za zničené stroje rosteš v hodnosti a vybíráš si posily.')));
-  return h('div', 'cols', ...(touch ? [T, R, M] : [M, R, T]));
+  const M = group('Na počítači', t([['Levé tlačítko', 'Vybere, tažením vybere rámečkem. S Alt z výběru ubírá'], ['Dvojklik na stroj', 'Vybere všechny stejné na obrazovce, trojklik na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Pravé tlačítko', 'Přesun, na nepříteli útok, na poškozené stavbě oprava'], ['Dva prsty na trackpadu', 'Posouvají mapu, sevřením přiblíží'], ['Shift', 'Přidá k výběru, řetězí rozkazy a staví víc kusů'], ['A, M', 'Postup s bojem, přesun'], ['S, H, P, G', 'Stát, držet pozici, hlídka, doprovod'], ['B, V, N', 'Stavby po záložkách, výroba strojů, strom vývoje'], ['Q až L', 'Karty ve spodním panelu zleva'], ['F', 'Další nečinný stavitel'], ['Cmd + A', 'Celá armáda'], ['Shift + 1 až 9', 'Uloží skupinu, číslo ji vyvolá'], ['Mezerník', 'Skočí na poslední hlášení'], ['Esc', 'Zruší, nebo otevře nabídku']]));
+  const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Stroje bez rozkazu jedou bránit základnu samy a pak se vrátí. Mají-li zůstat stát, dej jim rozkaz Držet.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i tavírny.'), h('li', '', 'Za zničené stroje rosteš v hodnosti a vybíráš si posily.')));
+  const V = group('Vývoj', h('ul', 'tips', h('li', '', 'Až bude stát první Dílna, vybereš si hlavní směr ze tří. Po jeho druhém stupni si přibereš ještě jeden.'), h('li', '', 'Každý stupeň nabídne dvojici a vyvineš jedno z ní. Rozdělaný vývoj jde zrušit a kov se vrátí.'), h('li', '', 'S hlavním směrem roste i základna: přibývají stavby a doly s továrnami se přestaví samy.'), h('li', '', 'Vývoj zrychlí Konstrukční kancelář o polovinu a každá laboratoř na mapě o 35 %. Laboratoř je tvoje, když u ní osm vteřin stojí jen tvoje stroje.'), h('li', '', 'Zásilku z oběžné dráhy sebere první stroj, který k ní dojede.'), h('li', '', 'Od dvacáté minuty stavby pomalu slábnou, takže bitva vždycky skončí.')));
+  return h('div', 'cols', ...(touch ? [T, V, R, M] : [M, V, R, T]));
 }
 
 /* ───────────── Panels over a match ───────────── */
-
-export function overlay(cls: string, title: string, ...k: Kid[]): HTMLElement {
-  const b = h('div', 'box ' + cls, h('h2', '', title), ...k), o = h('div', 'over', b);
-  b.setAttribute('role', 'dialog');
-  b.setAttribute('aria-modal', 'true');
-  b.setAttribute('aria-label', title);
-  b.tabIndex = -1;
-  // Keep the keyboard inside the panel.
-  o.addEventListener('keydown', e => {
-    if (e.key !== 'Tab') return;
-    const f = [...b.querySelectorAll<HTMLElement>('button:not(:disabled),input,[tabindex="0"]')].filter(x => x.offsetParent);
-    if (!f.length) return;
-    const a = document.activeElement as HTMLElement, i = f.indexOf(a);
-    if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
-  });
-  return o;
-}
 
 /** What a big update brought. `stale`: a battle from the older version is gone. */
 export function news(stale: boolean, close: () => void): HTMLElement {
@@ -344,11 +354,11 @@ export function news(stale: boolean, close: () => void): HTMLElement {
   const touch = matchMedia('(pointer:coarse)').matches;
   if (!touch) go.dataset.first = '1';
   return overlay('b-news', 'Nová verze hry', h('ul', 'tips',
-    li('Lehčí soupeři.', 'Přibyla obtížnost Klidná a všechny ostatní jsou o kus mírnější.'),
-    li('Nové stroje.', 'Dvanáct strojů a tři kolosové: Baba Jaga, Veles a Stribog.'),
-    li('Nové krajiny.', 'Šachta, město, mokřady a pobřeží, k tomu šest druhů map.'),
-    li('Nový výběr.', touch ? 'Podrž prst a přejeď přes stroje, nebo je zakroužkuj.' : 'Obrázky nad panelem nechají ve skupině jen stroje, které chceš.'),
-    li('Obrana sama od sebe.', 'Stroje bez rozkazu jedou bránit základnu.')),
+    li('Strom vývoje.', 'Začínáš se třemi stroji. Až bude stát Dílna, vybereš si směr a podle něj se ti otevírají další.'),
+    li('Buď, anebo.', 'V každém stupni dostaneš dvě možnosti a vyvineš jednu. Losují se znovu v každé bitvě.'),
+    li('Směry přibývají.', 'Začínáš s Ocelí, Průmyslem a Nebem. Každá dohraná bitva otevře další.'),
+    li('Mapa žije.', 'Hlídej zásilky z oběžné dráhy, obsaď laboratoř a dej pozor na bouře a meteority.'),
+    li('Bitva má konec.', 'Po dvaceti minutách začnou stavby slábnout, takže se to nikdy nezasekne.')),
     stale && h('p', 'sub', 'Rozehranou bitvu ze starší verze už bohužel nejde dohrát.'), h('div', 'row', go));
 }
 
@@ -363,7 +373,7 @@ export function cardPick(offer: readonly number[], left: number, take: (id: numb
 
 /** The same battle against an easier or a tougher opponent. */
 export const restep = (c: MatchCfg, diff: number): MatchCfg => ({ ...c, map: { ...c.map }, diff, slots: c.slots.map(s => (s.kind === 'ai' ? { ...s, diff: s.team === c.slots[0].team ? Math.max(1, Math.min(3, diff)) : diff } : { ...s })) });
-export interface EndInfo { win: boolean; draw: boolean; s: Session; best: number; newBest: boolean; again: (() => void) | null; /** Offer of the next level up or down. */ step: { diff: number; go: () => void } | null; menu: () => void; look: () => void }
+export interface EndInfo { /** A direction this battle has just opened. */ opened: Path | null; win: boolean; draw: boolean; s: Session; best: number; newBest: boolean; again: (() => void) | null; /** Offer of the next level up or down. */ step: { diff: number; go: () => void } | null; menu: () => void; look: () => void }
 export function endPanel(q: EndInfo): HTMLElement {
   const { w } = q.s, surv = w.cfg.mode === 'preziti', ps = w.players.filter(p => p.kind !== 'horde'), t = clock(w.endAt / TPS), wave = w.horde?.wave ?? 0;
   const us = ps.filter(p => p.team === q.s.team).length > 1;
@@ -373,7 +383,8 @@ export function endPanel(q: EndInfo): HTMLElement {
   const cols: [string, (p: (typeof ps)[number]) => string][] = [['Vyrobeno', p => num(p.st.made)], ['Ztraceno', p => num(p.st.lost)], ['Zničeno', p => num(p.st.killed)], ['Staveb', p => num(p.st.built)], ['Vytěženo', p => num(p.st.metal)]];
   const tb = h('table', '', h('thead', '', h('tr', '', h('th', '', 'Hráč'), ...cols.map(c => h('th', '', c[0])))), h('tbody', '', ...ps.map(p => { const d = h('span', 'dot'); d.style.background = css(COLORS[p.color].hex); return h('tr', '', h('td', '', d, p.name), ...cols.map(c => h('td', '', c[1](p)))); })));
   const acts = h('div', 'row', q.again && btn('go', q.again, h('span', '', surv ? 'Zkusit znovu' : 'Hrát znovu')), q.step && btn('plain', q.step.go, h('span', '', 'Zkusit obtížnost ' + LV[q.step.diff].name)), btn(q.again ? 'plain' : 'go', q.menu, h('span', '', 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště')));
-  return overlay('b-end' + (q.win ? ' win' : ''), title, h('p', 'sub', sub + level), chart(q.s), h('div', 'tw', tb), acts);
+  const got = q.opened && h('div', 'novy', h('span', 'pk-p ikona', icon(PATH_IC[q.opened.key])), h('span', 'pk-t', h('b', '', 'Nový směr: ' + q.opened.name), h('span', 'pk-d', q.opened.motto + '. ' + q.opened.plus)));
+  return overlay('b-end' + (q.win ? ' win' : ''), title, h('p', 'sub', sub + level), got, chart(q.s), h('div', 'tw', tb), acts);
 }
 
 /** Strength of everybody over time: value of machines and buildings. */

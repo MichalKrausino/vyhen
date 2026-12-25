@@ -1,7 +1,7 @@
 // What the game needs when it runs as its own page: a copy for playing without the net, updates, full screen.
 import { WEB } from '../net/web.js';
 import { btn, h, icon } from './dom.js';
-import { overlay } from './screens.js';
+import { overlay } from './over.js';
 import { store } from './settings.js';
 
 const nav = navigator as Navigator & { standalone?: boolean; keyboard?: { lock?(k: string[]): Promise<void> }; wakeLock?: { request(k: 'screen'): Promise<{ release(): Promise<void> }> } };
