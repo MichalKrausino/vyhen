@@ -1,5 +1,5 @@
 // Map generator. Every map is symmetric, so all starting positions are equally good.
-import { PI, TAU, Rng, fbm, vnoise, sin, cos, atan2, smooth, clamp } from '../core/math.js';
+import { PI, TAU, Rng, fbm, vnoise, sin, cos, atan2, smooth, clamp, dist } from '../core/math.js';
 
 export interface MapCfg {
   size: number;
@@ -13,6 +13,8 @@ export interface MapCfg {
   relief: number;
   /** Ore density multiplier. */
   ore: number;
+  /** Overall plan of the battlefield, see SHAPES. */
+  shape?: number;
 }
 export interface Spot { x: number; y: number }
 export interface GameMap {
@@ -35,8 +37,17 @@ export const HIGH_Y = 2.3;
 const LOW_Y = -1.6;
 
 /** Biomes that hold molten slag instead of water: no ships there. */
-export const SLAG_BIOME: readonly boolean[] = [true, true, false, false];
-export const BIOME_NAMES: readonly string[] = ['Rudá pánev', 'Popelové pole', 'Solná pláň', 'Zamrzlá huť'];
+/** Ships cannot sail on slag or acid. */
+export const SLAG_BIOME: readonly boolean[] = [true, true, false, false, false, false, true, false];
+export const BIOME_NAMES: readonly string[] = ['Rudá pánev', 'Popelové pole', 'Solná pláň', 'Zamrzlá huť', 'Zarostlá šachta', 'Mrtvé město', 'Kyselé mokřady', 'Slané pobřeží'];
+export const SHAPES: readonly { name: string; desc: string }[] = [
+  { name: 'Smíšená', desc: 'Pláně, útesy i řeky, pokaždé jinak.' },
+  { name: 'Ostrovy', desc: 'Moře s ostrovy spojenými úzkými hrázemi. Rozhodují lodě, vznášedla a letadla.' },
+  { name: 'Kaňon', desc: 'Bludiště širokých soutěsek mezi horami. Kdo ucpe průchod, drží mapu.' },
+  { name: 'Kráter', desc: 'Uprostřed kráter plný rudy s jezerem, kolem něj val s průsmyky.' },
+  { name: 'Otevřená pláň', desc: 'Skoro žádné překážky. Místo pro opravdu velké bitvy.' },
+  { name: 'Horské pevnosti', desc: 'Každý začíná na vysoké plošině, nahoru vedou jen rampy.' },
+];
 
 /** Generate a map. A layout where the bases cannot reach each other is thrown away and rolled again. */
 export function makeMap(cfg: MapCfg): GameMap {
@@ -49,7 +60,7 @@ export function makeMap(cfg: MapCfg): GameMap {
 function roll(cfg: MapCfg, force: boolean): GameMap | null {
   const N = cfg.size, C = N, w = N, h = N, n = w * h; // C = 2 * centre
   const rng = new Rng(Math.imul(cfg.seed, 7919) + 13);
-  const K = cfg.slots === 4 ? 4 : 2, arena = cfg.slots === 1;
+  const K = cfg.slots === 4 ? 4 : 2, arena = cfg.slots === 1, shape = cfg.shape ?? 0;
   const sx = (k: number, x: number, y: number): number => (k === 0 ? x : K === 2 ? C - x : k === 1 ? C - y : k === 2 ? C - x : y);
   const sy = (k: number, x: number, y: number): number => (k === 0 ? y : K === 2 ? C - y : k === 1 ? x : k === 2 ? C - y : C - x);
 
@@ -78,6 +89,16 @@ function roll(cfg: MapCfg, force: boolean): GameMap | null {
   }
 
   /* Elevation field and levels */
+  // Islands: a few in every half, mirrored.
+  const isles: { x: number; y: number; r: number }[] = [];
+  if (shape === 1) for (let t = 0; t < 400 && isles.length < K * (N > 150 ? 4 : 3); t++) {
+    const x = rng.range(0.13, 0.87) * N, y = rng.range(0.13, 0.87) * N, r = rng.range(0.085, 0.125) * N, gap = 0.125 * N;
+    if (spawns.some(s => dist(s.x, s.y, x, y) < r + 0.2 * N) || dist(N / 2, N / 2, x, y) < r + 0.2 * N) continue;
+    if (isles.some(s => dist(s.x, s.y, x, y) < s.r + r + gap * 0.35)) continue;
+    let ok = true;
+    for (let k = 1; k < K; k++) if (dist(sx(k, x, y), sy(k, x, y), x, y) < r * 2 + gap * 0.35) ok = false;
+    if (ok) for (let k = 0; k < K; k++) isles.push({ x: sx(k, x, y), y: sy(k, x, y), r });
+  }
   const f = new Float32Array(n);
   const s1 = rng.int(1e6), s2 = rng.int(1e6), gain = K === 4 ? 1.9 : 1.45;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -88,20 +109,42 @@ function roll(cfg: MapCfg, force: boolean): GameMap | null {
       v += fbm((px + wx) / 34, (py + wy) / 34, s1, 4);
     }
     v = 0.5 + (v / K - 0.5) * gain;
+    // Plans other than the mixed one lay a large form over the noise. Everything is symmetric, like the noise itself.
+    if (shape) {
+      const ux = (x + 0.5 - N / 2) / (N / 2), uy = (y + 0.5 - N / 2) / (N / 2), q = Math.sqrt(ux * ux + uy * uy);
+      let near = 9, fine = 0, turn = 0;
+      for (const s of spawns) near = Math.min(near, dist(x + 0.5, y + 0.5, s.x, s.y) / N);
+      for (let k = 0; k < K; k++) {
+        const px = sx(k, x + 0.5, y + 0.5), py = sy(k, x + 0.5, y + 0.5);
+        fine += vnoise(px / 9.5, py / 9.5, s2 + 5) / K;
+        if (shape === 2) turn += fbm(px / 25, py / 25, s1 + 9, 2) / K;
+      }
+      const wob = (fine - 0.5) * 0.26;
+      if (shape === 1) {
+        let isle = 0;
+        for (const s of isles) { const d = dist(x + 0.5, y + 0.5, s.x, s.y) / (s.r * (1 + wob * 1.7)); isle = Math.max(isle, 1 - d * d); }
+        v = v * 0.42 + 0.62 * Math.max(isle, 1 - (near / 0.2) * (near / 0.2), 0.9 - (q / 0.24) * (q / 0.24), -0.4) + wob * 0.25;
+      } else if (shape === 2) v = Math.abs(turn - 0.5) * 2.6 + wob * 0.4 - 0.5 * Math.max(0, 1 - near / 0.2);
+      else if (shape === 3) { const a = (q * (1 + wob) - 0.47) / 0.09, b = (q * (1 - wob * 1.4)) / 0.2; v = v * 0.55 + 0.75 / (1 + a * a * a * a) - 0.95 / (1 + b * b * b * b) + wob * 0.4; }
+      else if (shape === 4) v = 0.5 + (v - 0.5) * 0.35 + (fine - 0.5) * 0.9 - 0.5 * Math.max(0, 1 - near / 0.17);
+      else if (shape === 5) v = v * 0.7 + 0.55 / (1 + (near / 0.17) * (near / 0.17) * (near / 0.17) * (near / 0.17)) - 0.1 + wob * 0.3;
+    }
     const d = Math.min(x, y, w - 1 - x, h - 1 - y);
     const push = smooth(7, 0.5, d);
-    if (push > 0) v += ((v < 0.5 && cfg.liquid > 0.35 ? -0.25 : 1.35) - v) * push;
+    if (push > 0) v += ((shape === 1 || (v < 0.5 && cfg.liquid > 0.35 && !shape) ? -0.25 : 1.35) - v) * push;
     f[y * w + x] = v;
   }
   const sorted = Float32Array.from(f).sort();
   const at = (p: number): number => sorted[clamp(Math.floor(p * n), 0, n - 1)];
-  const tL = cfg.liquid > 0.02 ? at(0.03 + cfg.liquid * 0.27) : -9;
-  const tM = at(1 - (0.05 + cfg.relief * 0.1));
-  const tH = at(1 - (0.05 + cfg.relief * 0.1) - (0.1 + cfg.relief * 0.24));
+  // Shares of the area: liquid, mountains, plateaus.
+  const wet = [0.03 + cfg.liquid * 0.27, 0.55, 0.03, 0.1, 0.03, 0.05][shape], mount = [0.05 + cfg.relief * 0.1, 0.03, 0.4, 0.12, 0.05, 0.06][shape], plat = [0.1 + cfg.relief * 0.24, 0.1, 0.05, 0.14, 0.09, 0.3][shape];
+  const tL = cfg.liquid > 0.02 ? at(wet) : -9;
+  const tM = at(1 - mount);
+  const tH = at(1 - mount - plat);
   const lv = new Uint8Array(n);
   for (let i = 0; i < n; i++) lv[i] = f[i] < tL ? 0 : f[i] < tH ? 1 : f[i] < tM ? 2 : 3;
 
-  const baseLvl = arena || (cfg.relief > 0.25 && rng.next() < 0.65) ? 2 : 1;
+  const baseLvl = arena || shape === 5 || (shape !== 2 && shape !== 4 && cfg.relief > 0.25 && rng.next() < 0.65) ? 2 : 1;
   const disc = (cx: number, cy: number, r: number, level: number, wob: number): void => {
     for (let y = Math.max(1, Math.floor(cy - r - 4)); y < Math.min(h - 1, cy + r + 4); y++)
       for (let x = Math.max(1, Math.floor(cx - r - 4)); x < Math.min(w - 1, cx + r + 4); x++) {
@@ -246,6 +289,7 @@ function roll(cfg: MapCfg, force: boolean): GameMap | null {
       }
     }
   };
+  const near = shape === 1 ? 13 : 3;
   const carve = (tx: number, ty: number): void => {
     let i = Math.floor(ty) * w + Math.floor(tx);
     if (cost[i] >= INF) return;
@@ -253,10 +297,10 @@ function roll(cfg: MapCfg, force: boolean): GameMap | null {
     while (i >= 0) { path.push(i); i = prev[i]; }
     for (let q = 0; q < path.length; q++) {
       const p = path[q], x = p % w, y = (p - x) / w;
-      if (lv[p] === 3 || lv[p] === 0) for (let k = 0; k < K; k++) disc(sx(k, x + 0.5, y + 0.5), sy(k, x + 0.5, y + 0.5), 3.1, 1, 0);
+      if (lv[p] === 3 || lv[p] === 0) for (let k = 0; k < K; k++) disc(sx(k, x + 0.5, y + 0.5), sy(k, x + 0.5, y + 0.5), shape === 1 ? 4.4 : 3.1, 1, 0);
       for (let k = 0; k < K; k++) {
         const X = Math.floor(sx(k, x + 0.5, y + 0.5)), Y = Math.floor(sy(k, x + 0.5, y + 0.5));
-        for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+        for (let b = -near; b <= near; b++) for (let a = -near; a <= near; a++) {
           const u = X + a, v = Y + b;
           if (u >= 0 && v >= 0 && u < w && v < h) used[v * w + u] = 1;
         }
@@ -289,6 +333,8 @@ function roll(cfg: MapCfg, force: boolean): GameMap | null {
     flood(N / 2, N / 2, 70);
     carve(g.x, g.y);
   } else for (let i = 1; i < spawns.length; i++) {
+    // Straight through the middle: the mirrored copy then finishes the same road instead of making a second one beside it.
+    if (shape === 1 && centre) { flood(mid, mid, 0); carve(spawns[i - 1].x, spawns[i - 1].y); if (i < spawns.length - 1) continue; }
     flood(spawns[0].x, spawns[0].y, 0);
     carve(spawns[i].x, spawns[i].y);
   }
