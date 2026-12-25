@@ -66,11 +66,14 @@ export class Duo {
     }
     async who1() {
         const c = window.claude, u = (await c?.use('user').catch(() => null)), n = (await u?.me())?.name ?? '';
-        account = n.trim().split(/\s+/)[0]?.slice(0, 18) ?? '';
+        const f = n.trim().split(/\s+/)[0]?.slice(0, 18) ?? '';
+        account = f.length > 2 && f === f.toUpperCase() ? f[0] + f.slice(1).toLowerCase() : f;
         if (account)
             this.wire?.set({ n: netName() });
     }
     /** Other people first, my own second device after them. */
+    /** Look at the line without waiting for a call, for a window that is covered. */
+    poll() { this.hear(); this.ls?.hear(); }
     others() { return this.wire?.peers().filter(p => !p.me && p.bag.v === 1).sort((a, b) => Number(a.own) - Number(b.own)) ?? []; }
     /** Somebody else has the game open. */
     online() { const p = this.others()[0]; return p && !p.own ? clean(p.bag.n) : null; }

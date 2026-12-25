@@ -59,9 +59,11 @@ class App {
                 this.pause();
         }
         else
-            this.snd.resume(); });
+            this.snd.resume(); this.pulse(); });
         for (const n of ['pointerup', 'touchend', 'keydown'])
             document.addEventListener(n, () => this.snd.wake(), { passive: true });
+        addEventListener('pointerdown', () => { if (!document.hasFocus())
+            window.focus(); }, { passive: true, capture: true });
         for (const n of ['pointermove', 'pointerdown', 'wheel', 'keydown'])
             addEventListener(n, () => { this.touched = performance.now(); }, { passive: true, capture: true });
         addEventListener('pagehide', () => this.saveNow());
@@ -88,8 +90,8 @@ class App {
         void this.pair.connect();
         void this.desktop();
         this.hot();
-        void this.cloud.profile().then(() => { if (!this.match && this.screens.now === 'titul')
-            this.screens.open('titul'); });
+        void this.cloud.profile().then(() => { if (!this.match)
+            this.screens.refresh(); });
         onSettings(() => void this.cloud.keep());
     }
     graphics() {
@@ -215,6 +217,43 @@ class App {
     }
     drop = null;
     leave = 0;
+    /** While this window is covered the browser stops drawing. A match for two must go on, so a small worker keeps its pulse. */
+    pulse() {
+        const need = document.hidden && this.pair.active && !!this.match;
+        if (!need) {
+            this.beat?.terminate();
+            this.beat = null;
+            this.last = performance.now();
+            return;
+        }
+        if (this.beat)
+            return;
+        try {
+            const u = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }));
+            this.beat = new Worker(u);
+            URL.revokeObjectURL(u);
+        }
+        catch {
+            return;
+        }
+        this.last = performance.now();
+        this.beat.onmessage = () => {
+            const t = performance.now(), dt = Math.min(0.25, (t - this.last) / 1000);
+            if (!document.hidden || !this.pair.active || !this.match) {
+                this.pulse();
+                return;
+            }
+            this.last = t;
+            this.pair.poll();
+            this.pair.tick();
+            this.match?.s.update(dt);
+            if (this.match && t - this.saveT > 45000) {
+                this.saveT = t;
+                this.autosave();
+            }
+        };
+    }
+    beat = null;
     /* ───────────── Performance test ───────────── */
     bench = null;
     benchBar = null;
@@ -275,8 +314,8 @@ class App {
             return;
         this.inst = d.install;
         this.instState = s;
-        if (!this.match && this.screens.now === 'titul')
-            this.screens.open('titul');
+        if (!this.match)
+            this.screens.refresh();
     }
     extras() {
         const i = this.inst;
@@ -322,6 +361,7 @@ class App {
             this.match.like(old);
         this.snd.scene('hra');
         this.saveT = performance.now();
+        this.pulse();
     }
     /* ───────────── Panels ───────────── */
     show(o) {
@@ -427,7 +467,7 @@ class App {
     /* ───────────── Saving ───────────── */
     head(w, me) {
         const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
-        return { t: Date.now(), me, title: surv ? 'Přežití, vlna ' + (w.horde?.wave ?? 0) : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+        return { t: Date.now(), me, h: this.match?.s.hist, title: surv ? 'Přežití, vlna ' + (w.horde?.wave ?? 0) : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
     }
     autosave() {
         const m = this.match;
@@ -472,7 +512,7 @@ class App {
         const d = this.found;
         if (!d)
             return;
-        void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
+        void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match.s.hist = d.h ?? []; this.match.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
     }
     found = null;
 }

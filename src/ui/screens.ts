@@ -115,10 +115,14 @@ export class Screens {
     list.dataset.cover = 'l';
     const item = (name: string, sub: string, f: () => void, main = false): HTMLButtonElement => { const b = btn('plate' + (main ? ' main' : ''), () => { sh.click(); f(); }, h('b', '', name), h('span', '', sub)); list.append(b); return b; };
     this.root.append(h('h1', 'sr', 'Výheň'), list);
+    let seen = '';
     const fill = (sv: { title: string; sub: string } | null): void => {
+      const wt = sh.waiting(), first = !S.guided && !sv && !wt, ex = sh.extras();
+      // Rebuild only when something changed, or a click on its way would get lost.
+      const now = [sh.mate(), wt?.name, sv?.title, sv?.sub, first, S.best.preziti, ex?.textContent].join('|');
+      if (now === seen) return;
+      seen = now;
       list.replaceChildren();
-      const wt = sh.waiting(), first = !S.guided && !sv && !wt;
-      this.seen = (sh.mate() ?? '') + '|' + (wt?.name ?? '');
       if (wt) item('Vrátit se do hry', wt.name + ' na tebe čeká', wt.go, true);
       if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, () => sh.resume(), !wt);
       if (first) item('První bitva', 'S průvodcem, asi deset minut', () => sh.start(guideCfg(), true), true);
@@ -128,16 +132,14 @@ export class Screens {
       const small = h('div', 'small');
       for (const [n, ic, to] of [['Arzenál', 'tank', 'arzenal'], ['Ovládání', 'prst', 'napoveda'], ['Nastavení', 'nastaveni', 'nastaveni']] as [string, IconName, Name][]) small.append(btn('plate s', () => { sh.click(); this.open(to); }, icon(ic), h('b', '', n)));
       list.append(small);
-      const ex = sh.extras();
       if (ex) list.append(ex);
       this.layout();
     };
     let last: { title: string; sub: string } | null = null;
     fill(null);
     void sh.saved().then(v => { last = v; if (v && this.now === 'titul' && list.isConnected) fill(v); });
-    this.again = () => { if ((sh.mate() ?? '') + '|' + (sh.waiting()?.name ?? '') !== this.seen) fill(last); };
+    this.again = () => fill(last);
   }
-  private seen = '';
   private again: () => void = () => {};
   /** Somebody came or left: update the title only when it says something new. */
   refresh(): void { if (this.now === 'titul' && this.root.isConnected) this.again(); }
@@ -240,7 +242,7 @@ export function mapPick(q: Setup, slots: () => number, fixed: boolean, two?: Sea
   };
   const names = seg('Krajina', BIOME_NAMES.map((n, i) => ({ v: i, name: n })), () => q.biome, v => { q.biome = v; draw(); }, v => ['Rudá poušť s řekami strusky.', 'Popel, sopky a hodně strusky. Úzké cesty.', 'Otevřené pláně a voda, jezdí i lodě.', 'Led, útesy a zálivy, jezdí i lodě.'][v], 'two');
   if (look) { box.append(h('div', 'pv-w', cv), info); draw(); return box; }
-  box.append(h('div', 'pv-w', cv, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), info, names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
+  box.append(h('div', 'pv-w', cv), h('div', 'pv-r', info, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
   /* The number of players changes the map as well. */
   queueMicrotask(() => box.parentElement?.addEventListener('mapa', draw));
   draw();

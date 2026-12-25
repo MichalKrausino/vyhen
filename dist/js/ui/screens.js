@@ -123,10 +123,15 @@ export class Screens {
         list.dataset.cover = 'l';
         const item = (name, sub, f, main = false) => { const b = btn('plate' + (main ? ' main' : ''), () => { sh.click(); f(); }, h('b', '', name), h('span', '', sub)); list.append(b); return b; };
         this.root.append(h('h1', 'sr', 'Výheň'), list);
+        let seen = '';
         const fill = (sv) => {
+            const wt = sh.waiting(), first = !S.guided && !sv && !wt, ex = sh.extras();
+            // Rebuild only when something changed, or a click on its way would get lost.
+            const now = [sh.mate(), wt?.name, sv?.title, sv?.sub, first, S.best.preziti, ex?.textContent].join('|');
+            if (now === seen)
+                return;
+            seen = now;
             list.replaceChildren();
-            const wt = sh.waiting(), first = !S.guided && !sv && !wt;
-            this.seen = (sh.mate() ?? '') + '|' + (wt?.name ?? '');
             if (wt)
                 item('Vrátit se do hry', wt.name + ' na tebe čeká', wt.go, true);
             if (sv)
@@ -140,7 +145,6 @@ export class Screens {
             for (const [n, ic, to] of [['Arzenál', 'tank', 'arzenal'], ['Ovládání', 'prst', 'napoveda'], ['Nastavení', 'nastaveni', 'nastaveni']])
                 small.append(btn('plate s', () => { sh.click(); this.open(to); }, icon(ic), h('b', '', n)));
             list.append(small);
-            const ex = sh.extras();
             if (ex)
                 list.append(ex);
             this.layout();
@@ -149,10 +153,8 @@ export class Screens {
         fill(null);
         void sh.saved().then(v => { last = v; if (v && this.now === 'titul' && list.isConnected)
             fill(v); });
-        this.again = () => { if ((sh.mate() ?? '') + '|' + (sh.waiting()?.name ?? '') !== this.seen)
-            fill(last); };
+        this.again = () => fill(last);
     }
-    seen = '';
     again = () => { };
     /** Somebody came or left: update the title only when it says something new. */
     refresh() { if (this.now === 'titul' && this.root.isConnected)
@@ -280,7 +282,7 @@ export function mapPick(q, slots, fixed, two) {
         draw();
         return box;
     }
-    box.append(h('div', 'pv-w', cv, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), info, names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
+    box.append(h('div', 'pv-w', cv), h('div', 'pv-r', info, btn('dice', () => { q.seed = roll(); draw(); }, icon('kostka'), h('span', '', 'Jiná mapa'))), names, ...(fixed ? [] : [seg('Rozloha', [{ v: 112, name: 'Malá' }, { v: 144, name: 'Střední' }, { v: 192, name: 'Velká' }], () => q.size, v => { q.size = v; draw(); })]));
     /* The number of players changes the map as well. */
     queueMicrotask(() => box.parentElement?.addEventListener('mapa', draw));
     draw();

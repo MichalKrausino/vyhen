@@ -15,6 +15,8 @@ export interface InputHooks {
   /** Any use of the view, wakes the sound and closes panels. */
   touch(): void;
   esc(): void;
+  /** Close what the panel has open. False when there was nothing to close. */
+  back(): boolean;
   alertJump(): void;
   /** Something may have changed: refresh the panel at once. */
   acted(): void;
@@ -75,7 +77,8 @@ export class Input {
   private down(e: PointerEvent): void {
     if (!this.on) return;
     e.preventDefault();
-    (document.activeElement as HTMLElement | null)?.blur?.();
+    // The game sits in a frame of another page: take the keyboard with the first touch.
+    this.cv.focus({ preventScroll: true });
     this.hk.touch();
     const [x, y] = this.pos(e), touch = e.pointerType !== 'mouse';
     this.mouse = !touch;
@@ -308,7 +311,7 @@ export class Input {
       return;
     }
     if (cmd) { if (k === 'KeyA') { e.preventDefault(); c.army(); } return; }
-    if (k === 'Escape') { if (!c.cancel()) { if (c.sel.size) c.clear(); else this.hk.esc(); } e.preventDefault(); return; }
+    if (k === 'Escape') { if (!c.cancel()) { if (c.sel.size) c.clear(); else if (!this.hk.back()) this.hk.esc(); } e.preventDefault(); return; }
     if (this.hk.key(e)) { e.preventDefault(); return; }
     const arms: Record<string, OrderKind> = { KeyA: 'postup', KeyM: 'presun', KeyP: 'hlidka', KeyG: 'doprovod' };
     if (arms[k]) { if (c.units().length) c.arm(arms[k]); e.preventDefault(); return; }

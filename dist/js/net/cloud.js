@@ -1,4 +1,3 @@
-// Saved game and records in the player's own cloud storage, so that a battle started on the Mac continues on the phone.
 import { S, save, store } from '../ui/settings.js';
 const KEY = 'vyhen.hra';
 export class Cloud {

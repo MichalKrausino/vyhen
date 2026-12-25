@@ -1,11 +1,13 @@
 // Saved game and records in the player's own cloud storage, so that a battle started on the Mac continues on the phone.
+import type { Sample } from '../play/session.js';
 import { S, save, store } from '../ui/settings.js';
 
 interface Snap { exists: boolean; data(): Record<string, unknown> | undefined; metadata?: { fromCache?: boolean } }
 interface Doc { get(): Promise<Snap>; set(v: Record<string, unknown>): Promise<void>; delete(): Promise<void> }
 interface Db { doc(p: string): Doc }
 const KEY = 'vyhen.hra';
-export interface SaveHead { t: number; title: string; sub: string; me: number }
+/** `h`: strength of the players so far, for the closing chart. */
+export interface SaveHead { t: number; title: string; sub: string; me: number; h?: Sample[] }
 
 export class Cloud {
   private db: Db | null = null;

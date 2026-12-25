@@ -173,7 +173,7 @@ export class Lockstep implements Source {
 
   /* ───────────── Listening ───────────── */
 
-  private hear(): void {
+  hear(): void {
     const p = this.wire.peers().find(q => q.id === this.mate);
     if (!p) { this.hk.state(); return; }
     const L = p.bag.L as LMsg | undefined, S = p.bag.S as SMsg | undefined, A = p.bag.A as [number, number | string] | undefined;

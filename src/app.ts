@@ -48,8 +48,9 @@ class App implements Shell {
     this.link();
     addEventListener('resize', () => this.size());
     addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); this.pulse(); });
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
+    addEventListener('pointerdown', () => { if (!document.hasFocus()) window.focus(); }, { passive: true, capture: true });
     for (const n of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(n, () => { this.touched = performance.now(); }, { passive: true, capture: true });
     addEventListener('pagehide', () => this.saveNow());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
@@ -71,7 +72,7 @@ class App implements Shell {
     void this.pair.connect();
     void this.desktop();
     this.hot();
-    void this.cloud.profile().then(() => { if (!this.match && this.screens.now === 'titul') this.screens.open('titul'); });
+    void this.cloud.profile().then(() => { if (!this.match) this.screens.refresh(); });
     onSettings(() => void this.cloud.keep());
   }
   private graphics(): void {
@@ -153,6 +154,29 @@ class App implements Shell {
   private drop: { from: number; avg: number; n: number } | null = null;
   private leave = 0;
 
+  /** While this window is covered the browser stops drawing. A match for two must go on, so a small worker keeps its pulse. */
+  private pulse(): void {
+    const need = document.hidden && this.pair.active && !!this.match;
+    if (!need) { this.beat?.terminate(); this.beat = null; this.last = performance.now(); return; }
+    if (this.beat) return;
+    try {
+      const u = URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),50)'], { type: 'text/javascript' }));
+      this.beat = new Worker(u);
+      URL.revokeObjectURL(u);
+    } catch { return; }
+    this.last = performance.now();
+    this.beat.onmessage = () => {
+      const t = performance.now(), dt = Math.min(0.25, (t - this.last) / 1000);
+      if (!document.hidden || !this.pair.active || !this.match) { this.pulse(); return; }
+      this.last = t;
+      this.pair.poll();
+      this.pair.tick();
+      this.match?.s.update(dt);
+      if (this.match && t - this.saveT > 45000) { this.saveT = t; this.autosave(); }
+    };
+  }
+  private beat: Worker | null = null;
+
   /* ───────────── Performance test ───────────── */
 
   private bench: Bench | null = null;
@@ -206,7 +230,7 @@ class App implements Shell {
     const s = await d.install?.state().catch(() => 'unavailable');
     if (!d.install || (s !== 'available' && s !== 'installed')) return;
     this.inst = d.install; this.instState = s;
-    if (!this.match && this.screens.now === 'titul') this.screens.open('titul');
+    if (!this.match) this.screens.refresh();
   }
   extras(): HTMLElement | null {
     const i = this.inst;
@@ -243,6 +267,7 @@ class App implements Shell {
     if (keep && old) this.match.like(old);
     this.snd.scene('hra');
     this.saveT = performance.now();
+    this.pulse();
   }
 
   /* ───────────── Panels ───────────── */
@@ -315,7 +340,7 @@ class App implements Shell {
 
   private head(w: World, me: number): SaveHead {
     const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
-    return { t: Date.now(), me, title: surv ? 'Přežití, vlna ' + (w.horde?.wave ?? 0) : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    return { t: Date.now(), me, h: this.match?.s.hist, title: surv ? 'Přežití, vlna ' + (w.horde?.wave ?? 0) : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
   }
   autosave(): void {
     const m = this.match;
@@ -348,7 +373,7 @@ class App implements Shell {
   resume(): void {
     const d = this.found;
     if (!d) return;
-    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match!.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
+    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.play(w, d.me, new Solo(d.me)); this.match!.s.hist = d.h ?? []; this.match!.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
   }
   private found: (SaveHead & { z: string }) | null = null;
 }

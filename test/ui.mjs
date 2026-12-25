@@ -7,7 +7,7 @@ export const open = async (b, port, dev, log = true) => {
   page.on('pageerror', e => { page.errs.push(e.message); console.log(`[${dev} pageerror]`, e.message.slice(0, 600), e.stack?.split('\n').slice(1, 4).join(' | ')); });
   await page.goto(`http://localhost:${port}/dist/index.html`); await page.waitForFunction(() => window.vyhen, null, { timeout: 60000 });
   // Software rendering is slow: stop the page's own loop and draw only when asked.
-  await page.evaluate(() => { const v = vyhen; v.hold = true; window.step = (n = 1, dt = .05) => { v.hold = false; for (let i = 0; i < n; i++) { const r = v.r.render; if (i < n - 1) v.r.render = function (c, d) { this.clear(); this.beams.n = this.over.n = this.ground.n = 0; }; v.last = performance.now() - dt * 1000; v.frame(performance.now()); v.r.render = r; } v.hold = true; }; });
+  await page.evaluate(() => { const v = vyhen; v.hold = true; v.calm = () => 0; window.step = (n = 1, dt = .05) => { v.hold = false; for (let i = 0; i < n; i++) { const r = v.r.render; if (i < n - 1) v.r.render = function (c, d) { this.clear(); this.beams.n = this.over.n = this.ground.n = 0; }; v.last = performance.now() - dt * 1000; v.frame(performance.now()); v.r.render = r; } v.hold = true; }; });
   return page;
 };
 export const snap = async (page, name) => { await page.evaluate(() => step(1)); fs.mkdirSync(path.join(root, 'shots'), { recursive: true });

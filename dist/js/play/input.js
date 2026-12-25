@@ -67,7 +67,8 @@ export class Input {
         if (!this.on)
             return;
         e.preventDefault();
-        document.activeElement?.blur?.();
+        // The game sits in a frame of another page: take the keyboard with the first touch.
+        this.cv.focus({ preventScroll: true });
         this.hk.touch();
         const [x, y] = this.pos(e), touch = e.pointerType !== 'mouse';
         this.mouse = !touch;
@@ -513,7 +514,7 @@ export class Input {
             if (!c.cancel()) {
                 if (c.sel.size)
                     c.clear();
-                else
+                else if (!this.hk.back())
                     this.hk.esc();
             }
             e.preventDefault();

@@ -40,7 +40,8 @@ export class Match {
             speed: () => { s.speed = s.speed === 1 ? 1.5 : s.speed === 1.5 ? 2 : s.speed === 2 ? 0.5 : 1; hk.click(); },
         });
         this.input = new Input(cv, this.ctl, {
-            rect: q => this.hud.rect(q), held: q => this.hud.held(q), key: e => this.hud.key(e), esc: () => hk.pause(), alertJump: () => this.hud.jumpAlert(), acted: () => this.hud.refresh(),
+            rect: q => this.hud.rect(q), held: q => this.hud.held(q), key: e => this.hud.key(e), esc: () => hk.pause(), back: () => { if (!this.hud.tab)
+                return false; this.hud.setTab(''); return true; }, alertJump: () => this.hud.jumpAlert(), acted: () => this.hud.refresh(),
             touch: () => { hk.wake(); this.hud.touched(); this.hud.touch = !this.input.mouse; },
         });
         this.hud.touch = matchMedia('(pointer:coarse)').matches;
