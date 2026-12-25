@@ -100,6 +100,10 @@ const at = (s, a, x, y, r) => {
             v += a[j * s.gw + i];
     return v;
 };
+/** Share of aircraft in the enemy army as remembered. */
+const airy = (s) => s.comp[4 /* Arm.Air */] / (s.comp[0] + s.comp[1] + s.comp[2] + s.comp[4] + 0.1);
+/** Rushing ground machines into bombers is a waste: against a flying enemy the conqueror builds up first. */
+const manner = (s) => s.style === 1 && airy(s) > 0.22 ? 0 : s.style;
 function remember(w, p, s) {
     const vis = w.fog.vis[p.team], W = w.map.w, n = s.gw * s.gw;
     for (let i = 0; i < n; i++) {
@@ -166,7 +170,7 @@ function build(w, p, s) {
         }
     }
     const num = (k) => p.all[KEY[k].id] + plan[KEY[k].id];
-    const T = w.tick / TPS, inc = p.inc, st = s.style;
+    const T = w.tick / TPS, inc = p.inc, st = manner(s);
     const hq = mine.find(e => e.def.key === 'velitelstvi');
     /* Builders */
     const wantB = Math.min(8, 3 + Math.floor(inc / 22) + (st === 2 ? 1 : 0));
@@ -283,8 +287,8 @@ function build(w, p, s) {
         if (out ? near(k, out[0], out[1], 2, 5) : near(k, s.fx, s.fy, 0, 6.5))
             return;
     }
-    const airFear = s.comp[4 /* Arm.Air */] / (s.comp[0] + s.comp[1] + s.comp[2] + s.comp[4] + 0.1);
-    if (flaks < Math.min(9, (T > 170 ? 1 : 0) + airFear * 9 + s.comp[4 /* Arm.Air */] * 0.5)) {
+    const airFear = airy(s);
+    if (flaks < Math.min(9, (T > (s.style === 1 ? 140 : 170) ? 1 : 0) + airFear * (s.style === 1 ? 12 : 9) + s.comp[4 /* Arm.Air */] * 0.5)) {
         const m = mine[w.rng.int(mine.length)];
         if (near('flak', flaks % 2 ? m.x : s.bx, flaks % 2 ? m.y : s.by, 3, 9))
             return;
@@ -524,7 +528,7 @@ function produce(w, p, s) {
                 if (d.key === 'cvrcek')
                     v = scouts < 2 || (s.style === 1 && T < 300 && scouts < 7) ? v * 1.3 : v * 0.25;
                 if (d.weapons[0].tgt === 2 /* Tgt.Air */)
-                    v = aaV < army * (0.07 + frac[4] * 0.75) ? 2.6 : 0.03;
+                    v = aaV < army * ((s.style === 1 ? 0.12 : 0.07) + frac[4] * (s.style === 1 ? 1 : 0.8)) ? 2.6 : 0.03;
                 // Heavier machines as soon as they are affordable.
                 v *= 1 + (d.tier - 1) * (p.inc > 45 ? 0.9 : 0.35);
             }
@@ -633,12 +637,12 @@ function command(w, p, s) {
         let hm = 0;
         for (const e of home)
             hm += might(e);
-        const bigger = s.need * (s.diff === 0 ? 0.6 : 1);
+        const bigger = Math.max(s.need, s.style === 1 && manner(s) === 0 ? 1100 : 0) * (s.diff === 0 ? 0.6 : 1);
         if (home.length >= 5 && (hm > bigger || full)) {
             const t = target(w, p, s, cx, cy);
             if (t) {
                 const guard = Math.max(at(s, s.thr, t[0], t[1], 1), 150);
-                if (hm > guard * (s.style === 1 ? 0.95 : 1.2) || full || (T - s.t > 240 * TPS && hm > guard * 0.7)) {
+                if (hm > guard * (manner(s) === 1 ? 0.95 : 1.2) || full || (T - s.t > 240 * TPS && hm > guard * 0.7)) {
                     s.mode = 1;
                     s.t = T;
                     s.tx = t[0];

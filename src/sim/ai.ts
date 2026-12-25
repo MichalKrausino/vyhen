@@ -117,6 +117,11 @@ const at = (s: AiState, a: number[], x: number, y: number, r: number): number =>
   return v;
 };
 
+/** Share of aircraft in the enemy army as remembered. */
+const airy = (s: AiState): number => s.comp[Arm.Air] / (s.comp[0] + s.comp[1] + s.comp[2] + s.comp[4] + 0.1);
+/** Rushing ground machines into bombers is a waste: against a flying enemy the conqueror builds up first. */
+const manner = (s: AiState): number => s.style === 1 && airy(s) > 0.22 ? 0 : s.style;
+
 function remember(w: World, p: Player, s: AiState): void {
   const vis = w.fog.vis[p.team], W = w.map.w, n = s.gw * s.gw;
   for (let i = 0; i < n; i++) {
@@ -159,7 +164,7 @@ function build(w: World, p: Player, s: AiState): void {
     }
   }
   const num = (k: string): number => p.all[KEY[k].id] + plan[KEY[k].id];
-  const T = w.tick / TPS, inc = p.inc, st = s.style;
+  const T = w.tick / TPS, inc = p.inc, st = manner(s);
   const hq = mine.find(e => e.def.key === 'velitelstvi');
 
   /* Builders */
@@ -246,8 +251,8 @@ function build(w: World, p: Player, s: AiState): void {
     const k = turrets % 3 === 1 ? 'kulomet' : 'delo', out = turrets % 4 === 3 ? pickOutpost(w, p, s, mine) : null;
     if (out ? near(k, out[0], out[1], 2, 5) : near(k, s.fx, s.fy, 0, 6.5)) return;
   }
-  const airFear = s.comp[Arm.Air] / (s.comp[0] + s.comp[1] + s.comp[2] + s.comp[4] + 0.1);
-  if (flaks < Math.min(9, (T > 170 ? 1 : 0) + airFear * 9 + s.comp[Arm.Air] * 0.5)) {
+  const airFear = airy(s);
+  if (flaks < Math.min(9, (T > (s.style === 1 ? 140 : 170) ? 1 : 0) + airFear * (s.style === 1 ? 12 : 9) + s.comp[Arm.Air] * 0.5)) {
     const m = mine[w.rng.int(mine.length)];
     if (near('flak', flaks % 2 ? m.x : s.bx, flaks % 2 ? m.y : s.by, 3, 9)) return;
   }
@@ -409,7 +414,7 @@ function produce(w: World, p: Player, s: AiState): void {
         // Air only pays off against what cannot shoot back.
         if (d.nav === Nav.Air) v *= s.style === 3 ? 1.5 : 1;
         if (d.key === 'cvrcek') v = scouts < 2 || (s.style === 1 && T < 300 && scouts < 7) ? v * 1.3 : v * 0.25;
-        if (d.weapons[0].tgt === Tgt.Air) v = aaV < army * (0.07 + frac[4] * 0.75) ? 2.6 : 0.03;
+        if (d.weapons[0].tgt === Tgt.Air) v = aaV < army * ((s.style === 1 ? 0.12 : 0.07) + frac[4] * (s.style === 1 ? 1 : 0.8)) ? 2.6 : 0.03;
         // Heavier machines as soon as they are affordable.
         v *= 1 + (d.tier - 1) * (p.inc > 45 ? 0.9 : 0.35);
       }
@@ -480,12 +485,12 @@ function command(w: World, p: Player, s: AiState): void {
     const full = p.pop > p.cap * 0.88, home = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < 13);
     let hm = 0;
     for (const e of home) hm += might(e);
-    const bigger = s.need * (s.diff === 0 ? 0.6 : 1);
+    const bigger = Math.max(s.need, s.style === 1 && manner(s) === 0 ? 1100 : 0) * (s.diff === 0 ? 0.6 : 1);
     if (home.length >= 5 && (hm > bigger || full)) {
       const t = target(w, p, s, cx, cy);
       if (t) {
         const guard = Math.max(at(s, s.thr, t[0], t[1], 1), 150);
-        if (hm > guard * (s.style === 1 ? 0.95 : 1.2) || full || (T - s.t > 240 * TPS && hm > guard * 0.7)) {
+        if (hm > guard * (manner(s) === 1 ? 0.95 : 1.2) || full || (T - s.t > 240 * TPS && hm > guard * 0.7)) {
           s.mode = 1; s.t = T; s.tx = t[0]; s.ty = t[1]; s.atk++;
           s.need = Math.min(9000, s.need * (s.style === 1 ? 1.22 : 1.4) + 150);
           send(C.AMove, home, s.tx, s.ty);
