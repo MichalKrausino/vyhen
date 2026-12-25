@@ -1,2 +1,2 @@
 import fs from 'node:fs';
-export default async ({ open }) => { const p = await open('mac'); const d = await p.evaluate(async () => (await import('./js/ui/appicon.js')).drawAppIcon()); fs.writeFileSync('shots/ikona.png', Buffer.from(d.split(',')[1], 'base64')); console.log(d.length); };
+export default async ({ open }) => { const p = await open('mac'); for (const [n, k, b, s] of [['ikona-180', 180, true, 1], ['ikona-192', 192, false, 1], ['ikona-512', 512, false, 1], ['ikona-maska', 512, true, .82]]) { const d = await p.evaluate(async ([k, b, s]) => (await import('./js/ui/appicon.js')).drawAppIcon(k, b, s), [k, b, s]); fs.writeFileSync('web/ikony/' + n + '.png', Buffer.from(d.split(',')[1], 'base64')); } };

@@ -14,11 +14,13 @@ import { BIOME_NAMES } from './sim/map.js';
 import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import { World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
-import { btn, clock, h, num } from './ui/dom.js';
+import { btn, clock, h, icon, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
 import { S, onSettings, save } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
+import { awake, cropped, full, homeGuide, homeOnly, renew, serve } from './ui/site.js';
+import { room } from './net/web.js';
 class App {
     cv = document.getElementById('hra');
     ui = document.getElementById('ui');
@@ -41,6 +43,7 @@ class App {
     avg = 16;
     saveT = 0;
     hold = false;
+    cut = null;
     lastCfg = null;
     raf = 0;
     boot() {
@@ -48,7 +51,10 @@ class App {
         this.screens = new Screens(this);
         this.link();
         addEventListener('resize', () => this.size());
-        addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
+        addEventListener('orientationchange', () => { for (const t of [120, 400, 900])
+            setTimeout(() => this.size(), t); });
+        window.visualViewport?.addEventListener('resize', () => this.size());
+        document.addEventListener('fullscreenchange', () => { this.size(); this.screens.refresh(); });
         document.addEventListener('visibilitychange', () => { if (document.hidden) {
             this.snd.sleep();
             this.saveNow();
@@ -58,8 +64,12 @@ class App {
             else if (this.match?.s.src.solo && !this.panel)
                 this.pause();
         }
-        else
-            this.snd.resume(); this.pulse(); });
+        else {
+            this.snd.resume();
+            this.size();
+            if (this.match)
+                awake(true);
+        } this.pulse(); });
         for (const n of ['pointerup', 'touchend', 'keydown'])
             document.addEventListener(n, () => this.snd.wake(), { passive: true });
         addEventListener('pointerdown', () => { if (!document.hasFocus())
@@ -74,7 +84,14 @@ class App {
             this.screens.back(); });
         this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; this.autosave(); });
         this.cv.addEventListener('webglcontextrestored', () => this.restore());
+        const invited = room.fresh();
         this.menu();
+        if (invited)
+            this.screens.open('dva');
+        const g = homeGuide(false, () => this.closePanel());
+        if (g)
+            this.show(g);
+        serve(() => !this.match && !this.panel && this.screens.now === 'titul');
         this.last = performance.now();
         const loop = (t) => { this.raf = requestAnimationFrame(loop); this.frame(t); };
         this.raf = requestAnimationFrame(loop);
@@ -134,6 +151,14 @@ class App {
         this.stage.cssH = hh;
         this.r.resize(W, H);
         this.screens?.layout();
+        // iOS gives a shorter screen to a game started sideways; one turn of the phone repairs it.
+        const cut = cropped() && !this.match;
+        if (cut !== !!this.cut) {
+            this.cut?.remove();
+            this.cut = cut ? h('p', 'otoc', 'Otoč telefon na výšku a zpět, hra pak zabere celý displej.') : null;
+            if (this.cut)
+                document.body.append(this.cut);
+        }
     }
     apply() {
         this.sc.fx.shakeOn = S.shake;
@@ -305,6 +330,9 @@ class App {
         this.screens.open('titul');
         this.snd.scene('titul');
         this.snd.muffle(false);
+        awake(false);
+        this.size();
+        renew(true);
     }
     /** Offer the Mac app where Claude can install one. */
     inst = null;
@@ -328,6 +356,10 @@ class App {
             this.screens.refresh();
     }
     extras() {
+        if (homeOnly)
+            return btn('link inst', () => { this.click(); this.show(homeGuide(true, () => this.closePanel())); }, icon('celek'), h('span', '', 'Na celou obrazovku'));
+        if (full.can)
+            return btn('link inst', () => { this.click(); full.flip(); }, icon('celek'), h('span', '', full.on ? 'Ukončit celou obrazovku' : 'Na celou obrazovku'));
         const i = this.inst;
         if (!i || (this.instState === 'installed' && !i.open))
             return null;
@@ -349,6 +381,7 @@ class App {
             this.match.startGuide();
     }
     play(w, me, src) {
+        awake(true);
         this.stage.close();
         this.match?.dispose();
         this.closePanel();

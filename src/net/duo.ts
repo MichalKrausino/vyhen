@@ -13,7 +13,9 @@ import { Setup, battle, mapPick, roll, survival } from '../ui/screens.js';
 import { Solo } from '../play/session.js';
 import type { Match } from '../play/match.js';
 import { Lockstep } from './lockstep.js';
+import { SIM } from '../core/build.js';
 import { LocalWire, Peer, RoomApi, RoomWire, Wire } from './wire.js';
+import { WEB, WebWire, room, tidy } from './web.js';
 
 type Kind = 'spolu' | 'preziti' | 'proti';
 interface DuoSetup extends Setup { kind: Kind }
@@ -66,20 +68,24 @@ export class Duo {
 
   /** Open the line once. Resolves null where the page has none. */
   connect(): Promise<Wire | null> {
+    const ask = new URLSearchParams(location.search), local = ask.get('dva');
+    if (WEB && !local && !room.get()) return Promise.resolve(null);
     return (this.tried ??= (async () => {
-      const local = new URLSearchParams(location.search).get('dva');
       if (local) this.wire = new LocalWire(local);
+      else if (WEB) this.wire = new WebWire(room.get(), (location.hostname === 'localhost' && ask.get('relay')) || undefined);
       else {
         const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, r = c ? ((await c.use('room').catch(() => null)) as RoomApi | null) : null;
         this.wire = r ? new RoomWire(r) : null;
       }
-      this.wire?.set({ v: 1, n: netName(), c: S.color });
-      if (!local) void this.who1();
+      this.wire?.set({ v: 1, b: SIM, n: netName(), c: S.color });
+      if (!local && !WEB) void this.who1();
       this.wire?.on(() => this.hear());
       this.onChange();
       return this.wire;
     })());
   }
+  /** Give up this room, to make or enter another one. */
+  private forget(): void { this.wire?.close(); this.wire = null; this.tried = null; room.set(''); this.onChange(); }
   private async who1(): Promise<void> {
     const c = (window as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude, u = (await c?.use('user').catch(() => null)) as { me(): Promise<{ name: string }> } | null, n = (await u?.me())?.name ?? '';
     const f = n.trim().split(/\s+/)[0]?.slice(0, 18) ?? '';
@@ -257,14 +263,16 @@ export class Duo {
     const paint = (force = false): void => {
       const o = this.others().sort((a, b) => Number(b.bag.at ?? 0) - Number(a.bag.at ?? 0)), mate = o.find(p => Number(p.bag.at) > 0) ?? null, near = o.find(p => !p.own) ?? o[0] ?? null;
       const host = !!mate && (this.at < Number(mate.bag.at) || (this.at === Number(mate.bag.at) && this.myId() < mate.id)), g = mate?.bag.g as Partial<DuoSetup> | undefined;
-      const k = !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near ? near.own ? 'ja' : near.id : '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
+      const k = this.keyless() ? 'kod' : mate && mate.bag.b !== SIM ? 'verze' + mate.id : !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near ? near.own ? 'ja' : near.id : '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
       if (host && mate) this.wire!.set({ g: { ...this.q } });
       if (k === key && !force) { if (mate) this.tints?.(Number(mate.bag.c)); return; }
       key = k;
       this.tints = null;
-      s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || !mate || (!host && typeof g?.seed !== 'number'));
+      s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || k === 'kod' || k.startsWith('verze') || !mate || (!host && typeof g?.seed !== 'number'));
       body.replaceChildren(); foot.replaceChildren();
       foot.hidden = false;
+      if (k === 'kod') { this.startPage(body, () => { this.at = Date.now(); open(); paint(true); }); foot.hidden = true; return; }
+      if (k.startsWith('verze')) { body.append(h('p', 'lead', up(label(mate!)) + ' má jinou verzi hry.'), h('p', 'txt', 'Hru zavřete a znovu otevřete na obou zařízeních. Stáhne se nejnovější verze a můžete začít.'), btn('go', () => { this.sh.click(); location.reload(); }, h('span', '', 'Načíst hru znovu'))); foot.hidden = true; return; }
       if (k === 'spojuji') { body.append(h('p', 'lead', 'Spojuji se…')); foot.hidden = true; return; }
       if (k === 'nejde') { body.append(h('p', 'lead', 'Tady se spojit nejde.'), h('p', 'txt', 'Hra ve dvou běží jen na stránce otevřené přes claude.ai, když jsou oba hráči přihlášení. Otevři ji ze svého účtu a zkus to znovu.')); foot.hidden = true; return; }
       if (!mate) { this.alonePage(body, near); foot.hidden = true; return; }
@@ -273,13 +281,52 @@ export class Duo {
     };
     this.gone = false;
     this.draw = paint;
+    const open = (): void => { void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: S.color }); paint(true); }); };
     paint();
-    void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: S.color }); paint(true); });
+    open();
     return () => { this.draw = null; if (!this.ls) { this.at = 0; this.wire?.set({ at: null, g: null, go: null }); } };
   }
   private gone = false;
+  private keyless(): boolean { return WEB && !room.get() && !new URLSearchParams(location.search).get('dva'); }
+
+  private nameField(): HTMLElement {
+    const i = h('input'), l = h('label', 'f-l', 'Tvoje jméno');
+    i.id = l.htmlFor = 'jmeno2'; i.type = 'text'; i.maxLength = 18; i.value = S.name; i.placeholder = 'Třeba Michal'; i.autocomplete = 'off';
+    i.addEventListener('input', () => { S.name = i.value; save(); this.wire?.set({ n: netName() }); });
+    return h('div', 'field', l, i);
+  }
+  private async share(): Promise<void> {
+    const url = room.link(room.get()), text = 'Pojď si se mnou zahrát Výheň. Otevři odkaz a klepni na Ve dvou.', n = navigator as Navigator & { share?(d: ShareData): Promise<void> };
+    if (n.share && matchMedia('(pointer:coarse)').matches) { try { await n.share({ title: 'Výheň', text, url }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; } }
+    let ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch { /* shown below for copying by hand */ }
+    this.told?.(ok ? 'Odkaz je zkopírovaný. Pošli ho kamarádovi.' : url);
+  }
+  private told: ((t: string) => void) | null = null;
+  /** No room yet: make one or enter a friend's. */
+  private startPage(body: HTMLElement, go: () => void): void {
+    const c = h('input'), l = h('label', 'f-l', 'Mám kód od kamaráda'), ok = btn('plain', () => enter(), h('span', '', 'Připojit'));
+    const enter = (): void => { const v = tidy(c.value); if (v.length !== 6) { c.focus(); return; } this.sh.click(); room.set(v); go(); };
+    c.id = l.htmlFor = 'kod'; c.type = 'text'; c.maxLength = 8; c.placeholder = 'Šest znaků'; c.autocomplete = 'off'; c.setAttribute('autocapitalize', 'characters'); c.spellcheck = false;
+    c.addEventListener('input', () => { ok.disabled = tidy(c.value).length !== 6; });
+    c.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') enter(); });
+    ok.disabled = true;
+    body.append(h('p', 'lead', 'Hrajte spolu, každý na svém zařízení.'), this.nameField(), h('div', 'field', btn('go', () => { this.sh.click(); room.make(); go(); void this.share(); }, icon('dva'), h('span', '', 'Pozvat kamaráda')), h('p', 'f-d', 'Pošleš mu odkaz. Jakmile ho otevře, objeví se tady.')),
+      h('div', 'field', l, h('div', 'code-in', c, ok)));
+  }
+  private webAlone(body: HTMLElement): void {
+    const c = room.get(), say = h('p', 'f-d'), other = btn('link', () => { this.sh.click(); this.forget(); this.gone = false; this.draw?.(); }, 'Použít jiný kód');
+    this.told = t => put(say, t);
+    say.setAttribute('role', 'status');
+    body.append(h('p', 'lead', 'Čeká se na spoluhráče.'), h('ol', 'steps',
+      h('li', '', h('b', '', 'Pošli mu odkaz.'), ' Otevře ho na telefonu nebo počítači.'),
+      h('li', '', h('b', '', 'Ať klepne na Ve dvou.'), ' Objeví se tady sám a začnete.')),
+    h('div', 'code-row', h('div', 'code', h('span', '', 'Kód místnosti'), h('b', '', c.slice(0, 3) + '\u2009' + c.slice(3))), btn('go', () => { this.sh.click(); void this.share(); }, icon('dva'), h('span', '', 'Poslat odkaz'))), say,
+    S.name.trim() ? '' : this.nameField(), h('p', 'txt dim', 'Kód zůstává stejný, příště stačí, když oba otevřete Ve dvou.'), other);
+  }
 
   private alonePage(body: HTMLElement, near: Peer | null): void {
+    if (WEB && !(near && !near.own) && !this.keyless() && room.get()) { this.webAlone(body); return; }
     if (near && !near.own) { body.append(h('p', 'lead', clean(near.bag.n) + ' má hru otevřenou.'), h('p', 'txt', 'Ať v nabídce klepne na Ve dvou, a můžete začít.')); return; }
     const inv = btn('go', () => this.sh.click(), icon('dva'), h('span', '', 'Pozvat kamaráda')), tag = document.createElement('claude-share'), no = h('p', 'txt dim', 'Pozvat hráče může jen majitel hry, na stránce hry v Claude přes Sdílet.');
     tag.hidden = no.hidden = true;

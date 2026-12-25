@@ -15,11 +15,13 @@ import { loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import type { SaveHead } from './net/cloud.js';
 import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
-import { btn, clock, h, num } from './ui/dom.js';
+import { btn, clock, h, icon, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { Screens, Shell, cardPick, endPanel, help, overlay, settings } from './ui/screens.js';
 import { S, onSettings, save, store } from './ui/settings.js';
 import { Stage } from './ui/stage.js';
+import { awake, cropped, full, homeGuide, homeOnly, renew, serve } from './ui/site.js';
+import { room } from './net/web.js';
 
 
 class App implements Shell {
@@ -39,6 +41,7 @@ class App implements Shell {
   private slow = 0; private fast = 0; private avg = 16;
   private saveT = 0;
   private hold = false;
+  private cut: HTMLElement | null = null;
   private lastCfg: MatchCfg | null = null;
   private raf = 0;
 
@@ -47,8 +50,10 @@ class App implements Shell {
     this.screens = new Screens(this);
     this.link();
     addEventListener('resize', () => this.size());
-    addEventListener('orientationchange', () => setTimeout(() => this.size(), 120));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); this.pulse(); });
+    addEventListener('orientationchange', () => { for (const t of [120, 400, 900]) setTimeout(() => this.size(), t); });
+    window.visualViewport?.addEventListener('resize', () => this.size());
+    document.addEventListener('fullscreenchange', () => { this.size(); this.screens.refresh(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else { this.snd.resume(); this.size(); if (this.match) awake(true); } this.pulse(); });
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
     addEventListener('pointerdown', () => { if (!document.hasFocus()) window.focus(); }, { passive: true, capture: true });
     // Two fingers that land on the panels must not enlarge the whole page.
@@ -58,7 +63,12 @@ class App implements Shell {
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });
     this.cv.addEventListener('webglcontextlost', e => { e.preventDefault(); this.r.lost = true; this.autosave(); });
     this.cv.addEventListener('webglcontextrestored', () => this.restore());
+    const invited = room.fresh();
     this.menu();
+    if (invited) this.screens.open('dva');
+    const g = homeGuide(false, () => this.closePanel());
+    if (g) this.show(g);
+    serve(() => !this.match && !this.panel && this.screens.now === 'titul');
     this.last = performance.now();
     const loop = (t: number): void => { this.raf = requestAnimationFrame(loop); this.frame(t); };
     this.raf = requestAnimationFrame(loop);
@@ -109,6 +119,9 @@ class App implements Shell {
     this.stage.cssH = hh;
     this.r.resize(W, H);
     this.screens?.layout();
+    // iOS gives a shorter screen to a game started sideways; one turn of the phone repairs it.
+    const cut = cropped() && !this.match;
+    if (cut !== !!this.cut) { this.cut?.remove(); this.cut = cut ? h('p', 'otoc', 'Otoč telefon na výšku a zpět, hra pak zabere celý displej.') : null; if (this.cut) document.body.append(this.cut); }
   }
   apply(): void {
     this.sc.fx.shakeOn = S.shake;
@@ -226,6 +239,9 @@ class App implements Shell {
     this.screens.open('titul');
     this.snd.scene('titul');
     this.snd.muffle(false);
+    awake(false);
+    this.size();
+    renew(true);
   }
   /** Offer the Mac app where Claude can install one. */
   private inst: { request(): Promise<string>; open?(): Promise<string> } | null = null;
@@ -242,6 +258,8 @@ class App implements Shell {
     if (!this.match) this.screens.refresh();
   }
   extras(): HTMLElement | null {
+    if (homeOnly) return btn('link inst', () => { this.click(); this.show(homeGuide(true, () => this.closePanel())!); }, icon('celek'), h('span', '', 'Na celou obrazovku'));
+    if (full.can) return btn('link inst', () => { this.click(); full.flip(); }, icon('celek'), h('span', '', full.on ? 'Ukončit celou obrazovku' : 'Na celou obrazovku'));
     const i = this.inst;
     if (!i || (this.instState === 'installed' && !i.open)) return null;
     const open = this.instState === 'installed';
@@ -259,6 +277,7 @@ class App implements Shell {
     if (guided) this.match!.startGuide();
   }
   play(w: World, me: number, src: Source): void {
+    awake(true);
     this.stage.close();
     this.match?.dispose();
     this.closePanel();

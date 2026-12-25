@@ -308,3 +308,11 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 .mate{display:flex;align-items:center;gap:7px;height:36px;padding:0 11px;font-size:var(--t3)} .mate .dot{margin:0} .mate.off b{color:var(--signal-2)}
 .over.soft{background:rgb(14 11 9/.4)} .b-wait{width:min(420px,100%)}
 .sheet>.body>.t-g{border:0}
+
+/* Stand-alone page: full screen, home screen, invitation code */
+.inst{display:flex;align-items:center;gap:8px;align-self:flex-start;text-decoration:none;color:var(--smalt);background:rgb(20 26 22/.55);border-radius:var(--r2)} .inst .ic{width:16px;height:16px}
+.b-home{width:min(440px,100%)} .hg{display:grid;gap:6px;list-style:none;padding:0} .hg li{display:grid;grid-template-columns:48px 1fr;gap:14px;align-items:center;padding:8px 12px 8px 8px;background:var(--plech-2);border-radius:var(--r2)} .hg-i{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--r2);background:var(--zar);color:var(--na-zaru)} .hg-i .ic{width:26px;height:26px} .hg b{display:block;font-size:var(--t4);line-height:1.15} .hg li span span{color:var(--smalt-2);font-size:var(--t2)}
+.otoc{position:fixed;left:50%;top:calc(10px + var(--it));transform:translateX(-50%);padding:9px 16px;background:var(--smalt);color:#1d2720;border-radius:var(--r2);font-weight:600;font-size:var(--t3);box-shadow:var(--stin);z-index:20;pointer-events:none;white-space:nowrap}
+.sheet.mala .body{display:grid;gap:14px;align-content:start} .sheet.mala .steps{margin:0}
+.code-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px} .code{display:grid;gap:2px} .code span{color:var(--smalt-2);font-size:var(--t2)} .code b{font-size:32px;line-height:1;letter-spacing:.06em;font-weight:700;color:var(--zar-2);-webkit-user-select:text;user-select:text}
+.code-in{display:flex;gap:8px} .code-in input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.08em} .code-in input::placeholder{text-transform:none;letter-spacing:0} .sheet.mala .link{justify-self:start;padding:0;min-height:44px}

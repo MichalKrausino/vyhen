@@ -1,11 +1,15 @@
 // Icon of the installed app: a red-hot V on a riveted green plate.
-export function drawAppIcon(n = 256) {
+/** `bleed`: the whole square is filled, for systems that cut the shape themselves; `safe` shrinks the letter for round masks. */
+export function drawAppIcon(n = 256, bleed = false, safe = 1) {
     const c = document.createElement('canvas');
     c.width = c.height = n;
     const g = c.getContext('2d'), k = n / 256;
     g.scale(k, k);
     const plate = new Path2D();
-    plate.roundRect(20, 20, 216, 216, 48);
+    if (bleed)
+        plate.rect(-2, -2, 260, 260);
+    else
+        plate.roundRect(20, 20, 216, 216, 48);
     const bg = g.createLinearGradient(0, 20, 0, 236);
     bg.addColorStop(0, '#4a5e50');
     bg.addColorStop(1, '#26332b');
@@ -30,6 +34,11 @@ export function drawAppIcon(n = 256) {
     /* The letter, white-hot at the bottom and cooling towards the top */
     const v = (o) => { const p = new Path2D(); for (const [x, y] of [[54 - o, 62 - o], [100 + o * 0.4, 62 - o], [128, 146 - o * 1.6], [156 - o * 0.4, 62 - o], [202 + o, 62 - o], [150 + o * 0.6, 204 + o], [106 - o * 0.6, 204 + o]])
         p.lineTo(x, y); p.closePath(); return p; };
+    if (bleed) {
+        g.translate(128, 132);
+        g.scale(1.12 * safe, 1.12 * safe);
+        g.translate(-128, -132);
+    }
     g.save();
     g.shadowColor = '#ff8a1e';
     g.shadowBlur = 30;
