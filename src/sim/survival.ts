@@ -76,10 +76,12 @@ function plan(w: World, h: Horde): void {
   for (let i = 0; i < k; i++) h.gates.push(g.splice(w.rng.int(g.length), 1)[0]);
 }
 
+/** Metal for calling a wave early; the long pauses of the easy levels must not turn into a gold mine. */
+export const early = (left: number, wave: number): number => Math.round(Math.max(0, Math.min(80, left / TPS)) * (4 + wave));
 export function callWave(w: World, h: Horde, p: Player): void {
   const left = h.next - w.tick;
   if (left < 3 * TPS || h.queue.length) return;
-  const bonus = Math.round((left / TPS) * (4 + h.wave));
+  const bonus = early(left, h.wave);
   for (const q of w.players) if (q.team === p.team) q.metal += bonus;
   h.next = w.tick + 1;
 }

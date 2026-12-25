@@ -4,7 +4,7 @@ import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, TECHS, TPS, reqMet } from '../sim/defs.js';
 import { CARDS, LEVELS } from '../sim/doctrine.js';
 import { SUN_T } from '../sim/supers.js';
-import { WAVES } from '../sim/survival.js';
+import { WAVES, early } from '../sim/survival.js';
 import { C, EK, Ent, Note, OT, World } from '../sim/world.js';
 import type { Control, Mode, OrderKind } from '../play/control.js';
 import type { Rig } from '../play/rig.js';
@@ -298,7 +298,7 @@ export class Hud {
   private waves(): void {
     const hd = this.s.w.horde;
     if (!hd) return;
-    const left = Math.max(0, (hd.next - this.s.w.tick) / TPS), n = hd.wave + 1, k = WAVES[hd.kind], bonus = Math.round(left * (4 + hd.wave));
+    const left = Math.max(0, (hd.next - this.s.w.tick) / TPS), n = hd.wave + 1, k = WAVES[hd.kind], bonus = early(hd.next - this.s.w.tick, hd.wave);
     put(this.wN, 'Vlna ' + n + ' · ' + k.name);
     put(this.wT, clock(left));
     put(this.wH, k.hint);
