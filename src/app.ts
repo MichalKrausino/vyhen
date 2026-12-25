@@ -51,6 +51,8 @@ class App implements Shell {
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.snd.sleep(); this.saveNow(); this.autosave(); if (this.bench) this.benchEnd(null); else if (this.match?.s.src.solo && !this.panel) this.pause(); } else this.snd.resume(); this.pulse(); });
     for (const n of ['pointerup', 'touchend', 'keydown']) document.addEventListener(n, () => this.snd.wake(), { passive: true });
     addEventListener('pointerdown', () => { if (!document.hasFocus()) window.focus(); }, { passive: true, capture: true });
+    // Two fingers that land on the panels must not enlarge the whole page.
+    for (const n of ['gesturestart', 'gesturechange']) document.addEventListener(n, e => e.preventDefault(), { passive: false });
     for (const n of ['pointermove', 'pointerdown', 'wheel', 'keydown']) addEventListener(n, () => { this.touched = performance.now(); }, { passive: true, capture: true });
     addEventListener('pagehide', () => this.saveNow());
     addEventListener('keydown', e => { if (e.key === 'Escape' && !this.match && !e.defaultPrevented) this.screens.back(); });

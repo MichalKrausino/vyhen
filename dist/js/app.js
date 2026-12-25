@@ -64,6 +64,9 @@ class App {
             document.addEventListener(n, () => this.snd.wake(), { passive: true });
         addEventListener('pointerdown', () => { if (!document.hasFocus())
             window.focus(); }, { passive: true, capture: true });
+        // Two fingers that land on the panels must not enlarge the whole page.
+        for (const n of ['gesturestart', 'gesturechange'])
+            document.addEventListener(n, e => e.preventDefault(), { passive: false });
         for (const n of ['pointermove', 'pointerdown', 'wheel', 'keydown'])
             addEventListener(n, () => { this.touched = performance.now(); }, { passive: true, capture: true });
         addEventListener('pagehide', () => this.saveNow());
