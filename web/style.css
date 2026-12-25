@@ -329,24 +329,38 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 .mult{position:sticky;left:-5px;z-index:2;flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 6px 0 5px;margin-left:-5px;background:var(--plech)} .mult button{min-width:38px;min-height:34px;padding:0 6px;border-radius:var(--r1);background:var(--plech-2);font-weight:600;font-size:var(--t2);color:var(--smalt-2);display:grid;place-items:center} .mult button.on{background:var(--smalt);color:#1d2720} .mult .ic{width:16px;height:16px}
 
 /* ── Forged steel: the frames from skin.ts put on everything above ── */
+:root{
+  /* A plain fill under every frame: some browsers leave hairlines between the parts of a stretched frame. */
+  --f-panel:linear-gradient(#272e33,#272e33) 50%/calc(100% - 10px) calc(100% - 10px) no-repeat;
+  --f-small:linear-gradient(#272e33,#272e33) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-key:linear-gradient(#3c454c,#3c454c) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-over:linear-gradient(#4d5962,#4d5962) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-down:linear-gradient(#2b3338,#2b3338) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-hot:linear-gradient(#ff9a2b,#ff9a2b) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-go:linear-gradient(#ff982a,#ff982a) 50%/calc(100% - 10px) calc(100% - 10px) no-repeat;
+  --f-light:linear-gradient(#e8dcc2,#e8dcc2) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-well:linear-gradient(#14181c,#14181c) 50%/calc(100% - 4px) calc(100% - 4px) no-repeat;
+  --f-red:linear-gradient(#7a2415,#7a2415) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+  --f-mint:linear-gradient(#a2f3d8,#a2f3d8) 50%/calc(100% - 6px) calc(100% - 6px) no-repeat;
+}
 .tb,.stock,.side>*,.nw,.wave,.sb,.gb,.zk,.pw,.plate,.inst,.kq,.back,.plain,.dice,.w-btn,.card,.tech,.kind,.tab,.act,.seg,.seg button,.a-tabs,.a-tabs button,.a-it,.mult,.mult button,.sheet,.box,.a-side,.a-info,.tip,.pick,.strip,.bar,.mini,.boss,.guide,.undo,.otoc,.go,.pickme,.switch,.h-pic,.qi,.hg li{background:none;box-shadow:none;border-radius:0;border:0 solid transparent}
-.sheet,.box:not(.b-pick),.a-side,.a-info,.tip,.pick,.strip,.bar,.mini{border-image:var(--k-panel) var(--s-panel) fill/24px/9px stretch}
-.tb,.stock,.side>*,.nw,.wave,.sb,.gb,.zk,.pw,.plate{border-image:var(--k-small) var(--s-small) fill/15px/6px stretch}
-.card,.tech:not(.done),.kind,.kq,.tab,.act,.w-btn,.back,.plain,.dice,.sb.vyb,.hg li,.inst{border-image:var(--k-key) var(--s-key) fill/11px/3px stretch}
-.tb:active,.sb:active,.gb:active,.card:active,.tech:not(.done):active,.kind:active,.kq:active,.tab:active,.act:active,.w-btn:active,.back:active,.plain:active,.dice:active,.plate:active{background:none;border-image:var(--k-down) var(--s-down) fill/11px/3px stretch}
-.seg,.a-tabs,.mult,.switch,.h-pic,.qi,.tech.done{border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
-.act:disabled,.act.main:disabled,.go:disabled{background:none;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
-.seg button.on,.a-tabs button.on,.mult button.on,.guide,.undo,.otoc{background:none;color:#1f1c16;border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
-.sb.on,.pw.on,.pickme,.tab.on,.act.on,.act.main:not(:disabled),.a-it.on,.card.on{background:none;color:var(--na-zaru);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
-.go:not(:disabled),.plate.main{background:none;color:var(--na-zaru);border-image:var(--k-go) var(--s-go) fill/27px/13px stretch}
-.nw.zle,.boss,.act.main.danger:not(:disabled),.act.sell.sure{background:none;color:#fff3ec;border-image:var(--k-red) var(--s-red) fill/18px/9px stretch}
-.sb.vyb.on,.cnt.some{background:none;box-shadow:none;border:0 solid transparent;border-radius:0;color:#0e2a22;border-image:var(--k-mint) var(--s-mint) fill/18px/9px stretch}
+.sheet,.box:not(.b-pick),.a-side,.a-info,.tip,.pick,.strip,.bar,.mini{background:var(--f-panel);border-image:var(--k-panel) var(--s-panel) fill/24px/9px stretch}
+.tb,.stock,.side>*,.nw,.wave,.sb,.gb,.zk,.pw,.plate{background:var(--f-small);border-image:var(--k-small) var(--s-small) fill/15px/6px stretch}
+.card,.tech:not(.done),.kind,.kq,.tab,.act,.w-btn,.back,.plain,.dice,.sb.vyb,.hg li,.inst{background:var(--f-key);border-image:var(--k-key) var(--s-key) fill/11px/3px stretch}
+.tb:active,.sb:active,.gb:active,.card:active,.tech:not(.done):active,.kind:active,.kq:active,.tab:active,.act:active,.w-btn:active,.back:active,.plain:active,.dice:active,.plate:active{background:var(--f-down);border-image:var(--k-down) var(--s-down) fill/11px/3px stretch}
+.seg,.a-tabs,.mult,.switch,.h-pic,.qi,.tech.done{background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
+.act:disabled,.act.main:disabled,.go:disabled{background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
+.seg button.on,.a-tabs button.on,.mult button.on,.guide,.undo,.otoc{color:#1f1c16;background:var(--f-light);border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
+.sb.on,.pw.on,.pickme,.tab.on,.act.on,.act.main:not(:disabled),.a-it.on,.card.on{color:var(--na-zaru);background:var(--f-hot);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
+.go:not(:disabled),.plate.main{color:var(--na-zaru);background:var(--f-go);border-image:var(--k-go) var(--s-go) fill/27px/13px stretch}
+.nw.zle,.boss,.act.main.danger:not(:disabled),.act.sell.sure{color:#fff3ec;background:var(--f-red);border-image:var(--k-red) var(--s-red) fill/18px/9px stretch}
+.sb.vyb.on,.cnt.some{box-shadow:none;border:0 solid transparent;border-radius:0;color:#0e2a22;background:var(--f-mint);border-image:var(--k-mint) var(--s-mint) fill/18px/9px stretch}
 @media (hover:hover){
-  .tb:hover,.sb:not(.on):hover,.gb:hover,.card:hover,.tech:not(.done):hover,.kind:hover,.kq:hover,.tab:not(.on):hover,.act:not(.on,.main,:disabled,.sure):hover,.w-btn:hover,.back:hover,.plain:hover,.dice:hover,.plate:not(.main):hover,.pick:hover,.inst:hover{background:none;border-image:var(--k-over) var(--s-over) fill/11px/3px stretch}
+  .tb:hover,.sb:not(.on):hover,.gb:hover,.card:hover,.tech:not(.done):hover,.kind:hover,.kq:hover,.tab:not(.on):hover,.act:not(.on,.main,:disabled,.sure):hover,.w-btn:hover,.back:hover,.plain:hover,.dice:hover,.plate:not(.main):hover,.pick:hover,.inst:hover{background:var(--f-over);border-image:var(--k-over) var(--s-over) fill/11px/3px stretch}
   .act.main:not(:disabled):hover,.plate.main:hover,.go:not(:disabled):hover{background:none;filter:brightness(1.08)} .act.main.danger:not(:disabled):hover{background:none}
   .seg button:not(.on):hover,.a-tabs button:not(.on):hover,.a-it:not(.on):hover,.mult button:not(.on):hover{background:rgb(255 255 255/.07)}
 }
-.go:not(:disabled):active,.plate.main:active,.act.main:not(:disabled):active{background:none;color:var(--na-zaru);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch;filter:brightness(.86);transform:translateY(1px)}
+.go:not(:disabled):active,.plate.main:active,.act.main:not(:disabled):active{color:var(--na-zaru);background:var(--f-hot);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch;filter:brightness(.86);transform:translateY(1px)}
 .tab:active,.act:not(:disabled):active,.card:active,.sb:active,.plain:active,.back:active,.dice:active,.kq:active,.tb:active{transform:translateY(1px)}
 
 /* Lettering pressed into the metal */
@@ -362,12 +376,12 @@ h2{letter-spacing:.02em}
 .colors{padding:4px} .colors button{flex:0 0 42px} .sw-c{border-radius:4px;box-shadow:inset 0 0 0 1px rgb(0 0 0/.5),inset 0 7px 7px rgb(255 255 255/.22)}
 .a-tabs{gap:2px;padding:4px;margin:2px 10px 8px} .a-tabs button{color:var(--smalt-2)}
 .a-list{padding:2px 12px 12px;gap:3px}
-input[type=text]{background:none;border:0 solid transparent;border-radius:0;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
+input[type=text]{border:0 solid transparent;border-radius:0;background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
 .slide input{background:linear-gradient(#ffc562,#ec7410) 0 50%/var(--v) 8px no-repeat,linear-gradient(#050607,#1b2024) 0 50%/100% 8px no-repeat}
-input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;background:none;box-shadow:none;border:0 solid transparent;border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
-.sw-k{width:56px;height:32px;border-radius:0;background:none;border:0 solid transparent;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .sw-k::after{left:4px;top:4px;border-radius:3px;background:linear-gradient(#7a858c,#4a545b);box-shadow:0 1px 2px #000}
+input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;box-shadow:none;border:0 solid transparent;background:var(--f-light);border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
+.sw-k{width:56px;height:32px;border-radius:0;border:0 solid transparent;background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .sw-k::after{left:4px;top:4px;border-radius:3px;background:linear-gradient(#7a858c,#4a545b);box-shadow:0 1px 2px #000}
 .sw.on .sw-k{background:none} .sw.on .sw-k::after{background:linear-gradient(#ffd27a,#ee7a12);box-shadow:0 0 8px rgb(255 140 40/.8)}
-.pv-w{padding:6px;border:0 solid transparent;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .pv{border-radius:3px}
+.pv-w{padding:6px;border:0 solid transparent;background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .pv{border-radius:3px}
 
 /* Pictures of machines stand in a lit niche */
 .card{padding:3px 4px 5px;width:70px;grid-template-rows:46px auto auto} .c-pic{margin:0 -1px 2px;height:46px;border-radius:0;clip-path:polygon(4px 0,calc(100% - 4px) 0,100% 4px,100% 100%,0 100%,0 4px);background:radial-gradient(ellipse at 50% 30%,#76858f 0,#3c474f 48%,#171c20 100%)}
@@ -381,14 +395,14 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 
 /* Title */
 .plates{gap:11px;padding:14px 14px 14px 0;margin:-14px 0} .plate{grid-template-columns:auto 1fr;column-gap:14px;padding:9px 18px 10px 12px;align-items:center;align-content:center} .plate>b{grid-column:2;align-self:end} .plate>span:not(.pl-i){grid-column:2;align-self:start}
-.pl-i{grid-column:1;grid-row:1/3;display:grid;place-items:center;width:40px;height:40px;border:0 solid transparent;border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .pl-i .ic{width:22px;height:22px;color:var(--zar-2)}
+.pl-i{grid-column:1;grid-row:1/3;display:grid;place-items:center;width:40px;height:40px;border:0 solid transparent;background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch} .pl-i .ic{width:22px;height:22px;color:var(--zar-2)}
 .plate.main .pl-i{width:48px;height:48px} .plate.main .pl-i .ic{width:27px;height:27px;color:#ffd48c} .plate.main span:not(.pl-i){color:#532b04}
 .plate.s{grid-template-columns:none;justify-items:center} .plate.s>b{grid-column:auto;align-self:auto} .plate.s .ic{color:var(--zar-2)}
 .small{gap:11px}
 
 /* Everything else */
 .boss .meter{background:#1d0602} .boss .fill{background:#ff7a4d} .boss .ic,.nw.zle .ic{color:#ffd0bd}
-.pickme{padding:0 17px 0 13px} .p-ic{border-radius:0;box-shadow:none;background:none;border:0 solid transparent;border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
+.pickme{padding:0 17px 0 13px} .p-ic{border-radius:0;box-shadow:none;border:0 solid transparent;background:var(--f-hot);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
 .pick{padding:18px} .pick:hover{background:none} .cnt{border-radius:0}
 .undo{border-radius:0;padding:0 15px 0 12px} .guide{padding-left:17px} .guide.done{background:none;filter:hue-rotate(38deg) saturate(1.7)}
 .mini{padding:7px} .mini canvas{border-radius:2px;box-shadow:0 0 0 1px #050607} .strip{padding:8px} .bar{padding:7px} .dock[data-k=nic] .bar{padding:6px} .mult{left:-8px;margin-left:-3px;padding:3px;align-content:center;background:none}
