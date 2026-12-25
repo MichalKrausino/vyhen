@@ -55,3 +55,25 @@ Obtížnost (25. 12.: "i nejlehčí je moc těžká"): pět stupňů v jedné ta
 Zkouška: `node test/novice.mjs diffs=0,1,2` (začátečník, jedno rozhodnutí za 7 s) a `who=learned` (už hru zná), s `mode=preziti` pro vlny; `test/trace.mjs` ukáže průběh po minutách.
 Cíl: Klidnou začátečník vyhraje vždy, Lehkou většinou, Střední je půl na půl pro toho, kdo hru zná.
 Stroje hráče bez rozkazu brání základnu samy (World.watch, idle v sim/orders.ts); rozkaz Držet to vypne.
+
+# Verze 3 (25. 12. 2026 večer) – strom vývoje, dění na mapě, rasy
+Michal: víc komplexní, ale ne zmatené; technologický strom, volba směru (ekonomika / síla…), který odemyká jednotky; každá bitva jiná. Potom: "chci různé rasy".
+Rozhodl v dotaznících: hlavní směr + v půlce bitvy druhý do poloviny stromu; mezi bitvami se směry odemykají postupně (začíná třemi, za každou dohranou bitvu další, ve dvou má každý všechno); na mapě zásilky z oběžné dráhy, opuštěné laboratoře, počasí a katastrofy (úkoly NE); běžná bitva 20 až 30 minut; rasy Huť (dnešní) + Roj + Krystaly + Rez; liší se ÚPLNĚ (stroje, stavby, vzhled, stavění i vydělávání). Nasazovat po částech: 1. strom + dění na mapě, 2. Roj, 3. Krystaly, 4. Rez.
+
+## Strom (sim/tree.ts)
+- Rasa před bitvou, směr v bitvě. Když stojí první továrna, hráč vybírá hlavní směr ze tří vylosovaných (jednou smí přelosovat). Zdarma a hned: kořen směru = stroj + bonus.
+- Hlavní směr má 4 další stupně, každý "buď, anebo" ze dvou věcí vylosovaných ze zásoby 2–4: 1 stroj (T2), 2 zázemí (stavba nebo bonus), 3 těžký stroj (T3), 4 vrchol (kolos nebo superzbraň). Nevybrané je do konce bitvy zamčené. Strom je vidět dopředu celý.
+- Po 2. stupni hlavního směru se otevře druhý směr: kořen + stupně 1–2.
+- Vyvíjí se jedna věc naráz, stojí kov a čas. Zrychluje kancelář (+50 %) a držená laboratoř na mapě (+35 %).
+- Stupeň základny = 1 + hotové stupně hlavního směru. Doly a továrny se s ním přestavují samy a zdarma (dul→dul2 na 3, dul3 na 5; dilna→strojirna na 2, zbrojovka na 4 …), výroba při tom běží.
+- Společný základ Huti: Cvrček, Kladivo, Dikobraz, Mravenec; stavby po stupních. V nabídkách je vidět jen odemčené.
+- Vývoj výzkumů v kanceláři (TECHS) zrušen, jejich bonusy jsou ve stromu. Hodnosti a posily (karty) zůstávají.
+- Rasy: každá má vlastní HQ, stavitele, důl, energii, továrnu, směry a evoluci staveb (tabulka RACES); kód se ptá na role, ne na klíče.
+## Dění na mapě (sim/events.ts), vypínatelné v nastavení bitvy
+- Zásilka: od 3:30 každé 2,5–3,5 min; 15 s předem značka; kov / stroj i z cizího směru / náskok ve vývoji.
+- Laboratoř: 1–2 uprostřed, obsadí ji tým, který je tam sám 8 s; +35 % vývoje a výhled.
+- Počasí: od 5:00 každé 3,5–5 min: bouře (výhled −40 %, letadla pomalejší), meteority (škoda + kov), nová žíla, výbuch průduchu. Hlášeno 8 s předem.
+## Rasy, zvláštnosti
+- Roj: bez elektřiny; dělnice stavbu jen zasadí a ta roste sama; staví jen na vosku kolem svých staveb, vosk hojí a zrychluje; všechno se líhne ve snůškách; požírá vraky. Přejdou k němu Blecha, Pavouk, Kudlanka, Úl.
+- Krystaly: štít na všem, dobíjí se mimo boj; stavby jen v poli obelisku; krystal na žíle roste a časem vynáší víc; stroje se zhmotní u obelisku nejblíž srazu; vznášejí se nad vodou i struskou.
+- Rez: vydělává z vraků; padlé stroje vstávají v jeho barvách; koroze; levné a rozpadlé.
