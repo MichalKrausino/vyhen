@@ -34,6 +34,8 @@ export class Card {
     e.addEventListener('pointerdown', ev => { this.held = false; if (ev.pointerType !== 'mouse') this.timer = window.setTimeout(() => { this.held = true; f.info(true, this, true); }, 380); });
     for (const n of ['pointerup', 'pointercancel']) e.addEventListener(n, () => clearTimeout(this.timer));
   }
+  /** How well its crews are trained, from the conquest of the planet. */
+  train(n: number): this { if (n) this.cv.parentElement!.append(h('span', 'c-tr', ...Array.from({ length: n }, () => h('i')))); return this; }
   set(s: CardState): void {
     put(this.costT, num(s.cost));
     flag(this.el, 'poor', !s.afford);

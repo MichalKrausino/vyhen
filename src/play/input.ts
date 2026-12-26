@@ -1,5 +1,6 @@
 // Touch, mouse, trackpad and keyboard. Turns gestures into camera moves and calls on Control.
 import { S } from '../ui/settings.js';
+import { AID0, AID_KEYS } from './control.js';
 import type { Control, OrderKind } from './control.js';
 
 interface Ptr { id: number; x: number; y: number; x0: number; y0: number; t: number; moved: boolean; touch: boolean; button: number }
@@ -359,6 +360,9 @@ export class Input {
     if (this.hk.key(e)) { e.preventDefault(); return; }
     const arms: Record<string, OrderKind> = { KeyA: 'postup', KeyM: 'presun', KeyP: 'hlidka', KeyG: 'doprovod' };
     if (arms[k]) { if (c.units().length) c.arm(arms[k]); e.preventDefault(); return; }
+    // Support from orbit goes by what is printed on the key, so that Y and Z are right on every keyboard.
+    const aid = AID_KEYS.indexOf(e.key.toLowerCase());
+    if (aid >= 0 && aid < (c.s.p.gift.aid?.length ?? 0)) { c.startSkill(AID0 + aid); e.preventDefault(); return; }
     switch (k) {
       case 'KeyS': c.stop(); break;
       case 'KeyH': c.hold(); break;
@@ -366,7 +370,7 @@ export class Input {
       // The commander and the three things he can do.
       case 'Tab': c.callHero(); e.preventDefault(); break;
       case 'KeyX': c.startSkill(0); break;
-      case 'KeyC': c.startSkill(1); break;
+      case 'KeyC': c.startSkill(e.shiftKey ? 4 : 1); break;
       case 'KeyD': c.startSkill(3); break;
       case 'Space': e.preventDefault(); this.hk.alertJump(); break;
       case 'Home': { const q = c.w.ents.find(o => c.mine(o) && o.def.hq); if (q) c.rig.jump(q.x, q.y); break; }

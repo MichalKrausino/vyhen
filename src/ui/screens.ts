@@ -145,7 +145,7 @@ export class Screens {
     const fill = (sv: { title: string; sub: string } | null): void => {
       const wt = sh.waiting(), first = !S.guided && !sv && !wt, ex = sh.extras();
       // Rebuild only when something changed, or a click on its way would get lost.
-      const cp = loadCamp(), now = [sh.mate(), wt?.name, sv?.title, sv?.sub, first, S.best.preziti, cp?.seed, cp?.turn, ex?.textContent].join('|');
+      const cp = loadCamp(), now = [sh.mate(), wt?.name, sv?.title, sv?.sub, first, S.best.preziti, cp?.seed, cp?.turn, cp?.fight?.land, cp?.done, ex?.textContent].join('|');
       if (now === seen) return;
       seen = now;
       list.replaceChildren();
@@ -153,7 +153,7 @@ export class Screens {
       if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, 'hrat', () => sh.resume(), !wt);
       if (first) item('První bitva', 'S průvodcem, asi deset minut', 'vlajka', () => sh.start(guideCfg(), true), true);
       item('Rychlá bitva', 'Proti počítači', 'tank', () => this.open('bitva'), !sv && !first && !wt);
-      item('Dobývání planety', !cp ? 'Velké tažení, asi 25 bitev' : cp.done ? 'Planeta je tvoje' : cp.threat ? 'Soupeř útočí na tvoje území' : 'Tah ' + cp.turn + ', držíš ' + cp.lands.filter(l => l.own === 0).length + '\u00a0území', 'planeta', () => this.open('planeta'));
+      item('Dobývání planety', !cp ? 'Velké tažení, asi 25 bitev' : cp.done ? 'Planeta je tvoje' : cp.fight ? 'Rozehraná bitva: ' + cp.lands[cp.fight.land].name : cp.threat ? 'Soupeř útočí na tvoje území' : 'Tah ' + cp.turn + ', držíš ' + cp.lands.filter(l => l.own === 0).length + '\u00a0území', 'planeta', () => this.open('planeta'));
       item('Přežití', S.best.preziti ? 'Nejlepší výsledek: vlna ' + S.best.preziti : 'Braň pevnost proti vlnám', 'vez', () => this.open('preziti'));
       item('Ve dvou', sh.mate() ? sh.mate() + ' je teď tady' : 'S kamarádem, spolu i proti sobě', 'dva', () => this.open('dva'));
       const small = h('div', 'small');

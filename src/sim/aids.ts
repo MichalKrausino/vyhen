@@ -27,7 +27,7 @@ const LIST: readonly Aid[] = [
 ];
 export const AIDS: Readonly<Record<string, Aid>> = Object.fromEntries(LIST.map(a => [a.key, a]));
 /** Metal an ordered load brings; what a landed squad is worth; how much faster everything goes in a fever. */
-export const LOAD = 450, SQUAD = 640, FEVER = 2;
+export const LOAD = 450, SQUAD = 640, FEVER = 2, FEVER_T = 30;
 /** Seconds in which a giant of his own comes down, and the first trophy; the others follow. */
 export const GIANT_AT = 420, GUEST_AT = 180, GUEST_GAP = 15;
 
@@ -50,7 +50,7 @@ export function useAid(w: World, p: Player, i: number, x: number, y: number): vo
     case 'vysadek': put(w, p, 'vysadek', x, y, a.r, 1.7, 0, SQUAD); break;
     case 'salva': put(w, p, 'salva', x, y, a.r, 2.6, hq ? atan2(y - hq.y, x - hq.x) : 0, 1); break;
     case 'zasilka': put(w, p, 'zasilka', x, y, a.r, 1.7, 0, LOAD); break;
-    case 'horecka': p.fever = w.tick + 30 * TPS; break;
+    case 'horecka': p.fever = w.tick + FEVER_T * TPS; break;
     case 'kopule': put(w, p, 'stit', x, y, a.r, 18, 0, 0, 3400); break;
     case 'opravy': put(w, p, 'opravy', x, y, a.r, 12, 0, 1.6); break;
     case 'povolani': {

@@ -1,14 +1,18 @@
 // In-game interface. Refreshes about ten times a second; every change of the game goes through Control or Session.send.
 import { TWISTS } from '../camp/camp.js';
+import { DEGREE } from '../camp/ways.js';
 import { COLORS, css } from '../render/looks.js';
 import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, TPS } from '../sim/defs.js';
 import { HK } from '../sim/events.js';
+import { TRAINED } from '../sim/gift.js';
 import { PATHS, PERKS, Path, RACES, Race, Say, devOf, devRate, nextRow } from '../sim/tree.js';
-import { GIFT, HEROES, LEVELS, OPENS, SKILLS, TOP, awayFor, pauseOf } from '../sim/heroes.js';
+import { AIDS, FEVER_T } from '../sim/aids.js';
+import { GIFT, HEROES, LEVELS, SKILLS, TOP, awayFor, opens, pauseOf } from '../sim/heroes.js';
 import { SUN_T } from '../sim/supers.js';
 import { WAVES, advice, early, waveNo } from '../sim/survival.js';
 import { C, EK, Ent, FOLD, Note, OT, World } from '../sim/world.js';
+import { AID0, AID_KEYS } from '../play/control.js';
 import type { Control, Mode, OrderKind } from '../play/control.js';
 import type { Rig } from '../play/rig.js';
 import type { Session } from '../play/session.js';
@@ -47,6 +51,7 @@ const WEATHER: Readonly<Record<number, readonly string[]>> = {
 const NOTE: Partial<Record<Note, string>> = {
   [Note.NoSpace]: 'Tam se stavět nedá, místo je obsazené.', [Note.Cap]: 'Armáda je na maximu, výroba čeká.', [Note.NoMetal]: 'Došel kov.',
   [Note.NoPath]: 'Cesta tam nevede.', [Note.Req]: 'Tohle ještě nemáš vyvinuté.', [Note.NoGeo]: 'Stojí jen na horkém průduchu.', [Note.NoTurf]: 'Mimo vosk Roj stavět nemůže. Rozšíří ho Voskovka.',
+  [Note.NoView]: 'Tam není vidět. Nejdřív tam někoho pošli.',
   [Note.Trucks]: 'Na cestě je šestnáct tahačů a víc jich Vrakoviště nevypraví. Počkej, až dojedou.',
 };
 
@@ -64,7 +69,7 @@ export class Hud {
   private bSpeed: HTMLButtonElement; private spT = h('b');
   private newsE = h('div', 'news');
   private list: News[] = [];
-  private left = h('nav', 'left'); private right = h('div', 'right');
+  private left = h('nav', 'left'); private right = h('div', 'right'); private orbit = h('div', 'orbit');
   private bArmy: HTMLButtonElement; private bIdle: HTMLButtonElement; private idleN = h('span', 'n'); private bBox: HTMLButtonElement; private grp = h('div', 'groups');
   private strip = h('div', 'strip'); private bar = h('div', 'bar'); private dock: HTMLElement;
   private tip = h('div', 'tip');
@@ -154,7 +159,7 @@ export class Hud {
     this.mid.append(this.duel, this.wave, this.boss, this.newsE);
     // Upright phones: the side buttons start below whatever hangs at the top.
     new ResizeObserver(() => { let b = 0; for (const c of this.mid.children) if (c !== this.newsE) b = Math.max(b, (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight); this.root.style.setProperty('--mid', b + 'px'); }).observe(this.mid);
-    this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.lasoE, this.cntE, this.heldE);
+    this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, h('div', 'pws', this.orbit, this.right)), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.lasoE, this.cntE, this.heldE);
     this.pickB.hidden = true;
     for (const p of s.w.players) if (!p.alive) this.gone.add(p.id);
     c.say = t => this.news('info', t, undefined, t);
@@ -317,7 +322,7 @@ export class Hud {
         case EK.Weather: { const t = WEATHER[e.a]?.[e.b]; if (t) this.news(e.b === 2 ? 'info' : 'pozor', t, e.a === HK.Storm || e.a === HK.Meteors ? undefined : at, 'pocasi'); break; }
         case EK.Vein: this.news('dobre', 'Otevřela se nová rudná žíla.', at, 'zila'); break;
         case EK.Heat: this.news('pozor', e.a ? 'Žár sílí. Stavby praskají o ' + e.a + ' % snáz.' : 'Planeta se rozžhavila. Stavby odteď každou minutou slábnou, je čas to dotáhnout.', undefined, 'zar'); break;
-        case EK.Level: if (mine) { const nm = KEY[HEROES[this.s.p.race].key].name; this.news('dobre', nm + ' je na ' + e.a + '. úrovni. ' + (OPENS.includes(e.a) ? 'Vyber mu novou schopnost.' : GIFT[e.a] ?? ''), undefined, 'lvl'); } break;
+        case EK.Level: if (mine) { const nm = KEY[HEROES[this.s.p.race].key].name; this.news('dobre', nm + ' je na ' + e.a + '. úrovni. ' + this.learnt(e.a), undefined, 'lvl'); } break;
         case EK.Hero: {
           const own = this.s.w.players[e.o], nm = KEY[HEROES[own.race].key].name;
           if (e.a === 1) this.news(own.team === T ? 'zle' : 'dobre', mine ? nm + ' padl. Vrátí se za ' + Math.round(awayFor(own)) + '\u00a0s.' : own.team === T ? nm + ', velitel hráče ' + own.name + ', padl.' : 'Nepřátelský velitel ' + nm + ' padl.', at, 'velitel' + e.o);
@@ -325,6 +330,14 @@ export class Hud {
           break;
         }
         case EK.Wave: this.news('pozor', 'Vlna ' + (w.cfg.hold ? e.a - (w.cfg.from ?? 1) + 1 : e.a) + ': ' + WAVES[e.b].name + '. Útočí ' + RACES[e.id].name + '.', undefined, 'vlna'); break;
+        case EK.Aid: {
+          const q = w.players[e.o], foe = q.team !== T, key = Object.keys(AIDS)[e.a];
+          if (e.b) { const g = DEFS[e.b - 1]; this.news(foe ? 'zle' : 'dobre', foe ? 'Soupeři letí z oběžné dráhy ' + g.name + '.' : (mine ? 'Z oběžné dráhy letí ' + (g.giant ? 'tvůj kolos ' : '') : q.name + ': z oběžné dráhy letí ') + g.name + '.', at, 'dar' + e.b); }
+          else if (foe && key === 'salva') this.news('zle', 'Míří na tebe salva z oběžné dráhy. Uhni z kruhu.', at, 'salva');
+          else if (mine && key === 'horecka') this.news('dobre', 'Horečka: půl minuty se všechno staví a vyrábí dvakrát rychleji.', undefined, 'horecka');
+          break;
+        }
+        case EK.Phoenix: this.news(w.players[e.o].team === T ? 'dobre' : 'zle', (mine ? 'Tvoje hlavní stavba' : 'Hlavní stavba hráče ' + w.players[e.o].name) + ' vstala z popela. Podruhé už to nepůjde.', at, 'fenix'); break;
         case EK.Launch: {
           const foe = w.players[e.o].team !== T, sec = Math.round(e.a / TPS);
           this.news(foe ? 'zle' : 'info', foe ? 'Soupeř odpálil Moranu. Dopad za ' + sec + ' s.' : 'Morana letí. Dopad za ' + sec + ' s.', { x: e.x2, y: e.y2 }, 'morana' + w.tick);
@@ -343,6 +356,12 @@ export class Hud {
         case EK.Gift: if (mine) this.news('dobre', (w.players[e.b]?.name ?? 'Spoluhráč') + ' ti poslal ' + num(e.a) + ' kovu.', undefined, 'dar2'); break;
       }
     }
+  }
+
+  /** What a new level has given him. */
+  private learnt(n: number): string {
+    const p = this.s.p, g = p.gift, all = (n === 2 && g.both) || (n === 3 && g.auras), pick = [1, 2, 3].some(i => opens(p, i) === n && !(i === 1 && g.both) && !(i === 2 && g.auras));
+    return (all ? 'Naučil se obě schopnosti naráz. ' : '') + (pick ? 'Vyber mu novou schopnost.' : GIFT[n] ?? '');
   }
 
   /* ───────────── Sides ───────────── */
@@ -369,7 +388,8 @@ export class Hud {
 
   /** What the commander can do, and superweapons, with their charge. */
   private powers(): void {
-    const { s, c } = this, p = s.p, act = [0, 1, 3].filter(i => p.hs[i] >= 0);
+    const { s, c } = this, p = s.p, act = [0, 1, 4, 3].filter(i => p.hs[i] >= 0);
+    if (!this.orbit.childElementCount) p.gift.aid?.forEach((k, i) => { if (AIDS[k]) this.orbit.append(this.skillB(AID0 + i)); });
     const sup = s.w.ents.filter(e => c.mine(e) && e.def.sup && e.def.sup !== 'destnik' && e.build >= 1);
     const st = act.map(i => p.hs[i]).join() + '|' + sup.map(e => e.id).join();
     if (st !== this.rightS) {
@@ -379,6 +399,15 @@ export class Hud {
       for (const e of sup) { const b = btn('pw sup', () => { if (c.sel.size && !c.sel.has(e.id)) c.sel.clear(); c.startSuper(e.id); }, h('span', 'ring', icon(e.def.key === 'morana' ? 'raketa' : e.def.key === 'krtek' ? 'dilna' : e.def.key === 'rojnice' ? 'hejno' : e.def.key === 'zatmeni' ? 'zatmeni' : e.def.key === 'soudnyden' ? 'lebka' : 'zar')), h('span', '', short(e.def))); b.title = e.def.desc; b.dataset.e = String(e.id); this.right.append(b); }
     }
     const he = c.hero();
+    for (const b of this.orbit.children as unknown as HTMLElement[]) {
+      const i = Number(b.dataset.i), j = i - AID0, a = AIDS[p.gift.aid?.[j] ?? ''], left = p.ac[j] ?? 0, run = a.key === 'horecka' ? Math.max(0, p.fever - s.w.tick) : 0, on = c.mode.k === 'um' && c.mode.slot === i;
+      put(b.querySelector('.cd')!, left > 0 ? String(Math.ceil(left / TPS)) : '');
+      attr(b, 'aria-pressed', String(on));
+      b.style.setProperty('--p', (run ? run / (FEVER_T * TPS) : 1 - left / (a.cd * TPS)).toFixed(3));
+      flag(b, 'ready', left <= 0);
+      flag(b, 'bezi', run > 0);
+      flag(b, 'on', on);
+    }
     for (const b of this.right.children as unknown as HTMLElement[]) {
       let f = 1, on = false;
       if (b.dataset.i) {
@@ -395,11 +424,18 @@ export class Hud {
       flag(b, 'on', on);
     }
   }
-  /** Button of a skill: a tap uses it or starts aiming, pulling the finger out of it aims right away, holding it lets him decide himself. */
+  /** A skill of the commander, or support from orbit. */
+  private power(i: number): { name: string; short: string; desc: string; how: string; ic: IconName; aid: boolean } {
+    const p = this.s.p;
+    if (i >= AID0) { const a = AIDS[p.gift.aid![i - AID0]]; return { name: a.name, short: a.short, desc: a.desc, how: a.how, ic: a.ic as IconName, aid: true }; }
+    const k = SKILLS[p.hs[i]];
+    return { name: k.name, short: k.short, desc: k.desc, how: k.how, ic: SKILL_IC[k.key], aid: false };
+  }
+  /** Button of a skill: a tap uses it or starts aiming, pulling the finger out of it aims right away, holding it lets him decide himself. Support from orbit says what it does instead. */
   private skillB(i: number): HTMLButtonElement {
-    const { c, s } = this, k = SKILLS[s.p.hs[i]], b = btn('pw um', () => {}, h('span', 'ring', icon(SKILL_IC[k.key]), h('span', 'cd')), h('span', '', k.short), h('span', 'au', icon('opakovat')), h('kbd', '', ['X', 'C', '', 'D'][i]));
+    const { c, s } = this, k = this.power(i), b = btn('pw um' + (k.aid ? ' orb' : ''), () => {}, h('span', 'ring', icon(k.ic), h('span', 'cd')), h('span', '', k.short), k.aid ? null : h('span', 'au', icon('opakovat')), h('kbd', '', k.aid ? AID_KEYS[i - AID0].toUpperCase() : ['X', 'C', '', 'D', '⇧C'][i]));
     b.dataset.i = String(i);
-    b.title = k.name + '. ' + k.desc + (this.touch ? '' : ' Pravým tlačítkem ho necháš, ať ji používá sám.');
+    b.title = k.name + '. ' + k.desc + (this.touch || k.aid ? '' : ' Pravým tlačítkem ho necháš, ať ji používá sám.');
     b.setAttribute('aria-label', k.name);
     let id = -1, x0 = 0, y0 = 0, out = false, done = false, t = 0;
     const lift = (e: PointerEvent): number => (e.pointerType === 'mouse' ? 0 : 52);
@@ -407,7 +443,7 @@ export class Hud {
       if (e.button) return;
       id = e.pointerId; x0 = e.clientX; y0 = e.clientY; out = done = false;
       try { b.setPointerCapture(id); } catch { /* synthetic */ }
-      t = window.setTimeout(() => { if (out) return; done = true; c.autoSkill(i); this.news('info', k.name + ((s.p.auto & (1 << i)) ? ': teď čeká na tvůj pokyn.' : ': použije ji sám, když se to hodí.'), undefined, 'sam'); }, 520);
+      t = window.setTimeout(() => { if (out) return; done = true; if (k.aid) { this.news('info', k.name + ': ' + k.desc, undefined, 'sam'); return; } c.autoSkill(i); this.news('info', k.name + ((s.p.auto & (1 << i)) ? ': teď čeká na tvůj pokyn.' : ': použije ji sám, když se to hodí.'), undefined, 'sam'); }, 520);
     });
     b.addEventListener('pointermove', e => {
       if (e.pointerId !== id || done) return;
@@ -433,7 +469,7 @@ export class Hud {
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
     // Keyboard and screen readers have no pointer.
     b.addEventListener('click', e => { if (e.detail === 0) c.startSkill(i); });
-    b.addEventListener('contextmenu', e => { e.preventDefault(); if (id < 0) c.autoSkill(i); });
+    b.addEventListener('contextmenu', e => { e.preventDefault(); if (id < 0 && !k.aid) c.autoSkill(i); });
     return b;
   }
 
@@ -620,7 +656,7 @@ export class Hud {
     const p = this.s.p;
     for (const d of DEFS) if (d.b && d.tab === tab && !d.hidden && !(d.site === 3 && this.s.w.slag) && this.s.w.allowed(p, d)) {
       const c = new Card(d, this.P, p.color, { tap: () => { this.c.startBuild(d); }, info: (on, k, t) => this.info(on, k, t) });
-      this.strip.append(c.el);
+      this.strip.append(c.train(p.best?.[d.id] ?? 0).el);
       this.cards.push({ c, key: '', up: () => { const cost = this.s.w.price(p, d); c.set({ cost, afford: p.metal >= cost * 0.25, lock: !this.s.w.allowed(p, d) }); } });
     }
     // What the next level of the base brings to this tab.
@@ -678,7 +714,7 @@ export class Hud {
       tier = d.tier;
       const make = (n: number): void => { const why = c.locked(d); if (why) { c.say(why); c.beep('chyba'); return; } const ids = all().filter(e => e.def.builds.includes(d.key)).map(e => e.id); if (ids.length) { s.send([C.Produce, d.id, n, ...ids]); c.beep(n > 0 ? 'stavba' : 'klik'); } };
       const card = new Card(d, this.P, p.color, { tap: e => make((d.pop > 4 ? Math.ceil(S.batch / 5) : S.batch) * (e.shiftKey ? 5 : 1)), info: (on, k, t) => this.info(on, k, t, make), less: () => make(-S.batch) });
-      this.strip.append(card.el);
+      this.strip.append(card.train(p.best?.[d.id] ?? 0).el);
       this.cards.push({ c: card, key: '', up: () => {
         let n = 0, pr = -1;
         for (const e of all()) { for (const q of e.q) if (q === d.id) n++; if (e.q[0] === d.id && e.prog > pr) pr = e.prog; }
@@ -749,11 +785,12 @@ export class Hud {
   /** What he can do, what it is good for, and whether he decides about it himself. */
   private stripHero(): void {
     const { c, s } = this, p = s.p;
-    for (let i = 0; i < 4; i++) {
+    for (const i of [0, 1, 4, 2, 5, 3]) {
       const k = SKILLS[p.hs[i]];
+      if (!k && i > 3) continue;
       if (!k) {
-        const now = c.asks() === i, two = HEROES[p.race].can[i].map(q => SKILLS[q].name).join(' nebo ');
-        const b = btn('uk', () => { if (c.asks() >= 0) this.app.pick(); else { c.say('Tuhle schopnost si vybereš na ' + OPENS[i] + '. úrovni.'); c.beep('chyba'); } }, h('span', 'uk-i', icon(now ? 'koruna' : 'zamek')), h('span', 'uk-t', h('b', '', now ? 'Vyber mu schopnost' : 'Na ' + OPENS[i] + '. úrovni'), h('span', '', two)));
+        const now = c.asks() === i, all = (i === 1 && p.gift.both) || (i === 2 && p.gift.auras), two = HEROES[p.race].can[i].map(q => SKILLS[q].name).join(all ? ' i ' : ' nebo ');
+        const b = btn('uk', () => { if (c.asks() >= 0) this.app.pick(); else { c.say((all ? 'Tohle se naučí na ' : 'Tuhle schopnost si vybereš na ') + opens(p, i) + '. úrovni.'); c.beep('chyba'); } }, h('span', 'uk-i', icon(now ? 'koruna' : 'zamek')), h('span', 'uk-t', h('b', '', now ? 'Vyber mu schopnost' : 'Na ' + opens(p, i) + '. úrovni'), h('span', '', two)));
         b.dataset.f = now ? 'ted' : 'pak';
         this.strip.append(b);
         continue;
@@ -931,7 +968,7 @@ export class Hud {
       return;
     }
     if (m.k === 'um') {
-      const k = SKILLS[s.p.hs[m.slot]];
+      const k = this.power(m.slot);
       this.bar.append(h('div', 'head bare', h('div', 'h-txt', h('b', 'h-t', k.name), h('span', 'h-s', this.touch ? 'Klepni, kam to má dopadnout.' : 'Klikni, kam to má dopadnout.'))), h('p', 'note', k.desc), h('div', 'acts', this.act('zavrit', 'Zrušit', () => c.cancel())));
       return;
     }
@@ -957,6 +994,7 @@ export class Hud {
       if (d.power) g.append(row('Elektřina', (d.power > 0 ? '+' : '−') + num(Math.abs(d.power))));
       if (d.income) g.append(row('Příjem', '+' + num1(d.income) + ' kovu/s'));
       if (!d.b) g.append(row('Pohyb', moves(d)));
+      { const t = p.best?.[d.id] ?? 0; if (t) g.append(row('Výcvik ' + DEGREE[t], '+' + Math.round(TRAINED * t * 100) + ' % síla i výdrž')); }
       this.tip.append(g);
       if (v.good.length) this.tip.append(h('p', 't-ok', 'Silný proti ' + v.good.join(', ') + '.'));
       if (v.bad.length) this.tip.append(h('p', 't-no', 'Slabý proti ' + v.bad.join(', ') + '.'));

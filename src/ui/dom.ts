@@ -154,6 +154,7 @@ export function icon(name: IconName, cls = ''): SVGSVGElement {
   return s;
 }
 
+export const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const paths = new Map<IconName, Path2D>();
 /** The same sign for drawing on a canvas, 24 units large. */
 export const iconPath = (n: IconName): Path2D => { let p = paths.get(n); if (!p) paths.set(n, (p = new Path2D(SPECIAL[n] ?? I[n]))); return p; };

@@ -7,7 +7,7 @@ export interface Way { id: number; key: string; name: string; ic: string; hex: n
 export const WAYS: readonly Way[] = [
   { id: 0, key: 'sila', name: 'Síla', ic: 'cil', hex: 0xf06a3c, motto: 'Víc strojů a tvrdší údery', desc: 'Armáda, která přijede dřív, než ji čekají, a zraňuje víc.' },
   { id: 1, key: 'prumysl', name: 'Průmysl', ic: 'dilna', hex: 0xf2bd3f, motto: 'Víc kovu, rychlejší výroba i vývoj', desc: 'Kdo má víc kovu, ten postaví další armádu, než soupeř opraví první.' },
-  { id: 2, key: 'obrana', name: 'Obrana', ic: 'drzet', hex: 0x74c3e6, motto: 'Pevné stavby a stroje, které vydrží', desc: 'Základna, o kterou si každý vyláme zuby, a pancíře, které ustojí víc.' },
+  { id: 2, key: 'obrana', name: 'Obrana', ic: 'drzet', hex: 0x74c3e6, motto: 'Pevné stavby, tuhé pancíře', desc: 'Základna, o kterou si každý vyláme zuby, a pancíře, které ustojí víc.' },
   { id: 3, key: 'velitel', name: 'Velitel', ic: 'koruna', hex: 0xc992ff, motto: 'Hrdina, který rozhoduje bitvy', desc: 'Jeden velitel, který roste rychleji, umí víc a hned se vrací.' },
 ];
 const by = (m: Mul, k: keyof Mul, v: number): void => { m[k] = (m[k] ?? 1) * v; };
@@ -118,8 +118,8 @@ export const BOON: Readonly<Record<string, Boon>> = Object.fromEntries(BOONS.map
 
 /* ───────────── The commander, crews and trophies ───────────── */
 
-/** Experience for ranks 2 to 10. A battle brings roughly 60 to 250. */
-export const RANKS: readonly number[] = [90, 220, 390, 600, 850, 1140, 1480, 1870, 2320];
+/** Experience for ranks 2 to 10. A long battle brings about 300, a short one half of that: seven ranks on the first planet, the rest on the next ones. */
+export const RANKS: readonly number[] = [250, 750, 1500, 2500, 3800, 5400, 7300, 9500, 12000];
 export const RANK_NAMES: readonly string[] = ['Nováček', 'Bojovník', 'Zkušený', 'Ostřílený', 'Obávaný', 'Vítěz', 'Proslulý', 'Legenda', 'Mýtus', 'Nesmrtelný'];
 /** What every rank adds to his strength and damage. */
 export const RANK = 0.04;
@@ -129,10 +129,11 @@ export const rankOf = (xp: number): number => 1 + RANKS.filter(q => xp >= q).len
 /** Experience from what he has learned in one battle. */
 export const lesson = (learned: number): number => Math.round(Math.sqrt(Math.max(0, learned)) * 1.05);
 
-/** Value of enemies a kind of machine has to destroy for each degree of training. */
-export const TRAIN: readonly number[] = [1200, 4500, 11000, 22000, 40000];
+/** Value of enemies a kind of machine has to destroy for each degree of training, and how much of it counts from one battle. */
+export const TRAIN: readonly number[] = [5000, 20000, 50000, 95000, 160000], DRILL = 15000;
 export const DEGREE: readonly string[] = ['', 'I', 'II', 'III', 'IV', 'V'];
 export const trained = (v: number): number => TRAIN.filter(q => v >= q).length;
 
-/** The machine each beaten people has to hand over. */
-export const ELITE: readonly string[] = ['buldok', 'nosorozik', 'diamant', 'drtikol'];
+/** The machine each beaten people has to hand over, on the first planet and on the second one. */
+export const ELITE: readonly (readonly string[])[] = [['buldok', 'golem'], ['nosorozik', 'skarab'], ['diamant', 'kvazar'], ['drtikol', 'umiracek']];
+export const prize = (race: number, have: readonly string[]): string => ELITE[race].find(k => !have.includes(k)) ?? '';

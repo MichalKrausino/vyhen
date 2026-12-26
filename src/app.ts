@@ -14,7 +14,7 @@ import { Scene } from './render/scene.js';
 import { DEFS, TPS } from './sim/defs.js';
 import { BIOME_NAMES } from './sim/map.js';
 import { V as RULES, loadWorld, pack, saveWorld, unpack } from './sim/save.js';
-import type { SaveHead } from './net/cloud.js';
+import type { SaveHead, Saved } from './net/cloud.js';
 import { report } from './camp/store.js';
 import type { Tale } from './camp/camp.js';
 import { LEVELS } from './sim/heroes.js';
@@ -283,14 +283,15 @@ class App implements Shell {
   planet(root: HTMLElement, back: () => void): () => void {
     const q = planetScreen(root, {
       P: this.P, click: () => this.click(), sound: (k, v, r) => this.snd.ui(k, v, r), me: () => S.name.trim() || 'Ty',
-      start: cfg => this.start(cfg), resume: () => this.resume(), duo: () => this.screens.open('dva'),
+      start: cfg => this.start(cfg), resume: () => this.resume(this.fits(this.cloud.tour())), duo: () => this.screens.open('dva'),
       invite: job => { this.pair.job = job; this.screens.open('dva'); },
       left: async c => {
         const same = (t: { seed: number; land: number } | undefined): boolean => !!t && t.seed === c.seed && t.land === c.fight?.land;
-        await this.saved();
-        return same(this.found?.tour) ? 'sam' : same(this.pair.savedTour()) ? 'dva' : '';
+        await this.writing;
+        const t = same(this.fits(this.cloud.tour())?.tour), two = same(this.pair.savedTour());
+        return t ? 'sam' : two ? 'dva' : '';
       },
-      forget: how => { if (how === 'sam') this.cloud.drop(); else this.pair.dropSave(); },
+      forget: how => { if (how === 'sam') this.cloud.dropTour(); else this.pair.dropSave(); },
     }, back);
     this.globe = q.frame;
     return () => { this.globe = null; q.off(); };
@@ -417,8 +418,8 @@ class App implements Shell {
   }
   private over(team: number): void {
     const m = this.match!;
-    if (m.s.src.solo) this.cloud.drop(); else this.pair.dropSave();
     const tour = m.s.w.cfg.tour;
+    if (!m.s.src.solo) this.pair.dropSave(); else if (tour) this.cloud.dropTour(); else this.cloud.drop();
     this.campOf = tour ? { name: tour.name, mine: report(tour, this.tale(team === m.s.team)) } : null;
     this.newBest = false;
     if (m.s.w.cfg.mode === 'preziti' && !tour) { const n = m.s.w.horde?.wave ?? 0; this.newBest = n > (S.best.preziti ?? 0); if (this.newBest) { S.best.preziti = n; save(); } }
@@ -468,22 +469,24 @@ class App implements Shell {
     if (!m || m.over || this.bench || (!asked && m.s.w.tick < TPS * 20)) return;
     if (!m.s.src.solo) { this.pair.autosave(); return; }
     const hd = this.head(m.s.w, m.s.me), s = saveWorld(m.s.w);
-    this.writing = pack(s).then(z => { if (!m.over) this.cloud.put(JSON.stringify({ ...hd, z })); }).catch(() => { /* the plain copy stays */ });
+    this.writing = pack(s).then(z => { if (m.over) return; const v = JSON.stringify({ ...hd, z }); if (hd.tour) this.cloud.keepTour(v); else this.cloud.put(v); }).catch(() => { /* the plain copy stays */ });
   }
   /** What this browser knows at once, before the account answers. */
   /** A battle from an older version cannot be played on. */
   private stale = false;
-  private fits(d: (SaveHead & { z: string }) | null): (SaveHead & { z: string }) | null {
+  private fits(d: Saved | null): Saved | null {
     if (d && d.v !== RULES) { this.stale = true; return null; }
     return d;
   }
+  /** The battle he left last: an ordinary one, or one of the conquest. */
+  private later(d: Saved | null): Saved | null { const a = this.fits(d), b = this.fits(this.cloud.tour()); return a && b ? (b.t > a.t ? b : a) : a ?? b; }
   savedHere(): { title: string; sub: string } | null {
-    const d = this.found = this.fits(this.cloud.here());
+    const d = this.found = this.later(this.cloud.here());
     return d ? { title: d.title, sub: d.sub } : null;
   }
   async saved(): Promise<{ title: string; sub: string } | null> {
     await this.writing;
-    const d = this.fits(await this.cloud.load());
+    const d = this.later(await this.cloud.load());
     this.found = d;
     return d ? { title: d.title, sub: d.sub } : null;
   }
@@ -491,7 +494,8 @@ class App implements Shell {
   private saveNow(asked = false): void {
     const m = this.match;
     if (!m || m.over || this.bench || !m.s.src.solo || (!asked && m.s.w.tick < TPS * 20)) return;
-    this.cloud.local(JSON.stringify({ ...this.head(m.s.w, m.s.me), z: 'p' + saveWorld(m.s.w) }));
+    const hd = this.head(m.s.w, m.s.me), v = JSON.stringify({ ...hd, z: 'p' + saveWorld(m.s.w) });
+    if (hd.tour) this.cloud.keepTour(v); else this.cloud.local(v);
   }
   /** A new version of the page replaces this one while it is open: come back to the same battle. */
   private hot(): void {
@@ -502,12 +506,11 @@ class App implements Shell {
     const back = (d: { hra?: number } | undefined): void => { if (d?.hra) void this.saved().then(s => { if (s && !this.match) this.resume(); }); };
     if (q.ready) q.ready(back); else back(q.data);
   }
-  resume(): void {
-    const d = this.found;
+  resume(d: Saved | null = this.found): void {
     if (!d) return;
-    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.lesson = false; this.play(w, d.me, new Solo(d.me)); this.match!.s.hist = d.h ?? []; this.match!.s.paused = false; }).catch(() => { this.cloud.drop(); this.screens.open('titul'); });
+    void unpack(d.z).then(s => { const w = loadWorld(s); this.lastCfg = w.cfg; this.lesson = false; this.play(w, d.me, new Solo(d.me)); this.match!.s.hist = d.h ?? []; this.match!.s.paused = false; }).catch(() => { if (d.tour) this.cloud.dropTour(); else this.cloud.drop(); this.screens.open('titul'); });
   }
-  private found: (SaveHead & { z: string }) | null = null;
+  private found: Saved | null = null;
 }
 
 const app = new App();

@@ -2,6 +2,7 @@
 import { KOLOS } from '../sim/survival.js';
 import type { Camera } from '../render/camera.js';
 import { Arm, DEFS, Dmg, Proj, WeaponDef } from '../sim/defs.js';
+import { AIDS } from '../sim/aids.js';
 import { SKILLS } from '../sim/heroes.js';
 import { EK, World } from '../sim/world.js';
 import { S } from '../ui/settings.js';
@@ -29,6 +30,15 @@ const CAST: Readonly<Record<string, readonly Hit[]>> = {
   vstavejte: [['vstan', 1.6, 0.6], ['zvon', 0.6, 1.25]],
   mlha: [['duse', 1.4, 0.55], ['duch', 1.2, 0.4, 0.1]],
   lod: [['vstan', 1.8, 0.5], ['zvon', 0.9, 0.7], ['duse', 1.2, 0.6, 0.3]],
+};
+/** Support from orbit. */
+const ORBIT: Readonly<Record<string, readonly Hit[]>> = {
+  vysadek: [['svist', 1.4, 0.55, 0.35], ['plamen', 1.6, 0.6, 1]],
+  salva: [['cink', 0.9, 0.7], ['cink', 0.9, 0.7, 0.4], ['cink', 0.9, 0.7, 0.8], ['svist', 1.6, 0.5, 0.9]],
+  zasilka: [['svist', 0.8, 0.9, 0.4]],
+  horecka: [['plamen', 2, 0.5], ['kovadlina', 1.3, 0.7], ['kovadlina', 1.3, 0.9, 0.16], ['kovadlina', 1.5, 1.15, 0.32]],
+  kopule: [['stit', 1.8, 0.5], ['jadro', 0.8, 1]],
+  opravy: [['kovadlina', 1.2, 0.8], ['svar', 1, 0.8, 0.12], ['kovadlina', 1, 1, 0.4]],
 };
 const LAND: Readonly<Record<string, readonly Hit[]>> = {
   skok: [['zdrc', 1.5, 0.5], ['krunyr', 1.4, 0.55], ['vybuch1', 0.8, 0.7]],
@@ -253,6 +263,14 @@ export class Sound {
         case EK.Eat: if (e.b) { if (DEFS[w.byId[e.id]?.def.id ?? 0].race === 3) this.play('zdrc', x, z, 0.4, 1.3, 0.24); else this.play('kous', x, z, 0.4, 0.85, 0.12); } else this.play('zdrc', x, z, 0.8, 0.6, 0.3); break;
         case EK.Hot: this.play('vybuch2', x, z, 0.8, 1.1); break;
         case EK.Power: this.chord((e.y2 === 1 ? LAND : CAST)[SKILLS[e.a]?.key ?? ''], x, z); if (mine && e.y2 !== 1) this.fight = Math.min(0.9, this.fight + 0.05); break;
+        case EK.Aid: {
+          const k = Object.keys(AIDS)[e.a];
+          if (e.b) { if (mine) this.ui('radio', 0.8, 0.85, 1); setTimeout(() => this.play('svist', x, z, 1.5, 0.45), 700); }
+          else this.chord(ORBIT[k], x, z);
+          if (mine && !e.b && k !== 'horecka' && k !== 'opravy') this.ui('radio', 0.7, k === 'salva' ? 1.2 : 1, 0.6);
+          break;
+        }
+        case EK.Phoenix: this.ui('vlna', 1, 0.8); this.chord([['vybuch3', 1.4, 0.7], ['plamen', 2, 0.45], ['stit', 1.8, 0.5, 0.35]], x, z); if (mine) setTimeout(() => this.ui('povyseni', 0.9, 0.7), 500); break;
         case EK.Hero:
           if (e.a === 1) { this.play('vybuch3', x, z, 0.8, 0.8); if (mine) { this.ui('stitdolu', 0.9, 0.62); this.ui('zvon', 0.4, 0.75, 1); } else this.ui('hotovo', 0.7, 0.62, 0.5); }
           else if (e.a === 0 && w.tick > 40) { if (mine) this.ui('povyseni', 0.7, 0.75); this.play('vlna', x, z, 0.6, 1.4); }

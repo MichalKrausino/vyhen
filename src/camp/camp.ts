@@ -3,7 +3,7 @@
 import { Rng } from '../core/math.js';
 import type { Gift, Twist } from '../sim/gift.js';
 import { CELLS, V3, dot, steps } from './globe.js';
-import { BOON, BOONS, Boon, ELITE, GAINS, Gain, HEAD, HOME, MILE, MILES, Mul, PRIDE, RANK, STEPS, TRAIN, WAYS, lesson, rankOf, trained } from './ways.js';
+import { BOON, BOONS, Boon, DRILL, GAINS, Gain, HEAD, HOME, MILE, MILES, Mul, PRIDE, RANK, STEPS, WAYS, lesson, prize, rankOf, trained } from './ways.js';
 export { BOON, GAINS, WAYS } from './ways.js';
 export type { Boon, Gain } from './ways.js';
 
@@ -227,7 +227,7 @@ export function settle(c: Camp, t: Tale): Deed[] {
   // The commander and the crews learn from a lost battle as well.
   c.hero += lesson(t.learned);
   g.hero[1] = c.hero;
-  for (const [k, v] of Object.entries(t.deeds)) if (v >= 1) { const a = c.kinds[k] ?? 0; c.kinds[k] = Math.round(a + v); g.kinds.push([k, a, c.kinds[k]]); }
+  for (const [k, v] of Object.entries(t.deeds)) if (v >= 1) { const a = c.kinds[k] ?? 0; c.kinds[k] = Math.round(a + Math.min(DRILL, v)); g.kinds.push([k, a, c.kinds[k]]); }
   g.kinds.sort((a, b) => trained(b[2]) - trained(b[1]) - trained(a[2]) + trained(a[1]) || b[2] - b[1] - a[2] + a[1]);
   g.kinds.length = Math.min(4, g.kinds.length);
   const l = c.lands[f.land], r = new Rng(c.seed * 131 + c.turn * 977 + (win ? 1 : 0)), o: Deed[] = [];
@@ -248,7 +248,7 @@ export function settle(c: Camp, t: Tale): Deed[] {
     if (l.cap > 0 && old > 0) {
       // Without their capital the rest of them scatter.
       c.who[old].alive = false;
-      c.loot.push(g.loot = ELITE[c.who[old].race]);
+      if ((g.loot = prize(c.who[old].race, c.loot))) c.loot.push(g.loot);
       const all = c.lands.filter(q => q.own === old);
       for (const q of all) { q.own = -1; q.base = 2; }
       o.push({ k: 'padl', by: old, land: l.id, from: l.id, all: all.map(q => q.id), own: 1 });

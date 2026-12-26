@@ -118,7 +118,7 @@ function path(race: number, key: string, name: string, motto: string, plus: stri
 }
 
 path(0, 'ocel', 'Ocel', 'Těžké tanky v první řadě', 'Nejodolnější armáda. Přímý střet skoro vždycky ustojí.', 'Je pomalá a drahá. Nájezdům na doly nestačí.', {
-  open: ['kovadlina'], text: 'Hned dostaneš těžký tank Kovadlina a pozemní stroje vydrží o pětinu víc.', mod: m => { m.hpV *= 1.2; },
+  open: ['kovadlina'], text: 'Hned dostaneš těžký tank Kovadlina a pozemní stroje vydrží o čtvrtinu víc.', mod: m => { m.hpV *= 1.25; },
 }, [['prubojnik', 'salamandr', 'kobra'], ['pancir', 'tvrdokov', 'polni', 'motor', 'veterani'], ['buldok', 'golem', 'pavouk'], ['triglav', 'svarog']]);
 path(0, 'prumysl', 'Průmysl', 'Víc kovu než kdokoli jiný', 'Doly vynášejí víc a stroje sypeš po desítkách.', 'Jednotlivé stroje moc nevydrží a začátek je slabší.', {
   open: ['bagr', 'blecha'], text: 'Doly vynášejí o 10 % víc. Odemkne Blechy a Bagr, který staví třikrát rychleji.', mod: m => { m.ore *= 1.1; },
@@ -137,7 +137,7 @@ path(0, 'more', 'Moře', 'Kdo má vodu, má i pobřeží', 'Lodě jsou silné, d
 }, [['jeseter', 'uhor'], ['lodocel', 'dalka2', 'nabijece'], ['sumec', 'hrom'], ['vodnik', 'radegast']], true);
 
 path(1, 'krunyr', 'Krunýř', 'Těžcí brouci v první řadě', 'Nejodolnější druhy Roje. Co se dostane až k nepříteli, to ho rozdrtí.', 'Musí na dosah. Letadla a děla je střílejí cestou.', {
-  open: ['rohac'], text: 'Hned se ti líhnou Roháči a pozemní druhy vydrží o pětinu víc.', mod: m => { m.hpV *= 1.2; },
+  open: ['rohac'], text: 'Hned se ti líhnou Roháči. Pozemní druhy vydrží o čtvrtinu víc a běží o 6 % rychleji.', mod: m => { m.hpV *= 1.25; m.spd *= 1.06; },
 }, [['stir', 'stonozka', 'hrobarik'], ['chitin', 'kusadla', 'hojivost', 'feromony'], ['nosorozik', 'skarab'], ['san', 'kralovna']]);
 path(1, 'hejno', 'Hejno', 'Zavalit je počtem', 'Nejlevnější armáda ze všech. Mrtvé nahradíš dřív, než je soupeř spočítá.', 'Plameny, blesky a granáty ho kosí po desítkách.', {
   open: ['larva'], text: 'Odemkne Larvy, které se líhnou po šesti, a všechno se líhne o 15 % rychleji.', mod: m => { m.prod *= 1.15; },

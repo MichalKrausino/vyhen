@@ -6,6 +6,9 @@ interface Snap { exists: boolean; data(): Record<string, unknown> | undefined; m
 interface Doc { get(): Promise<Snap>; set(v: Record<string, unknown>): Promise<void>; delete(): Promise<void> }
 interface Db { doc(p: string): Doc }
 const KEY = 'vyhen.hra';
+/** A battle of the conquest has a place of its own, only in the browser where its planet is. */
+const TOUR = 'vyhen.boj';
+export type Saved = SaveHead & { z: string };
 /** `h`: strength of the players so far, for the closing chart. */
 export interface SaveHead { /** Version of the game rules, missing in the oldest saves. */ v?: number; t: number; title: string; sub: string; me: number; h?: Sample[]; /** The battle belongs to a conquest. */ tour?: { seed: number; land: number } }
 
@@ -49,6 +52,11 @@ export class Cloud {
   /** Only the copy in this browser, written at once. */
   local(v: string): void { this.mem = v; store.set(KEY, v); }
   drop(): void { this.mem = null; store.del(KEY); this.next = null; this.pump(); }
+
+  private memT: string | null = null;
+  keepTour(v: string): void { this.memT = v; store.set(TOUR, v); }
+  dropTour(): void { this.memT = null; store.del(TOUR); }
+  tour(): Saved | null { try { return JSON.parse(store.get(TOUR) ?? this.memT ?? 'null') as Saved | null; } catch { return null; } }
 
   here(): (SaveHead & { z: string }) | null { try { return JSON.parse(store.get(KEY) ?? this.mem ?? 'null') as (SaveHead & { z: string }) | null; } catch { return null; } }
   /** The newer of the two copies. */

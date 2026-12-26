@@ -2,6 +2,7 @@
 import type { Camera } from '../render/camera.js';
 import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, Nav, Site } from '../sim/defs.js';
+import { AIDS } from '../sim/aids.js';
 import { SKILLS, asks, heroOf } from '../sim/heroes.js';
 import { CLOUD_R, NUKE_R, QUAKE_R, STILL_R, SUN_R } from '../sim/supers.js';
 import { DOOM_R } from '../sim/undead.js';
@@ -19,13 +20,17 @@ export type Mode =
   | { k: 'signal' }
   /** `id`: a finished building that moves house, or a truck that already carries it; 0 for something new. */
   | { k: 'stavba'; def: Def; x: number; y: number; set: boolean; x0: number; y0: number; line: boolean; why: number; id: number }
-  /** Aiming a skill of the commander. */
+  /** Aiming a skill of the commander, or support from orbit when the slot is AID0 or more. */
   | { k: 'um'; slot: number; x: number; y: number; set: boolean }
   | { k: 'zbran'; id: number; x: number; y: number; set: boolean }
   | { k: 'paprsek'; id: number; t: number };
 export interface Mark { x: number; y: number; t: number; k: number }
 
 const NIC: Mode = { k: 'nic' };
+/** Slots from here on are support from orbit, the ones below are skills of the commander. */
+export const AID0 = 10;
+/** Keys for it, by what is printed on them. */
+export const AID_KEYS: readonly string[] = ['z', 'y', ',', '.'];
 export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R, rojnice: CLOUD_R, zatmeni: STILL_R, soud: DOOM_R };
 /** Goes along with an army although it may have no gun. */
 const serves = (d: Def): boolean => d.weapons.length > 0 || !!(d.heal || d.shield || d.raise || d.awe);
@@ -80,7 +85,7 @@ export class Control {
       else m.why = this.check(m.def, m.x, m.y);
     }
     if (m.k === 'zbran') { const e = this.w.byId[m.id]; if (!e || e.charge < 1) this.mode = NIC; }
-    if (m.k === 'um' && (!this.hero() || this.s.p.hc[m.slot] > 0)) this.mode = NIC;
+    if (m.k === 'um' && (m.slot >= AID0 ? (this.s.p.ac[m.slot - AID0] ?? 0) > 0 || !this.s.p.alive : !this.hero() || this.s.p.hc[m.slot] > 0)) this.mode = NIC;
     if (m.k === 'stavba' && m.id) { const e = this.w.byId[m.id]; if (!e || e.dead || (!e.def.b && e.load < 0)) this.mode = NIC; }
     this.marks = this.marks.filter(q => this.w.tick - q.t < 12);
   }
@@ -456,11 +461,22 @@ export class Control {
 
   /** Pressed the button of a skill. Whatever needs no place happens at once. */
   startSkill(slot: number): boolean {
+    if (slot >= AID0) return this.startAid(slot - AID0);
     const p = this.s.p, k = SKILLS[p.hs[slot]];
     if (!k || k.how === 'aura') return false;
     if (!this.hero()) { this.say(this.away()); this.beep('chyba'); return false; }
     if (p.hc[slot] > 0) { this.say(k.name + ' bude za ' + Math.ceil(p.hc[slot] / 20) + '\u00a0s.'); this.beep('chyba'); return false; }
     if (k.how === 'sam') { this.s.send([C.Power, slot, 0, 0]); this.mode = NIC; this.beep('utok'); return true; }
+    this.mode = this.mode.k === 'um' && this.mode.slot === slot ? NIC : { k: 'um', slot, x: 0, y: 0, set: false };
+    this.beep('klik');
+    return true;
+  }
+  /** The same for support from orbit. */
+  private startAid(i: number): boolean {
+    const p = this.s.p, a = AIDS[p.gift.aid?.[i] ?? ''], slot = AID0 + i;
+    if (!a || !p.alive) return false;
+    if ((p.ac[i] ?? 0) > 0) { this.say(a.name + ' bude za ' + Math.ceil(p.ac[i] / 20) + '\u00a0s.'); this.beep('chyba'); return false; }
+    if (a.how === 'sam') { this.s.send([C.Aid, i, 0, 0]); this.mode = NIC; this.beep('utok'); return true; }
     this.mode = this.mode.k === 'um' && this.mode.slot === slot ? NIC : { k: 'um', slot, x: 0, y: 0, set: false };
     this.beep('klik');
     return true;
@@ -479,7 +495,7 @@ export class Control {
   }
   aimR(): number {
     const m = this.mode;
-    if (m.k === 'um') return SKILLS[this.s.p.hs[m.slot]]?.r ?? 3;
+    if (m.k === 'um') return (m.slot >= AID0 ? AIDS[this.s.p.gift.aid?.[m.slot - AID0] ?? ''] : SKILLS[this.s.p.hs[m.slot]])?.r ?? 3;
     if (m.k === 'zbran') return SUPER_R[this.w.byId[m.id]?.def.sup ?? ''] ?? 5;
     return 0;
   }
@@ -487,7 +503,7 @@ export class Control {
   fire(): void {
     const m = this.mode;
     if (m.k === 'um') {
-      this.s.send([C.Power, m.slot, Math.round(m.x * 8), Math.round(m.y * 8)]);
+      this.s.send([m.slot >= AID0 ? C.Aid : C.Power, m.slot >= AID0 ? m.slot - AID0 : m.slot, Math.round(m.x * 8), Math.round(m.y * 8)]);
       this.mode = NIC;
       this.beep('utok');
     } else if (m.k === 'zbran') {

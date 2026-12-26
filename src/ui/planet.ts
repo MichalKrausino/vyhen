@@ -10,7 +10,7 @@ import { Globe } from '../render/planet.js';
 import { BIOMES, SHAPES } from '../sim/map.js';
 import { RACES } from '../sim/tree.js';
 import type { MatchCfg } from '../sim/world.js';
-import { IconName, btn, h, icon, iconPath, num, plural } from './dom.js';
+import { IconName, btn, cap, h, icon, iconPath, num, plural } from './dom.js';
 import { seg } from './forms.js';
 import type { Portraits } from './portraits.js';
 import { raceOk, racePick } from './races.js';
@@ -174,7 +174,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     ], th ? [btn('go', () => attack(l), h('span', '', 'Bránit')), btn('plain', () => attack(l, true), icon('dva'), h('span', '', 'S kamarádem')), btn('link', () => { sh.click(); c!.news = leave(c!); keepCamp(c!); next(); }, 'Nechat ho být')]
       : y === 0 ? [btn('go', () => attack(l), h('span', '', 'Zaútočit')), btn('plain', () => attack(l, true), icon('dva'), h('span', '', 'S kamarádem'))] : []);
   };
-  const item = (l: Land): HTMLElement => btn('pl-it', () => { sh.click(); pick(l.id, true); }, sign(GAINS[l.gain].way), h('span', 'pl-n', h('b', '', l.own > 0 ? dot(l.own) : null, l.name), h('span', '', GAINS[l.gain].one(worth(l)))), starsE(stars(c!, l)));
+  const item = (l: Land): HTMLElement => btn('pl-it', () => { sh.click(); pick(l.id, true); }, sign(GAINS[l.gain].way), h('span', 'pl-n', h('b', '', l.own > 0 ? dot(l.own) : null, l.name), h('span', '', cap(GAINS[l.gain].one(worth(l))))), starsE(stars(c!, l)));
   const overview = (): void => {
     if (!c) return;
     if (c.done) {
@@ -236,7 +236,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     over.hidden = false;
   };
   const profit = (): void => {
-    const q = c!.gain!, l = c!.lands[q.land], title = q.win ? (q.kind === 'branit' ? 'Ubráněno: ' : 'Tvoje území: ') + l.name : 'I z prohry si něco odnášíš';
+    const q = c!.gain!, l = c!.lands[q.land], title = c!.done ? 'Planeta je tvoje' : q.win ? (q.kind === 'branit' ? 'Ubráněno: ' : 'Tvoje území: ') + l.name : 'I z prohry si něco odnášíš';
     over.replaceChildren(spoilsBox(c!, q, sh.P, title, () => { sh.click(); c!.gain = null; keepCamp(c!); shut(); next(); }));
     over.hidden = false;
     over.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true });
@@ -264,7 +264,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     }
     view = c.news.length ? before(c.news) : null;
     head(); paint();
-    const panel = c.gain ? profit : waits(c) ? great : c.offer ? reward : null;
+    const panel = c.gain ? profit : c.done ? null : waits(c) ? great : c.offer ? reward : null;
     if (!panel) { done(); return; }
     overview();
     setTimeout(() => { if (!dead) panel(); }, 220);

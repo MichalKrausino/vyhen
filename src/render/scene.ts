@@ -8,6 +8,7 @@ import { Alive } from './alive.js';
 import type { Camera } from './camera.js';
 import { Fx } from './fx.js';
 import { Feats } from './feats.js';
+import { Orbit } from './orbit.js';
 import { Happen } from './happen.js';
 import { iconOf } from './icons.js';
 import { Model, PK, model } from './kit.js';
@@ -99,6 +100,7 @@ export class Scene {
   readonly rust: Rust;
   readonly show = new Happen(this);
   readonly feats = new Feats(this);
+  readonly orbit = new Orbit(this);
   private vis = new Map<number, Vis>();
   private mid = new Map<string, number[]>();
   private props: Prop[] = [];
@@ -157,7 +159,7 @@ export class Scene {
     this.fx.dustC = [s[0], s[1], s[2]];
     this.fx.smokeC = [0.05 + k[0] * 0.6, 0.045 + k[1] * 0.6, 0.042 + k[2] * 0.6];
     this.scatter();
-    this.show.reset();
+    this.show.reset(); this.orbit.reset();
     // A tile of bare rock colour for the loose stones.
     for (const e of w.ents) this.look(e).heat = 0;
   }
@@ -752,6 +754,8 @@ export class Scene {
         case EK.Quake: break;
         case EK.Power: this.feats.cast(e, seen); break;
         case EK.Hero: this.feats.hero(e, seen); break;
+        case EK.Aid: this.orbit.call(e, seen); break;
+        case EK.Phoenix: this.orbit.phoenix(e); break;
         case EK.Rank: if (seen) { const q = w.byId[e.id]; if (q) for (let k = 0; k < 10; k++) r.emit(6, x + (Math.random() - 0.5), h + 0.3, z + (Math.random() - 0.5), 0, 1.6 + Math.random(), 0, 0.9, 0.05, 0.03, 3, 2.2, 0.7, 0.5, 0, 0); } break;
         case EK.Vein: case EK.Weather: case EK.Drop: case EK.Found: case EK.Lab: this.show.event(e); break;
         default: break;
@@ -844,6 +848,7 @@ export class Scene {
     this.shots(a, dt, T, inside);
     this.zones(a, dt, T, inside);
     this.show.frame(a, dt, T, inside);
+    this.orbit.frame(dt, T, inside);
 
     for (const k of fx.chunks) { this.root(m, k.x, k.y, k.z, k.a, Math.sin(k.b) * 2, Math.cos(k.b) * 2, k.b); this.put(k.mesh, m, k.team, Math.max(0, k.heat * (1 - k.t / 2.2)), 0, 0, 0, k.b, 0, 1000, k.s * Math.min(1, (3.4 - k.t) * 2)); }
 
@@ -1045,8 +1050,9 @@ export class Scene {
     for (let i = 3; i < 24; i += 4) this.zoneHits[i] += dt * 1.6;
     for (const z of w.zones) {
       const mine = z.team === T, h = r.sample(z.x, z.y), el = (z.t0 - z.t) / TPS;
-      if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak' && z.k !== 'zatmeni' && z.k !== 'soud')) continue;
+      if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak' && z.k !== 'zatmeni' && z.k !== 'soud' && z.k !== 'salva')) continue;
       this.feats.zone(z, el, z.t / TPS, dt, mine, a);
+      this.orbit.zone(z, el, Math.max(0, z.t - a) / TPS, dt, mine);
       if (z.k === 'nalet') {
         const ids = this.ids('krkavec'), f = (el - 0.7) / 1.7 * 2 - 1;
         for (const [q, s] of [[0, 0], [-1.6, 1.7], [-1.6, -1.7]]) { const g = f * 8.5 + 1.5 + q, x = z.x + Math.cos(z.a) * g - Math.sin(z.a) * s, y = z.y + Math.sin(z.a) * g + Math.cos(z.a) * s; this.root(m, x, h + 5.4, y, z.a, 0, 0, 0); model('krkavec').parts.forEach((_, i) => this.put(ids[i], m, w.players[z.owner].color, 0, 0, 0, 0, s, 0, 1000)); }

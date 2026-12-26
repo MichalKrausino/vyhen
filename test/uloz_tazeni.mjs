@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'; import path from 'node:path';
 const D = pathToFileURL(path.resolve(import.meta.dirname, '../dist/js')).href, { World } = await import(D + '/sim/world.js'), T = await import(D + '/camp/camp.js'), { battleCfg } = await import(D + '/camp/battle.js'), { saveWorld, loadWorld } = await import(D + '/sim/save.js');
 let bad = 0;
 for (const [kind, race, tw, mate] of [['dobyt', 0, 'boure', 0], ['dobyt', 1, 'meteory', 1], ['srazka', 2, 'velitele', 0], ['srazka', 3, 'shon', 1], ['branit', 0, 'zasilky', 1], ['branit', 3, 'noc', 0]]) {
-  const c = T.found(900 + race * 7 + mate, race, 0, 2); for (const b of ['predvoj', 'veteran', 'krunyr', 'houzev', 'dilna', 'spech', 'opravari']) c.boons.push(b);
+  const c = T.found(900 + race * 7 + mate, race, 0, 2); for (const b of ['predvoj', 'palba', 'krunyr', 'houzev', 'sklady', 'spech']) c.boons.push(b); c.miles.push('vysadek', 'veterani', 'horecka', 'dilna', 'kopule', 'opravari', 'povolani', 'oboji'); c.kinds = { kladivo: 5000, skvor: 5000, ametyst: 5000, plechac: 5000 }; c.loot = ['kovadlina', 'rohac']; c.hero = 700;
   let l = T.open(c)[0]; if (kind === 'branit') { l = c.lands.find(q => q.own === 0 && q.cap < 0); c.threat = { land: l.id, by: 2 }; } l.clash = kind === 'srazka'; l.twist = tw;
   const cfg = battleCfg(c, l, { name: 'A', color: 0, race }, mate ? { name: 'B', color: 1, race: (race + 1) % 4 } : undefined), w = new World(cfg);
   // People are played by computers here, so that something happens.
