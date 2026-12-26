@@ -27,7 +27,7 @@ S(0, 3, 'nalet', 'Kobercový nálet', 'Nálet', 'misto', 105, 26, 3, 'Bombardér
 S(0, 3, 'tavba', 'Tavba', 'Tavba', 'misto', 105, 17, 5.4, 'Roztaví zem. Láva dvanáct vteřin pálí stroje i stavby, které v ní stojí.');
 
 S(1, 0, 'skok', 'Skok', 'Skok', 'misto', 13, 12, 3, 'Skočí až na dvanáct polí. Kam dopadne, tam všechno zraní a zpomalí.');
-S(1, 1, 'snuska', 'Snůška', 'Snůška', 'misto', 42, 10, 3, 'Ze země se vyhrabe osm Sarančat a půl minuty bojuje po jeho boku.');
+S(1, 1, 'snuska', 'Snůška', 'Snůška', 'misto', 42, 10, 3, 'Ze země se vyhrabe deset Sarančat a půl minuty bojuje po jeho boku.');
 S(1, 1, 'past', 'Písečná past', 'Past', 'misto', 40, 11, 5.5, 'Udělá v zemi trychtýř. Sedm vteřin stahuje nepřátele doprostřed a hryže je.');
 S(1, 2, 'smecka', 'Smečka', 'Smečka', 'aura', 0, 0, 9, 'Druhy kolem něj běhají o 15 % rychleji a koušou o 12 % víc.');
 S(1, 2, 'krev', 'Krvelačnost', 'Krev', 'aura', 0, 0, 9, 'On i druhy kolem něj se hojí z každé rány, kterou dají.');
@@ -43,7 +43,7 @@ S(2, 3, 'nova', 'Supernova', 'Nova', 'misto', 105, 17, 6.3, 'Světlo se dvě vte
 S(2, 3, 'cas', 'Zastavený čas', 'Čas', 'misto', 115, 15, 6, 'Na sedm vteřin v kruhu ztuhne všechno, co je proti tobě.');
 
 S(3, 0, 'hak', 'Hák na řetězu', 'Hák', 'misto', 12, 11.5, 2.6, 'Přitáhne nepřátelský stroj až z jedenácti polí, zraní ho a nechá rezivět.');
-S(3, 1, 'vstavejte', 'Vstávejte', 'Vstávejte', 'misto', 44, 12, 6, 'Postaví na nohy až sedm vraků v kruhu, tvých i nepřátelských.');
+S(3, 1, 'vstavejte', 'Vstávejte', 'Vstávejte', 'misto', 48, 12, 6, 'Postaví na nohy až šest vraků v kruhu, tvých i nepřátelských.');
 S(3, 1, 'mlha', 'Mlha nad řekou', 'Mlha', 'misto', 48, 12, 6.5, 'Deset vteřin leží na bojišti mlha. Tvoje stroje v ní schytají jen polovinu ran.');
 S(3, 2, 'prevozne', 'Převozné', 'Převozné', 'aura', 0, 0, 12, 'Z každého stroje, který padne v jeho blízkosti, dostaneš kov a on se zahojí.');
 S(3, 2, 'dech', 'Dech rzi', 'Dech', 'aura', 0, 0, 7.5, 'Nepřátelé v jeho blízkosti pořád rezivějí.');
@@ -204,7 +204,7 @@ function act(w: World, p: Player, e: Ent, slot: number, x: number, y: number): v
       break;
     }
     case 'snuska': {
-      const n = Math.round(8 * (0.4 + 0.6 * k));
+      const n = Math.round(10 * (0.4 + 0.6 * k));
       for (let i = 0; i < n; i++) { const b = (i / n) * 6.283, u = summon(w, p, 'saranc', x + cos(b) * 1.9, y + sin(b) * 1.9, a, 28, 1.6 * k, [x + cos(a) * 3, y + sin(a) * 3]); if (u) { u.exit = 8; u.pt = 0; } }
       break;
     }
@@ -239,9 +239,9 @@ function act(w: World, p: Player, e: Ent, slot: number, x: number, y: number): v
       break;
     }
     case 'vstavejte': {
-      const l = w.wrecks.filter(q => able(q) && dist(q.x, q.y, x, y) <= s.r).sort((b, c) => DEFS[c.def].cost - DEFS[b.def].cost || b.id - c.id).slice(0, Math.round(4 + 3 * k));
+      const l = w.wrecks.filter(q => able(q) && dist(q.x, q.y, x, y) <= s.r).sort((b, c) => DEFS[c.def].cost - DEFS[b.def].cost || b.id - c.id).slice(0, Math.round(3 + 3 * k));
       if (!l.length) { w.note(p.id, Note.NoWreck, x, y); return; }
-      for (const q of l) rise(w, q, p.id, WAKE * p.m.wake * (0.75 + 0.35 * k), STAY * p.m.stay, e);
+      for (const q of l) rise(w, q, p.id, WAKE * p.m.wake * (0.65 + 0.35 * k), STAY * p.m.stay, e);
       break;
     }
     case 'mlha': zone(w, p, 'mlha', x, y, s.r, 7 + 3 * k, 0, k); break;

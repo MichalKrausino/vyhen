@@ -16,7 +16,7 @@ export function herodefs(unit: Add, W: Arms): void {
     ],
   });
   h('mravkolev', 'Mravkolev', 'Velitel Roje', 'Lovec s hřívou z trnů a kusadly dlouhými jako kosy. Mravence má nejradši. Přeleze útes a skáče přes celou bitvu.', {
-    race: 1, hp: 1850, arm: Arm.Heavy, speed: 3.5, turn: 4.6, r: 0.9, nav: Nav.Legs, tall: 1.5, maw: 40,
+    race: 1, hp: 2050, arm: Arm.Heavy, speed: 3.5, turn: 4.6, r: 0.9, nav: Nav.Legs, tall: 1.5, maw: 40,
     weapons: [
       W({ proj: Proj.Bullet, dmg: 72, type: Dmg.Bite, range: 1.3, reload: 0.62, splash: 1.1, turn: 7, arc: 1.3, m: [0.75, 0.6, 0], len: 0.4, skin: 'kus' }),
       W({ proj: Proj.Flak, dmg: 26, type: Dmg.HE, range: 8, reload: 0.6, splash: 1.2, tgt: Tgt.Air, turn: 6, m: [-0.2, 1.1, 0], len: 0.3, sep: 0.2, skin: 'bodec' }),
