@@ -21,7 +21,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
   u('hyena', 'Hyena', 'Sběrač vraků', 'Sama jezdí po okolí a rozemílá vraky na kov. Pošli ji na bojiště a začne sklízet. Neumí se bránit.', {
     cost: 85, time: 8, hp: 300, speed: 3.5, turn: 5, r: 0.6, vision: 9, tall: 0.9, maw: 30,
   });
-  u('krysa', 'Krysa', 'Průzkum a nájezdy', 'Dvě za cenu jedné. Rychlé bugyny najdou vraky, miny i nehlídané doly.', {
+  u('krysa', 'Krysa', 'Průzkum a nájezdy', 'Dvě za cenu jednoho tanku. Rychlé bugyny najdou vraky, miny i nehlídané doly.', {
     cost: 36, time: 4.4, hp: 118, pop: 0.6, speed: 4.8, turn: 6.5, r: 0.36, vision: 11, tall: 0.6, sniff: 6, litter: 2,
     weapons: [nails(4.4, 0.55, 5.1, { burst: 2, gap: 0.08, turn: 7, m: [-0.05, 0.44, 0], len: 0.3 })],
   });
