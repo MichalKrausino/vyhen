@@ -11,11 +11,13 @@ import { drawIcons } from './render/icons.js';
 import { Pace } from './render/pace.js';
 import { Renderer } from './render/renderer.js';
 import { Scene } from './render/scene.js';
-import { TPS } from './sim/defs.js';
+import { DEFS, TPS } from './sim/defs.js';
 import { BIOME_NAMES } from './sim/map.js';
 import { V as RULES, loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import type { SaveHead } from './net/cloud.js';
 import { report } from './camp/store.js';
+import type { Tale } from './camp/camp.js';
+import { LEVELS } from './sim/heroes.js';
 import { planetScreen } from './ui/planet.js';
 import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
@@ -417,7 +419,7 @@ class App implements Shell {
     const m = this.match!;
     if (m.s.src.solo) this.cloud.drop(); else this.pair.dropSave();
     const tour = m.s.w.cfg.tour;
-    this.campOf = tour ? { name: tour.name, mine: report(tour, team === m.s.team, m.s.w.tick / TPS) } : null;
+    this.campOf = tour ? { name: tour.name, mine: report(tour, this.tale(team === m.s.team)) } : null;
     this.newBest = false;
     if (m.s.w.cfg.mode === 'preziti' && !tour) { const n = m.s.w.horde?.wave ?? 0; this.newBest = n > (S.best.preziti ?? 0); if (this.newBest) { S.best.preziti = n; save(); } }
     this.wonTeam = team;
@@ -426,6 +428,12 @@ class App implements Shell {
     this.opened = a && (w.cfg.mode === 'preziti' ? (w.cfg.hold ? w.tick > 180 * TPS : (w.horde?.wave ?? 0) >= 5) : w.tick > 180 * TPS) ? a : null;
     if (this.opened) { S.dirs = [...S.dirs, this.opened.key]; S.fresh = this.opened.key; save(); }
     setTimeout(() => { if (this.match === m) this.finish(); }, 2600);
+  }
+  /** What a battle of the conquest was like: experience and deeds of his own people. */
+  private tale(win: boolean): Tale {
+    const w = this.match!.s.w, p = this.match!.s.p, from = Math.max(p.gift.lvl ?? 1, w.cfg.twist === 'velitele' ? 3 : 1), deeds: Record<string, number> = {};
+    for (const [id, v] of Object.entries(p.deeds)) { const d = DEFS[Number(id)]; if (d && !d.hero && !(d.hidden && !d.b) && d.key !== 'odraz' && (d.race === p.race || p.gift.guests?.includes(d.key))) deeds[d.key] = v; }
+    return { win, sec: w.tick / TPS, learned: p.xp - (from > 1 ? LEVELS[from - 2] : 0), deeds };
   }
   private opened: Path | null = null;
   private campOf: { name: string; mine: boolean } | null = null;

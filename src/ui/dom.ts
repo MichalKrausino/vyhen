@@ -154,6 +154,10 @@ export function icon(name: IconName, cls = ''): SVGSVGElement {
   return s;
 }
 
+const paths = new Map<IconName, Path2D>();
+/** The same sign for drawing on a canvas, 24 units large. */
+export const iconPath = (n: IconName): Path2D => { let p = paths.get(n); if (!p) paths.set(n, (p = new Path2D(SPECIAL[n] ?? I[n]))); return p; };
+
 /** A button that reacts on release, never double-fires and works with keyboard too. */
 export function btn(cls: string, f: (e: MouseEvent) => void, ...kids: Kid[]): HTMLButtonElement {
   const b = h('button', cls, ...kids);

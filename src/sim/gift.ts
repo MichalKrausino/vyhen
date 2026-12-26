@@ -16,7 +16,7 @@ export interface Gift {
   regen?: boolean; mend?: boolean;
   /** Buttons for support from orbit, see AIDS. */
   aid?: string[];
-  /** Machines that fight for him from the start: trophies of beaten peoples. */
+  /** Machines that come down to him after a while: trophies of beaten peoples. */
   guests?: string[];
   /** How well the crews of each machine and tower are trained, 1 to 5. */
   kinds?: Record<string, number>;
@@ -90,11 +90,6 @@ export function settle(w: World): void {
     const K = [R.cast.gun[0], R.cast.mg[0], R.cast.flak[0], R.cast.gun[0], R.cast.mg[0], R.cast.gun[0]];
     for (let i = 0; i < (g.towers ?? 0); i++) at(KEY[K[i % K.length]], out + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.42, 8.5, 12.5);
     troop(w, p, p.sx, p.sy, g.army ?? 0, out, 6.4);
-    // Trophies stand on both sides of the headquarters.
-    (g.guests ?? []).forEach((k, i) => {
-      const d = KEY[k], a = out + (i % 2 ? -1 : 1) * (0.9 + 0.35 * Math.floor(i / 2)), q = d && w.nav.nearest(p.sx + cos(a) * 6, p.sy + sin(a) * 6, d.nav, p.team, 8);
-      if (q) { w.spawn(d, p.id, q.x, q.y, out); p.st.made--; }
-    });
     if (g.mines) {
       const near = w.map.ores.map((o, j) => ({ o, j, d: (o.x - p.sx) * (o.x - p.sx) + (o.y - p.sy) * (o.y - p.sy) })).filter(q => q.d < 340).sort((q, r) => q.d - r.d || q.j - r.j), d = KEY[R.mine];
       let n = g.mines;

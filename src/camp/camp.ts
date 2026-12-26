@@ -3,8 +3,10 @@
 import { Rng } from '../core/math.js';
 import type { Gift, Twist } from '../sim/gift.js';
 import { CELLS, V3, dot, steps } from './globe.js';
+import { BOON, BOONS, Boon, ELITE, GAINS, Gain, HEAD, HOME, MILE, MILES, Mul, PRIDE, RANK, STEPS, TRAIN, WAYS, lesson, rankOf, trained } from './ways.js';
+export { BOON, GAINS, WAYS } from './ways.js';
+export type { Boon, Gain } from './ways.js';
 
-export type Gain = 'kov' | 'prijem' | 'vyvoj' | 'stroje' | 'velitel';
 export type Kind = 'dobyt' | 'srazka' | 'branit';
 export interface Land {
   id: number; name: string; biome: number; shape: number; seed: number;
@@ -24,14 +26,24 @@ export interface Land {
 export interface Rival { race: number; alive: boolean; color: number }
 /** What happened, for the player to watch. `to` is whose it was before, `all` what a fallen people left behind, `own` the result of his battle. */
 export interface Deed { k: 'zabral' | 'vzal' | 'neuspel' | 'ubranil' | 'utoci' | 'padl' | 'konec'; by: number; land: number; from: number; to?: number; all?: number[]; own?: 1 }
+/** The profit of one battle: points before and after, experience of the commander, training of machines, a trophy. */
+export interface Spoils { win: boolean; land: number; kind: Kind; before: number[]; after: number[]; hero: [number, number]; kinds: [string, number, number][]; loot: string }
+/** What happened in a battle, told by the game. */
+export interface Tale { win: boolean; sec: number; /** What the commander learned. */ learned: number; /** Value destroyed by each kind of machine. */ deeds: Record<string, number> }
 export interface Camp {
-  v: 1;
+  v: 2;
   seed: number; race: number; color: number; diff: number;
   turn: number;
   lands: Land[];
   /** Index 0 is the player himself. */
   who: Rival[];
   boons: string[];
+  /** Which planet it is, the way he started with, rewards he has taken, the most points he has had in every way. */
+  planet: number; way: number; miles: string[]; top: number[];
+  /** Experience of his commander, what each kind of his machines has destroyed, trophies. */
+  hero: number; kinds: Record<string, number>; loot: string[];
+  /** What the last battle brought, until he has seen it. */
+  gain: Spoils | null;
   /** Somebody attacks this territory: it has to be defended or left. */
   threat: { land: number; by: number } | null;
   /** Improvements to choose from, and how many times more. */
@@ -50,14 +62,6 @@ export interface Camp {
 
 /* ───────────── Territories ───────────── */
 
-/** What one ordinary territory brings; a capital brings three times as much. */
-export const GAINS: Readonly<Record<Gain, { name: string; one: (n: number) => string }>> = {
-  kov: { name: 'Zásoby', one: n => '+' + 120 * n + ' kovu na začátku bitvy' },
-  prijem: { name: 'Doly', one: n => '+' + 3 * n + ' % příjmu z dolů' },
-  vyvoj: { name: 'Dílny', one: n => 'vývoj o ' + 4 * n + ' % rychlejší' },
-  stroje: { name: 'Posádka', one: n => '+' + 2 * n + (n > 2 ? ' strojů' : ' stroje') + ' na začátku bitvy' },
-  velitel: { name: 'Cvičiště', one: n => 'velitel o ' + 4 * n + ' % silnější' },
-};
 export const TWISTS: Readonly<Record<Twist, { name: string; desc: string }>> = {
   boure: { name: 'Věčná bouře', desc: 'Nikdo nevidí daleko a letadla se vlečou.' },
   meteory: { name: 'Meteorický roj', desc: 'Kameny z nebe padají každou chvíli. Zbude po nich kov.' },
@@ -83,7 +87,7 @@ const CAPITAL: readonly string[] = ['Velká huť', 'Prvotní hnízdo', 'Srdce kr
 const HUES: readonly (readonly number[])[] = [[0, 1, 8], [2, 8, 1], [4, 3, 5], [6, 3, 1]];
 
 /** A new planet: four capitals as far from each other as they can be, their people around them, and wild land between. */
-export function found(seed: number, race: number, color: number, diff: number): Camp {
+export function found(seed: number, race: number, color: number, diff: number, way = 0): Camp {
   const r = new Rng(seed * 7919 + 17), N = CELLS.length, far = CELLS.map((_, i) => steps(i));
   /* Landscapes in patches, ice at the poles */
   const seeds: { c: V3; b: number }[] = [];
@@ -105,18 +109,28 @@ export function found(seed: number, race: number, color: number, diff: number): 
   }
   const races = [race, ...[0, 1, 2, 3].filter(x => x !== race)], used = [color];
   const who = races.map((x, i): Rival => { const c = i ? HUES[x].find(h => !used.includes(h)) ?? [1, 2, 3, 4, 5, 6, 7, 8].find(h => !used.includes(h))! : color; if (i) used.push(c); return { race: x, alive: true, color: c }; });
-  const gains: Gain[] = ['kov', 'kov', 'prijem', 'prijem', 'stroje', 'stroje', 'vyvoj', 'velitel'], tw = Object.keys(TWISTS) as Twist[];
+  const tw = Object.keys(TWISTS) as Twist[];
+  /* Every way has about a quarter of the planet, in groups of two or three neighbours, so that a way is also a direction to march. */
+  const ways: number[] = CELLS.map(() => -1), quota = [0, 0, 0, 0];
+  for (const i of [...CELLS.keys()].sort(() => r.next() - 0.5)) {
+    if (ways[i] >= 0) continue;
+    const k = quota.indexOf(Math.min(...quota)), g = [i, ...CELLS[i].next.filter(j => ways[j] < 0).sort(() => r.next() - 0.5).slice(0, 1 + r.int(2))];
+    for (const j of g) { ways[j] = k; quota[k]++; }
+  }
+  const of = WAYS.map(w => (Object.keys(GAINS) as Gain[]).filter(g => GAINS[g].way === w.id));
   const lands = CELLS.map((_, i): Land => {
     const l = left[biome[i]], cap = caps.indexOf(i), own = cap >= 0 ? cap : [1, 2, 3].find(k => far[caps[k]][i] === 1) ?? -1, near = far[caps[0]][i], L = Math.min(...[1, 2, 3].map(k => far[caps[k]][i]));
     return {
       id: i, name: cap >= 0 ? CAPITAL[races[cap]] : l.splice(r.int(l.length), 1)[0], biome: biome[i], shape: r.int(6), seed: 1 + r.int(99999), own, cap,
-      base: cap > 0 ? 4 : own > 0 ? 3 : near <= 1 ? 1 : L <= 2 ? 2 : 1 + r.int(2), gain: gains[r.int(gains.length)],
+      base: cap > 0 ? 4 : own > 0 ? 3 : near <= 1 ? 1 : L <= 2 ? 2 : 1 + r.int(2), gain: cap === 0 ? HOME[way] : cap > 0 ? PRIDE[races[cap]] : of[ways[i]][r.int(of[ways[i]].length)],
       twist: cap < 0 && r.next() < 0.36 ? tw[r.int(tw.length)] : '', clash: cap < 0 && r.next() < 0.24,
     };
   });
   // Two territories of his own from the start, the ones that lead towards the rivals.
   CELLS[caps[0]].next.map(i => ({ i, v: Math.min(...[1, 2, 3].map(k => far[caps[k]][i])) + r.next() * 0.5 })).sort((a, b) => a.v - b.v).slice(0, 2).forEach(q => { lands[q.i].own = 0; });
-  return { v: 1, seed, race, color, diff, turn: 1, lands, who, boons: [], threat: null, offer: null, picks: 0, fight: null, hit: 0, won: 0, lost: 0, time: 0, done: false, news: [] };
+  const c: Camp = { v: 2, seed, race, color, diff, turn: 1, lands, who, boons: [], planet: 1, way, miles: [], top: [0, 0, 0, 0], hero: 0, kinds: {}, loot: [], gain: null, threat: null, offer: null, picks: 0, fight: null, hit: 0, won: 0, lost: 0, time: 0, done: false, news: [] };
+  grow(c);
+  return c;
 }
 
 export const mine = (c: Camp): Land[] => c.lands.filter(l => l.own === 0);
@@ -141,60 +155,44 @@ export const open = (c: Camp): Land[] => c.lands.filter(l => why(c, l) === 0);
 export const worth = (l: Land): number => (l.cap >= 0 ? 3 : 1);
 
 /** Everything his territories bring, counted together. */
-export function sums(c: Camp): Record<Gain, number> { const o: Record<Gain, number> = { kov: 0, prijem: 0, vyvoj: 0, stroje: 0, velitel: 0 }; for (const l of mine(c)) o[l.gain] += worth(l); return o; }
+export function sums(c: Camp): Record<Gain, number> { const o = Object.fromEntries(Object.keys(GAINS).map(k => [k, 0])) as Record<Gain, number>; for (const l of mine(c)) o[l.gain] += worth(l); return o; }
+
+/* ───────────── Four ways ───────────── */
+
+/** Points of every way: one for a territory, three for a capital, one for every improvement. */
+export function points(c: Camp): number[] {
+  const p = [0, 0, 0, 0];
+  for (const l of mine(c)) p[GAINS[l.gain].way] += worth(l);
+  for (const b of c.boons) p[BOON[b].way]++;
+  return p;
+}
+/** What he has once reached stays his, even when he loses a territory later. */
+function grow(c: Camp): void { points(c).forEach((v, i) => { c.top[i] = Math.max(c.top[i], v); }); }
+/** A great reward that waits for his choice. */
+export function waits(c: Camp): { way: number; step: number } | null {
+  for (let step = 0; step < STEPS.length; step++) for (let way = 0; way < 4; way++) if (c.top[way] >= STEPS[step] && !c.miles.some(m => MILE[m].way === way && MILE[m].step === step)) return { way, step };
+  return null;
+}
+/** Points this way still needs for its next reward, and how many that reward needs in all; null when it has everything. */
+export function ahead(c: Camp, way: number): { step: number; from: number; to: number } | null { const step = STEPS.findIndex(q => c.top[way] < q); return step < 0 ? null : { step, from: step ? STEPS[step - 1] : 0, to: STEPS[step] }; }
+export function choose(c: Camp, id: string): void { const q = waits(c), m = MILE[id]; if (q && m && m.way === q.way && m.step === q.step) c.miles.push(id); }
+/** The way he has gone furthest. */
+export const lead = (c: Camp): number => { const p = points(c), v = Math.max(...p); return p[c.way] === v ? c.way : p.indexOf(v); };
 
 /* ───────────── Improvements ───────────── */
 
-export interface Boon { id: string; name: string; desc: string; ic: string; max: number; race?: number; hero?: boolean; add: (g: Gift, m: NonNullable<Gift['mul']>) => void }
-const by = (m: NonNullable<Gift['mul']>, k: keyof NonNullable<Gift['mul']>, v: number): void => { m[k] = (m[k] ?? 1) * v; };
-export const BOONS: readonly Boon[] = [
-  { id: 'sklady', name: 'Plné sklady', desc: 'Každou bitvu začínáš s 350 kovu navíc.', ic: 'kov', max: 3, add: g => { g.metal = (g.metal ?? 0) + 350; } },
-  { id: 'tezba', name: 'Lepší těžba', desc: 'Doly dávají o 7 % víc.', ic: 'magnet', max: 3, add: (_, m) => by(m, 'ore', 1.07) },
-  { id: 'vyvoj', name: 'Bystré hlavy', desc: 'Vývoj běží o 12 % rychleji.', ic: 'strom', max: 3, add: (_, m) => by(m, 'wit', 1.12) },
-  { id: 'krunyr', name: 'Silnější pancíře', desc: 'Stroje vydrží o 7 % víc.', ic: 'drzet', max: 3, add: (_, m) => { by(m, 'hpV', 1.07); by(m, 'hpA', 1.07); } },
-  { id: 'palba', name: 'Ostřejší palba', desc: 'Všechno, co střílí, zraňuje o 6 % víc.', ic: 'cil', max: 3, add: (_, m) => by(m, 'dmg', 1.06) },
-  { id: 'zdivo', name: 'Pevné základy', desc: 'Stavby vydrží o čtvrtinu víc.', ic: 'zdivo', max: 2, add: (_, m) => by(m, 'hpB', 1.25) },
-  { id: 'veze', name: 'Levné věže', desc: 'Obrana stojí o pětinu míň.', ic: 'vez', max: 2, add: (_, m) => by(m, 'costT', 0.8) },
-  { id: 'predvoj', name: 'Předvoj', desc: 'Na začátku máš s sebou navíc malou armádu za 450 kovu.', ic: 'armada', max: 3, add: g => { g.army = (g.army ?? 0) + 450; } },
-  { id: 'dilna', name: 'Hotová dílna', desc: 'První továrna stojí od začátku a směr si vybereš hned.', ic: 'dilna', max: 1, add: g => { g.works = true; } },
-  { id: 'hlidky', name: 'Strážní věže', desc: 'Základnu od začátku hlídají tři věže.', ic: 'oko', max: 1, add: g => { g.towers = (g.towers ?? 0) + 3; } },
-  { id: 'spech', name: 'Směny navíc', desc: 'Stroje se vyrábějí o 10 % rychleji.', ic: 'rychle', max: 3, add: (_, m) => by(m, 'prod', 0.9) },
-  { id: 'opravari', name: 'Opraváři', desc: 'Poškozené stroje se mimo boj samy opravují.', ic: 'oprava', max: 1, add: g => { g.regen = true; } },
-  { id: 'dalekohled', name: 'Dalekohledy', desc: 'Stroje vidí o pětinu dál.', ic: 'oko', max: 1, add: (_, m) => by(m, 'eye', 1.2) },
-  { id: 'motory', name: 'Silnější motory', desc: 'Stroje jezdí o 8 % rychleji.', ic: 'presun', max: 2, add: (_, m) => { by(m, 'spd', 1.08); by(m, 'spdA', 1.08); } },
-  { id: 'kolos', name: 'Obří loděnice', desc: 'Kolosy stojí o čtvrtinu míň.', ic: 'koruna', max: 1, add: (_, m) => by(m, 'costG', 0.75) },
-  /* The commander */
-  { id: 'veteran', name: 'Veterán', desc: 'Velitel začíná každou bitvu o úroveň výš.', ic: 'hvezda', max: 2, hero: true, add: g => { g.lvl = (g.lvl ?? 1) + 1; } },
-  { id: 'dychtivy', name: 'Dychtivý žák', desc: 'Velitel se učí o třetinu rychleji.', ic: 'nahoru', max: 2, hero: true, add: (_, m) => by(m, 'heroXp', 1.33) },
-  { id: 'houzev', name: 'Tuhý kořínek', desc: 'Velitel vydrží o pětinu víc.', ic: 'srdce', max: 2, hero: true, add: (_, m) => by(m, 'heroHp', 1.2) },
-  { id: 'prudky', name: 'Prudká povaha', desc: 'Schopnosti velitele se dobíjejí o 18 % rychleji.', ic: 'cas', max: 2, hero: true, add: (_, m) => by(m, 'heroCd', 0.82) },
-  { id: 'mocny', name: 'Mocné ruce', desc: 'Schopnosti velitele jsou o čtvrtinu silnější.', ic: 'buchar', max: 2, hero: true, add: (_, m) => by(m, 'heroK', 1.25) },
-  { id: 'navrat', name: 'Brzy zpátky', desc: 'Když velitel padne, vrátí se za poloviční čas.', ic: 'vratit', max: 1, hero: true, add: (_, m) => by(m, 'heroBack', 0.5) },
-  /* Only for one people */
-  { id: 'proud', name: 'Přetopené kotle', desc: 'Elektrárny dávají o třetinu víc.', ic: 'proud', max: 1, race: 0, add: (_, m) => by(m, 'power', 1.33) },
-  { id: 'ohen', name: 'Dalekonosné hlavně', desc: 'Věže a děla dostřelí o 8 % dál.', ic: 'cil', max: 2, race: 0, add: (_, m) => { by(m, 'rT', 1.08); by(m, 'rA', 1.08); } },
-  { id: 'vosk', name: 'Tučný vosk', desc: 'Vosk sahá dál a hojí o čtvrtinu rychleji.', ic: 'plastev', max: 2, race: 1, add: (_, m) => { by(m, 'reach', 1.12); by(m, 'wax', 1.25); } },
-  { id: 'hostina', name: 'Hostina', desc: 'Z vraků má Roj o polovinu víc kovu.', ic: 'kusadla', max: 1, race: 1, add: (_, m) => by(m, 'glut', 1.5) },
-  { id: 'brus', name: 'Čistý brus', desc: 'Štíty strojů jsou o 12 % silnější.', ic: 'krystal', max: 2, race: 2, add: (_, m) => by(m, 'guard', 1.12) },
-  { id: 'zre', name: 'Rychlé zrání', desc: 'Geody dorůstají o polovinu rychleji.', ic: 'vejce', max: 1, race: 2, add: (_, m) => by(m, 'ripe', 1.5) },
-  { id: 'bdeni', name: 'Dlouhé bdění', desc: 'Vzkříšené stroje vydrží o třetinu déle.', ic: 'lebka', max: 2, race: 3, add: (_, m) => by(m, 'stay', 1.33) },
-  { id: 'rez', name: 'Žíravější rez', desc: 'Rez užírá nepřátele o čtvrtinu rychleji.', ic: 'rez', max: 2, race: 3, add: (_, m) => by(m, 'rot', 1.25) },
-];
-export const BOON: Readonly<Record<string, Boon>> = Object.fromEntries(BOONS.map(b => [b.id, b]));
 export const count = (c: Camp, id: string): number => c.boons.filter(b => b === id).length;
 
-/** Three improvements he can still take; at most one of them is about the commander. */
+/** Three improvements he can still take, each for another way. The one he follows most is always there. */
 function draw(c: Camp, r: Rng): string[] {
-  const pool = BOONS.filter(b => (b.race ?? c.race) === c.race && count(c, b.id) < b.max), o: Boon[] = [];
-  for (let t = 0; o.length < 3 && t < 200 && pool.length; t++) {
-    const b = pool[r.int(pool.length)];
-    if (o.includes(b) || (b.hero && o.some(q => q.hero)) || (o.length === 2 && !o.some(q => q.hero) && !b.hero && t < 60 && r.next() < 0.5)) continue;
-    o.push(b);
-  }
-  return o.map(b => b.id);
+  const free = (w: number): Boon[] => BOONS.filter(b => b.way === w && (b.race ?? c.race) === c.race && count(c, b.id) < b.max), o: Boon[] = [], main = lead(c);
+  const ways = [main, ...[0, 1, 2, 3].filter(w => w !== main).sort(() => r.next() - 0.5)];
+  for (const w of [...ways, ...ways]) { const a = free(w).filter(b => !o.includes(b)); if (o.length < 3 && a.length) o.push(r.pick(a)); }
+  return o.sort((a, b) => a.way - b.way).map(b => b.id);
 }
 export function take(c: Camp, id: string): void {
   c.boons.push(id);
+  grow(c);
   c.picks--;
   const r = new Rng(c.seed * 31 + c.turn * 101 + c.boons.length * 7);
   c.offer = c.picks > 0 ? draw(c, r) : null;
@@ -203,13 +201,16 @@ export function take(c: Camp, id: string): void {
 
 /** What the player brings into every battle. */
 export function giftOf(c: Camp): Gift {
-  const g: Gift = {}, m: NonNullable<Gift['mul']> = {}, s = sums(c);
-  if (s.kov) g.metal = 120 * s.kov;
-  if (s.prijem) by(m, 'ore', 1 + 0.03 * s.prijem);
-  if (s.vyvoj) by(m, 'wit', 1 + 0.04 * s.vyvoj);
-  if (s.stroje) g.army = 110 * s.stroje;
-  if (s.velitel) { by(m, 'heroHp', 1 + 0.04 * s.velitel); by(m, 'heroDmg', 1 + 0.04 * s.velitel); }
+  const g: Gift = {}, m: Mul = {}, s = sums(c), rank = rankOf(c.hero);
+  for (const k of Object.keys(GAINS) as Gain[]) if (s[k]) GAINS[k].add(g, m, s[k]);
   for (const b of c.boons) BOON[b].add(g, m);
+  for (const id of c.miles) { const q = MILE[id]; q.add?.(g, m); if (q.aid) g.aid = [...(g.aid ?? []), q.aid]; }
+  if (rank > 1) { m.heroHp = (m.heroHp ?? 1) * (1 + RANK * (rank - 1)); m.heroDmg = (m.heroDmg ?? 1) * (1 + RANK * (rank - 1)); }
+  const head = HEAD.filter(q => rank >= q).length;
+  if (head) g.lvl = (g.lvl ?? 1) + head;
+  const kinds = Object.entries(c.kinds).map(([k, v]) => [k, trained(v)] as const).filter(q => q[1]);
+  if (kinds.length) g.kinds = Object.fromEntries(kinds);
+  if (c.loot.length) g.guests = [...c.loot];
   g.mul = m;
   return g;
 }
@@ -219,9 +220,16 @@ export function giftOf(c: Camp): Gift {
 /** A territory of this owner next to it, from where he came. */
 const beside = (c: Camp, l: Land, by: number): number => CELLS[l.id].next.find(i => c.lands[i].own === by) ?? l.id;
 /** The battle is over. Returns its result and what the rivals did then. */
-export function settle(c: Camp, win: boolean, sec: number): Deed[] {
-  const f = c.fight;
+export function settle(c: Camp, t: Tale): Deed[] {
+  const f = c.fight, { win, sec } = t;
   if (!f) return [];
+  const before = points(c), g: Spoils = c.gain = { win, land: f.land, kind: f.kind, before, after: before, hero: [c.hero, c.hero], kinds: [], loot: '' };
+  // The commander and the crews learn from a lost battle as well.
+  c.hero += lesson(t.learned);
+  g.hero[1] = c.hero;
+  for (const [k, v] of Object.entries(t.deeds)) if (v >= 1) { const a = c.kinds[k] ?? 0; c.kinds[k] = Math.round(a + v); g.kinds.push([k, a, c.kinds[k]]); }
+  g.kinds.sort((a, b) => trained(b[2]) - trained(b[1]) - trained(a[2]) + trained(a[1]) || b[2] - b[1] - a[2] + a[1]);
+  g.kinds.length = Math.min(4, g.kinds.length);
   const l = c.lands[f.land], r = new Rng(c.seed * 131 + c.turn * 977 + (win ? 1 : 0)), o: Deed[] = [];
   c.fight = null;
   c.time += sec;
@@ -240,11 +248,14 @@ export function settle(c: Camp, win: boolean, sec: number): Deed[] {
     if (l.cap > 0 && old > 0) {
       // Without their capital the rest of them scatter.
       c.who[old].alive = false;
+      c.loot.push(g.loot = ELITE[c.who[old].race]);
       const all = c.lands.filter(q => q.own === old);
       for (const q of all) { q.own = -1; q.base = 2; }
       o.push({ k: 'padl', by: old, land: l.id, from: l.id, all: all.map(q => q.id), own: 1 });
     }
   }
+  g.after = points(c);
+  grow(c);
   c.turn++;
   if (c.who.slice(1).every(q => !q.alive)) {
     // Nobody is left to resist: the rest of the planet gives up.
@@ -256,6 +267,12 @@ export function settle(c: Camp, win: boolean, sec: number): Deed[] {
   }
   o.push(...rivals(c, r, !win));
   return o;
+}
+/** The next planet: harder, but the commander, the trained crews and the trophies come along. */
+export function onward(c: Camp, seed: number, way: number): Camp {
+  const n = found(seed, c.race, c.color, c.diff, way);
+  n.planet = c.planet + 1; n.hero = c.hero; n.kinds = { ...c.kinds }; n.loot = [...c.loot];
+  return n;
 }
 /** He leaves an attacked territory without a fight. */
 export function leave(c: Camp): Deed[] {
@@ -316,7 +333,7 @@ export interface Fight {
 }
 export function fightAt(c: Camp, l: Land): Fight {
   const kind = kindOf(c, l), n = kind === 'branit' ? Math.max(2, Math.min(4, 2 + Math.floor(c.turn / 9))) : stars(c, l), G = GUARD[n - 1], me = giftOf(c), by2 = c.threat?.by ?? -1;
-  const want = c.diff + G.up, diff = Math.max(0, Math.min(4, Math.floor(want))), more = want - diff, hp = 1 + 0.1 * more;
+  const want = c.diff + G.up + 0.5 * (c.planet - 1), diff = Math.max(0, Math.min(4, Math.floor(want))), more = want - diff, hp = 1 + 0.1 * more;
   const foe: Gift = { metal: G.metal, army: G.army, towers: G.towers, lvl: G.lvl, mul: { ore: 1 + 0.3 * more, hpV: hp, hpA: hp, dmg: hp } };
   if (kind === 'srazka') {
     // Two armies and whatever they can make of what they brought.

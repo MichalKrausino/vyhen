@@ -1,6 +1,7 @@
 // Support a conqueror of the planet can call into a battle: one button, one place, a long pause. What he has comes with his gift.
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { DEFS, KEY, Nav, Proj, TPS } from './defs.js';
+import type { Def } from './defs.js';
 import type { Zone } from './doctrine.js';
 import { drop } from './doctrine.js';
 import { troop } from './gift.js';
@@ -27,8 +28,8 @@ const LIST: readonly Aid[] = [
 export const AIDS: Readonly<Record<string, Aid>> = Object.fromEntries(LIST.map(a => [a.key, a]));
 /** Metal an ordered load brings; what a landed squad is worth; how much faster everything goes in a fever. */
 export const LOAD = 450, SQUAD = 640, FEVER = 2;
-/** Second in which a giant of his own comes down. */
-export const GIANT_AT = 420;
+/** Seconds in which a giant of his own comes down, and the first trophy; the others follow. */
+export const GIANT_AT = 420, GUEST_AT = 180, GUEST_GAP = 15;
 
 const put = (w: World, p: Player, k: Zone['k'], x: number, y: number, r: number, sec: number, a: number, n: number, hp = 1): void => { const t = Math.round(sec * TPS); w.zones.push({ k, x, y, r, t, t0: t, owner: p.id, team: p.team, hp, a, n }); };
 
@@ -75,10 +76,15 @@ export function aidsTick(w: World): void {
   for (const p of w.players) {
     if (p.kind === 'horde' || !p.alive) continue;
     for (let i = 0; i < p.ac.length; i++) if (p.ac[i] > 0) p.ac[i]--;
-    if (p.gift.giant && w.tick === GIANT_AT * TPS) {
-      const d = DEFS.filter(q => q.giant && !q.b && q.race === p.race && q.nav !== Nav.Air && q.nav !== Nav.Naval).sort((a, b) => a.cost - b.cost || a.id - b.id)[0], hq = w.byId[p.home];
-      if (d && hq) { const b = atan2(w.map.h / 2 - hq.y, w.map.w / 2 - hq.x); put(w, p, 'vysadek', hq.x + cos(b) * 8, hq.y + sin(b) * 8, 3.6, 2, d.id + 1, 0); w.emit(EK.Aid, hq.x, hq.y, 0, 0, d.id + 1, 0, p.id, 3.6); }
-    }
+    const down = (d: Def | undefined, a: number): void => {
+      const hq = w.byId[p.home];
+      if (!d || !hq) return;
+      const b = atan2(w.map.h / 2 - hq.y, w.map.w / 2 - hq.x) + a, x = hq.x + cos(b) * 8, y = hq.y + sin(b) * 8;
+      put(w, p, 'vysadek', x, y, 2.4 + d.r, 2, d.id + 1, 0);
+      w.emit(EK.Aid, x, y, w.nav.height(x, y), 0, d.id + 1, 0, p.id, 2.4 + d.r);
+    };
+    if (p.gift.giant && w.tick === GIANT_AT * TPS) down(DEFS.filter(q => q.giant && !q.b && q.race === p.race && q.nav !== Nav.Air && q.nav !== Nav.Naval).sort((a, b) => a.cost - b.cost || a.id - b.id)[0], 0);
+    p.gift.guests?.forEach((k, i) => { if (w.tick === (GUEST_AT + GUEST_GAP * i) * TPS) down(KEY[k], (i % 2 ? -0.7 : 0.7) * (1 + (i >> 1))); });
   }
   for (const z of w.zones) {
     const p = w.players[z.owner], el = z.t0 - z.t;
