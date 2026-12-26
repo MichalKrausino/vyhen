@@ -47,8 +47,8 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
   /* ───────────── What the directions bring at once ───────────── */
 
   u('kostlivec', 'Kostlivec', 'Vstane i sám', 'Holá kostra stroje. Když padne, za pár vteřin se poskládá a jde dál. Napodruhé už zůstane ležet.', {
-    tier: 2, cost: 260, time: 13, hp: 890, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.7, again: { after: 4, share: 0.6 },
-    weapons: [W({ proj: Proj.Shell, dmg: 44, type: Dmg.Shell, range: 6.6, reload: 1.5, burst: 2, gap: 0.16, turn: 3, m: [0.1, 1.15, 0], len: 0.7, sep: 0.3, rust: 2 })],
+    tier: 2, cost: 260, time: 13, hp: 980, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.7, again: { after: 4, share: 0.6 },
+    weapons: [W({ proj: Proj.Shell, dmg: 48, type: Dmg.Shell, range: 6.6, reload: 1.5, burst: 2, gap: 0.16, turn: 3, m: [0.1, 1.15, 0], len: 0.7, sep: 0.3, rust: 2 })],
   });
   u('rezavec', 'Rezavec', 'Rozežere pancíř', 'Stříká žíravou rez. Co zasáhne, to se rozpadá ještě dlouho potom a každý další zásah bolí víc.', {
     tier: 2, cost: 255, time: 13, hp: 860, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 2.8, r: 0.76, vision: 8.5, tall: 1.05,

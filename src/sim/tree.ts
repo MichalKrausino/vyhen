@@ -175,13 +175,13 @@ path(3, 'koroze', 'Koroze', 'Počkat, až se rozpadnou', 'Rez užírá procenta 
   open: ['rezavec'], text: 'Odemkne Rezavce a rez užírá všechno o čtvrtinu rychleji.', mod: m => { m.rot *= 1.25; },
 }, [['dymak', 'harpuna', 'pila'], ['hladovarez', 'katapult', 'dlouhehlavne'], ['mrakota', 'drtikol'], ['moloch', 'kostej']]);
 path(3, 'kocovnici', 'Kočovníci', 'Základna na kolech', 'Udeří, sbalí stavby a zmizí. Nikdy nevíš, odkud přijede příště.', 'V dlouhé přestřelce s těžkými tanky prohrává.', {
-  open: ['retezak'], text: 'Odemkne Řetězáka. Tahače jezdí o třetinu rychleji a pozemní stroje o 6 %.', mod: m => { m.haul *= 1.33; m.spd *= 1.06; },
+  open: ['retezak'], text: 'Odemkne Řetězáka. Tahače jezdí o třetinu rychleji a pozemní stroje o desetinu.', mod: m => { m.haul *= 1.33; m.spd *= 1.1; },
 }, [['harpuna', 'dymak', 'pila'], ['baleni', 'nafta', 'smeny'], ['vlecnak', 'drtikol'], ['holandan', 'moloch', 'soudnyden']]);
 path(3, 'prizraky', 'Přízraky', 'Co nejde zastřelit', 'Kulky a rakety jimi z velké části proletí a z padlých vylétají duše.', 'Oheň, blesky a paprsky je rozežene.', {
   open: ['krypta', 'bludicka'], text: 'Odemkne Kryptu a Bludičky. Přízraky a letadla vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
 }, [['lucerna', 'vrakoplan'], ['mlha', 'pruvan', 'smeny'], ['mrakota', 'umiracek'], ['holandan', 'kostej']]);
 path(3, 'srotiste', 'Šrotiště', 'Všechno se dá znovu použít', 'Nejvíc kovu z každého vraku a stroje, které jím rostou.', 'Rozjíždí se pomalu a potřebuje, aby se bojovalo.', {
-  open: ['slatanina'], text: 'Odemkne Slátaninu, která roste s každým vrakem. Z vraků máš o 30 % víc kovu a z žil o 12 %.', mod: m => { m.glut *= 1.3; m.ore *= 1.12; },
+  open: ['slatanina'], text: 'Odemkne Slátaninu, která roste s každým vrakem. Z vraků máš o 30 % víc kovu a z žil o 5 %.', mod: m => { m.glut *= 1.3; m.ore *= 1.05; },
 }, [['pila', 'dymak', 'strasak'], ['vykup', 'valce', 'zaplaty', 'hreby'], ['drtikol', 'vlecnak'], ['moloch', 'kostej']]);
 
 export const PATHS: readonly Path[] = paths;
