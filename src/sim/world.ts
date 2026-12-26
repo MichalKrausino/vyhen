@@ -13,6 +13,7 @@ import { AiState, SKILL, aiTick, newAi } from './ai.js';
 import { Life, lifeTick, newLife, onLab } from './events.js';
 import { Horde, callWave, hordeTick, newHorde } from './survival.js';
 import { PERKS, RACES, SECOND, choosePath, devOf, devRate, drawPaths, nextRow, refreshTree } from './tree.js';
+import { crash, grinders, raisers, souls, wither } from './undead.js';
 
 export const enum OT { Move = 1, AMove, Attack, Patrol, Guard, Build, Repair, Reclaim }
 export interface Order {
@@ -84,6 +85,10 @@ export class Ent {
   gd = 0; gdm = 0;
   /** A building outside of the light it needs: it neither works nor shoots. */
   dark = false;
+  /** Raised from a wreck: strength it loses every tick. Ticks of rust left and whose rust it is; how far it has grown by eating; it has already got up once; tick until which it is scared, and how fast it still shoots. */
+  ebb = 0; rust = 0; rusty = 0; fat = 0; back = 0; awe = 0; fear = 1;
+  /** Trucks: the building on the back, whether it was paid before and how strong it was. Buildings: ticks since they started to fold, and where they shall go. */
+  load = -1; paid = false; lhp = 1; fold = 0; fx = 0; fy = 0;
   inc = 0;
   q: number[] = [];
   prog = 0;
@@ -108,7 +113,11 @@ export class Ent {
   }
 }
 
-export interface Wreck { id: number; x: number; y: number; z: number; dir: number; def: number; owner: number; metal: number; max: number; t: number; life: number }
+export interface Wreck {
+  id: number; x: number; y: number; z: number; dir: number; def: number; owner: number; metal: number; max: number; t: number; life: number;
+  /** Tick in which it gets up by itself and with which share of its strength; tick until which somebody works on it. */
+  up?: number; share?: number; hold?: number;
+}
 
 export const enum EK {
   Shot = 1, Tracer, Beam, Arc, Rail, Flame, Boom, Death, Built, Made, Morph, Tech, Under, ShieldHit, ShieldDown, Launch, Nuke,
@@ -123,6 +132,8 @@ export const enum EK {
   Cloud,
   /** A shield of light breaks; a jump from x, y to x2, y2; something falls apart; machines are dragged together; time stops. */
   Crack, Blink, Split, Pull, Still,
+  /** A wreck gets up; a bell tolls, a = reach, b = how many; a building folds up; a raised machine falls apart; a soul flies out; a chain goes tight from x, y to x2, y2; all the dead. */
+  Rise, Toll, Pack, Crumble, Soul, Hook, Doom,
 }
 export interface Ev {
   k: EK;
@@ -133,7 +144,7 @@ export interface Ev {
   o: number;
   pts: number[] | null;
 }
-export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf, NoView }
+export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf, NoView, Trucks }
 
 export interface SlotCfg {
   kind: 'human' | 'ai' | 'off'; team: number; name: string; color: number; diff: number; style: number; spawn: number;
@@ -229,11 +240,15 @@ export const enum C {
   /** Choose a direction; start a step of a tree, or stop it; draw the directions again. */
   Path, Dev, Redraw,
   Repeat, Guard, Wall, GiveUp, Cancel, NextWave, Gift,
+  /** Fold a building up and set it down elsewhere: x, y, its id. */
+  Pack,
 }
 
 const GS = 2;
 /** Pieces of something larger that has fallen apart. */
 const chip = (d: Def): boolean => d.hidden && !d.b && !d.wild;
+/** Trucks with new buildings on the road at once; seconds to fold a building up or to set it down again. */
+export const TRUCKS = 16, FOLD = 3;
 /** Seconds of a battle after which the planet starts to heat up. */
 export const HEAT_FROM = 1200;
 
@@ -276,6 +291,8 @@ export class World {
   winner = -1;
   endAt = 0;
   slag: boolean;
+  /** Somebody here raises the dead. */
+  rusts = false;
   /** Water that leads from one base to another. */
   sea = false;
   /** Free ore spots: id of the mine or 0. */
@@ -347,7 +364,9 @@ export class World {
         const a = out + (i - (n - 1) / 2) * 0.5;
         this.spawn(KEY[crew[i]], p.id, p.sx + cos(a) * 3.6, p.sy + sin(a) * 3.6, out);
       }
+      if (R.cast.scav) this.piles(p);
     }
+    this.rusts = this.players.some(p => p.race === 3);
     if (!this.slag && cfg.mode === 'bitva') this.sea = this.findSea();
     if (cfg.events) this.life = newLife(this);
     for (const p of this.players) refreshTree(this, p);
@@ -368,6 +387,17 @@ export class World {
     return false;
   }
 
+  /** Old wrecks around a junkyard, the first thing its people live from. */
+  private piles(p: Player): void {
+    const d = KEY.srot;
+    for (let i = 0, n = 0; i < 60 && n < 7; i++) {
+      const a = i * 2.4 + p.id, r = 11.5 + (i % 5) * 1.9, x = p.sx + cos(a) * r, y = p.sy + sin(a) * r;
+      if (!this.nav.free(x, y, Nav.Ground, p.team) || this.map.ores.some(o => dist(o.x, o.y, x, y) < 2) || this.wrecks.some(q => dist(q.x, q.y, x, y) < 4)) continue;
+      this.wrecks.push({ id: this.nextId++, x, y, z: this.nav.height(x, y), dir: a, def: d.id, owner: p.id, metal: 80, max: 80, t: 0, life: 900 * TPS });
+      n++;
+    }
+  }
+
   /* ───────────── Events ───────────── */
 
   emit(k: EK, x: number, y: number, z: number, a = 0, b = 0, id = 0, o = -1, x2 = 0, y2 = 0, z2 = 0): Ev {
@@ -383,7 +413,7 @@ export class World {
 
   /* ───────────── Entities ───────────── */
 
-  private make(def: Def, owner: number, x: number, y: number, dir: number): Ent {
+  make(def: Def, owner: number, x: number, y: number, dir: number): Ent {
     const e = new Ent(def), p = this.players[owner];
     e.id = this.nextId++;
     e.owner = owner;
@@ -536,18 +566,25 @@ export class World {
   /** Does it stand on its own ground? */
   home(e: Ent): boolean { const g = this.players[e.owner].turf; return g !== null && e.def.race === this.players[e.owner].race && g[Math.floor(e.y) * this.map.w + Math.floor(e.x)] === 1; }
 
-  kill(t: Ent, src: Ent | null, owner: number, quiet = false): void {
+  /** It is simply not there any more: no blast, no wreck, nobody's victory. */
+  gone(t: Ent): void {
     if (t.dead) return;
     t.dead = true;
     this.byId[t.id] = undefined;
+    const d = t.def;
+    if (!d.b) return;
+    this.nav.occupy(t.bx, t.by, d.w, d.h, 0, -1, false);
+    for (let i = 0; i < this.oreUse.length; i++) if (this.oreUse[i] === t.id) this.oreUse[i] = 0;
+    for (let i = 0; i < this.ventUse.length; i++) if (this.ventUse[i] === t.id) this.ventUse[i] = 0;
+  }
+
+  kill(t: Ent, src: Ent | null, owner: number, quiet = false): void {
+    if (t.dead) return;
+    this.gone(t);
     const d = t.def, tp = this.players[t.owner];
-    if (d.b) {
-      this.nav.occupy(t.bx, t.by, d.w, d.h, 0, -1, false);
-      for (let i = 0; i < this.oreUse.length; i++) if (this.oreUse[i] === t.id) this.oreUse[i] = 0;
-      for (let i = 0; i < this.ventUse.length; i++) if (this.ventUse[i] === t.id) this.ventUse[i] = 0;
-    }
-    const val = d.cost * (d.b ? t.build : 1);
-    tp.st.lost++;
+    // Whoever was raised is worth little, a truck as much as what it carries.
+    const val = t.load >= 0 && t.paid ? d.cost + DEFS[t.load].cost * 0.8 : d.cost * (d.b ? t.build : t.ebb > 0 ? 0.2 : 1);
+    if (!t.ebb) tp.st.lost++;
     tp.st.lv += val;
     const kp = owner >= 0 ? this.players[owner] : null;
     if (kp && kp.team !== t.team) {
@@ -564,6 +601,10 @@ export class World {
     // Drones fall when nobody leads them any more.
     if (d.brood && KEY[d.brood.key].nav === Nav.Air) for (const o of this.ents) if (o.mom === t.id && !o.dead) this.kill(o, null, -1);
     if (quiet) return;
+    if (this.rusts && !d.b && !d.wild && !t.ebb) souls(this, t);
+    if (d.crash) crash(this, t);
+    // The raised leave nothing behind.
+    if (t.ebb > 0) return;
     if (d.split) this.shatter(t);
     const load = d.weapons[0];
     if (load?.kami) {
@@ -575,10 +616,14 @@ export class World {
     }
     const share = d.wall ? 0 : d.b ? 0.25 : 0.4;
     const m = val * share, liq = this.nav.height(t.x, t.y) < LIQ_Y;
-    if (m >= 8 && !liq) this.wrecks.push({
-      id: this.nextId++, x: t.x, y: t.y, z: this.nav.height(t.x, t.y), dir: t.dir, def: d.id, owner: t.owner, metal: m, max: m, t: this.tick,
-      life: (d.giant ? 400 : 140) * TPS,
-    });
+    if (m >= 8 && !liq) {
+      const q: Wreck = {
+        id: this.nextId++, x: t.x, y: t.y, z: this.nav.height(t.x, t.y), dir: t.dir, def: d.id, owner: t.owner, metal: m, max: m, t: this.tick,
+        life: (d.giant ? 400 : 140) * TPS,
+      };
+      if (d.again && !t.back) { q.up = this.tick + d.again.after * TPS; q.share = d.again.share; }
+      this.wrecks.push(q);
+    }
     if (d.boom > 0 && (t.build >= 1 || !d.b)) this.blast(t.x, t.y, d.boom, d.giant ? 700 : 420, t.team, t.id);
   }
 
@@ -620,6 +665,9 @@ export class World {
     let d = raw * DMG_TABLE[type][t.def.arm];
     if (t.rank) d *= 1 - t.rank * 0.07;
     if (t.def.b) d *= t.build < 1 ? 1.25 * this.heat : this.heat;
+    // Most of what is solid flies through a ghost; rust makes every blow hurt more.
+    if (t.def.mist < 1 && type !== Dmg.Laser && type !== Dmg.Flame && type !== Dmg.Arc && type !== Dmg.Acid) d *= t.def.mist;
+    if (t.rust > 0 && t.gd <= 0) d *= 1.15;
     if (t.gd > 0) {
       // Light takes the blow first; a diamond throws part of it back.
       if (t.def.mirror && src && !src.dead && src.team !== t.team) this.hurt(src, raw * t.def.mirror, type, null, t.owner);
@@ -698,7 +746,7 @@ export class World {
     for (const e of this.ents) {
       const p = this.players[e.owner], d = e.def;
       // Whatever a giant makes on the way does not take anybody's place.
-      if (!e.mom) p.pop += d.pop;
+      if (!e.mom && !e.ebb) p.pop += d.pop;
       p.all[d.id]++;
       if (e.build < 1) continue;
       p.cnt[d.id]++;
@@ -735,7 +783,7 @@ export class World {
     const np = this.players.length, want = new Array<number>(np).fill(0), ratio = new Array<number>(np).fill(1);
     for (const p of this.players) p.inc = 0;
     for (const e of this.ents) {
-      if (e.def.income > 0 && e.build >= 1 && e.emp <= 0 && !e.dark) this.players[e.owner].inc += this.yields(e);
+      if (e.def.income > 0 && e.build >= 1 && e.emp <= 0 && !e.dark && !e.fold) this.players[e.owner].inc += this.yields(e);
     }
     for (const p of this.players) { p.inc = Math.min(p.inc, p.top); p.metal += p.inc / TPS; p.st.metal += p.inc / TPS; }
     for (let i = 0; i < this.jobN; i++) { const j = this.jobs[i]; want[j.p] += j.rate * j.cost; }
@@ -759,7 +807,8 @@ export class World {
             t.build = 1;
             t.since = this.tick;
             t.gd = t.gdm * 0.5;
-            p.st.built++;
+            // Brought from elsewhere: as battered as it was.
+            if (t.paid) { t.paid = false; t.hp = t.hpm * Math.max(0.04, t.lhp); } else p.st.built++;
             this.emit(EK.Built, t.x, t.y, t.z, t.def.id, 0, t.id, t.owner);
             this.offer(this.players[t.owner]);
           }
@@ -883,7 +932,7 @@ export class World {
     for (const i of p.perks) PERKS[i].mod?.(p.m);
     for (const e of this.ents) {
       if (e.owner !== p.id) continue;
-      const m = e.def.hp * this.hpMul(p, e.def);
+      const m = e.def.hp * this.hpMul(p, e.def) * (1 + e.fat * (e.def.bulge?.hp ?? 0));
       if (Math.abs(m - e.hpm) > 0.01) { e.hp = (e.hp / e.hpm) * m; e.hpm = m; }
       if (e.def.shield) e.shm = e.def.shield.hp * p.m.shield;
       if (e.def.shell) { const g = this.guardOf(p, e.def); if (Math.abs(g - e.gdm) > 0.01) { e.gd = e.gdm ? (e.gd / e.gdm) * g : g; e.gdm = g; } }
@@ -934,7 +983,12 @@ export class World {
     if (e.emp > 0) return;
     const p = this.players[e.owner], d = e.def;
     if (e.dark) return;
-    if (e.build < 1) { if (RACES[d.race].way !== 'stavi') this.job(JK.Site, e, e, p.m.build / (d.time * TPS), this.price(p, d)); return; }
+    if (e.build < 1) {
+      if (e.paid) this.job(JK.Site, e, e, p.m.haul / (FOLD * TPS), 0);
+      else if (RACES[d.race].way !== 'stavi') this.job(JK.Site, e, e, p.m.build / (d.time * TPS), this.price(p, d));
+      return;
+    }
+    if (e.fold > 0) { e.fold += p.m.haul; if (e.fold >= FOLD * TPS) this.pack(e, p); return; }
     // Halls and mines grow with the base, free of charge and without stopping; one after another, so that it runs through the base like a wave.
     const self = e.morph >= 0 ? !d.up.includes(DEFS[e.morphTo].key) : false;
     if (e.morph < 0 && (this.tick + e.id * 13) % 60 === 0) { const g = this.grown(e); if (g) { e.morph = 0; e.morphTo = g.id; } }
@@ -991,7 +1045,7 @@ export class World {
     weapons(this);
     shots(this);
     fires(this);
-    if (this.tick % 5 === 0) { auras(this); feast(this); }
+    if (this.tick % 5 === 0) { auras(this); feast(this); if (this.rusts) { raisers(this); grinders(this); wither(this); } }
     powersTick(this);
     supersTick(this);
     this.levels();
@@ -1073,6 +1127,63 @@ export class World {
     for (const e of this.ents) if (e.owner === p.id && !e.dead) this.kill(e, null, -1, e.def.wall);
   }
 
+  /* ───────────── Buildings on wheels ───────────── */
+
+  /** A truck leaves the junkyard with a new building, or with a whole line of barricades. */
+  private haul(p: Player, d: Def, x: number, y: number, cells: [number, number][] | null = null): void {
+    const hq = this.byId[p.home];
+    if (d.race !== p.race || d.hidden || !hq) return;
+    const why = cells ? 0 : this.canPlace(d, x, y, p.id);
+    // Nobody has been there yet: it will see when it gets there.
+    if (why && why !== 4) { this.note(p.id, Note.NoSpace, x + d.w / 2, y + d.h / 2); return; }
+    let n = 0;
+    for (const e of this.ents) if (e.owner === p.id && e.load >= 0 && !e.paid) n++;
+    if (n >= TRUCKS) { this.note(p.id, Note.Trucks); return; }
+    if (p.metal < 5) { this.note(p.id, Note.NoMetal); return; }
+    // Out through the side nearest to where it goes.
+    const T = KEY.tahac, tx = x + d.w / 2, ty = y + d.h / 2;
+    let a = HPI, bd = 1e9;
+    for (let i = 0; i < 4; i++) {
+      const q = i * HPI, ox = hq.x + cos(q) * (hq.def.w / 2 + 1), oy = hq.y + sin(q) * (hq.def.w / 2 + 1), g = dist(ox, oy, tx, ty) + (this.nav.free(ox, oy, T.nav, p.team) ? 0 : 500);
+      if (g < bd) { bd = g; a = q; }
+    }
+    const u = this.make(T, p.id, hq.x + cos(a) * 0.6, hq.y + sin(a) * 0.6, a);
+    u.exit = Math.ceil(((hq.def.w / 2 + T.r) / T.speed) * TPS);
+    u.pt = T.speed;
+    u.load = d.id;
+    for (const [cx, cy] of cells ?? [[x, y]]) u.orders.push(order(OT.Build, cx, cy, 0, d.id));
+    this.emit(EK.Pack, hq.x, hq.y, hq.z, d.id, 0, u.id, p.id);
+  }
+
+  /** It is folded: a truck takes its place and drives off with it. */
+  private pack(e: Ent, p: Player): void {
+    const d = e.def, cx = e.fx + d.w / 2, cy = e.fy + d.h / 2;
+    if (e.q.length && e.prog > 0) p.metal += e.prog * this.price(p, DEFS[e.q[0]]);
+    this.gone(e);
+    const u = this.make(KEY.tahac, e.owner, e.x, e.y, atan2(cy - e.y, cx - e.x));
+    u.load = d.id; u.paid = true; u.lhp = e.hp / e.hpm;
+    u.xp = e.xp; u.rank = e.rank; u.q = e.q; u.rep = e.rep; u.rx = e.rx; u.ry = e.ry;
+    u.orders.push(order(OT.Build, e.fx, e.fy, 0, d.id));
+    this.emit(EK.Pack, e.x, e.y, e.z, d.id, 1, u.id, e.owner);
+  }
+
+  /** The truck unfolds what it carries. */
+  unload(e: Ent, x: number, y: number): void {
+    const d = DEFS[e.load], t = this.place(d, e.owner, x, y, 0.001);
+    if (e.paid) { t.paid = true; t.lhp = e.lhp; t.xp = e.xp; t.rank = e.rank; t.q = e.q; t.rep = e.rep; t.rx = e.rx; t.ry = e.ry; }
+    this.emit(EK.Place, t.x, t.y, t.z, d.id, 0, t.id, e.owner);
+    // One truck puts up a whole line of barricades.
+    if (d.wall && e.orders.length > 1) return;
+    e.q = [];
+    this.gone(e);
+  }
+
+  /** The nearest free ground for a building whose place somebody took meanwhile. */
+  beside(d: Def, x: number, y: number, owner: number): [number, number] | null {
+    for (let r = 1; r <= 4; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && !this.canPlace(d, x + i, y + j, owner)) return [x + i, y + j];
+    return null;
+  }
+
   /* ───────────── Commands ───────────── */
 
   /** A building starts to crystallise by itself. */
@@ -1119,7 +1230,7 @@ export class World {
         break;
       }
       case C.Stop:
-        for (const e of this.mine(pi, c, 1)) { e.orders.length = 0; e.eng = 0; e.hold = false; e.hx = e.x; e.hy = e.y; e.auto = 0; if (e.def.b) { e.q.length = 0; e.prog = 0; e.rep = false; } }
+        for (const e of this.mine(pi, c, 1)) { e.orders.length = 0; e.eng = 0; e.hold = false; e.hx = e.x; e.hy = e.y; e.auto = 0; if (e.def.b) { e.q.length = 0; e.prog = 0; e.rep = false; e.fold = 0; } }
         break;
       case C.Hold:
         for (const e of this.mine(pi, c, 1)) if (!e.def.b) { e.orders.length = 0; e.eng = 0; e.hold = true; e.hx = e.x; e.hy = e.y; }
@@ -1128,6 +1239,13 @@ export class World {
         const d = DEFS[c[2]];
         if (!d || !d.b || !this.allowed(p, d)) { this.note(pi, Note.Req); break; }
         if (RACES[p.race].way === 'sama') { this.conjure(p, d, c[3], c[4]); break; }
+        if (RACES[p.race].way === 'veze') {
+          // A truck that already carries it, or a new one.
+          const us = this.mine(pi, c, 5).filter(e => e.load === d.id);
+          for (const e of us) this.give(e, order(OT.Build, c[3], c[4], 0, d.id), c[1]);
+          if (!us.length) this.haul(p, d, c[3], c[4]);
+          break;
+        }
         for (const e of this.mine(pi, c, 5)) if (e.def.builds.includes(d.key) && !e.def.b) this.give(e, order(OT.Build, c[3], c[4], 0, d.id), c[1]);
         break;
       }
@@ -1136,6 +1254,7 @@ export class World {
         if (!d || !d.wall || !this.allowed(p, d)) break;
         const cells = wallLine(c[3], c[4], c[5], c[6]);
         if (RACES[p.race].way === 'sama') { for (const [a, b] of cells) this.conjure(p, d, a, b); break; }
+        if (RACES[p.race].way === 'veze') { this.haul(p, d, cells[0][0], cells[0][1], cells); break; }
         for (const e of this.mine(pi, c, 7)) if (!e.def.b && e.def.builds.includes(d.key)) {
           let q = c[1];
           for (const [a, b] of cells) { this.give(e, order(OT.Build, a, b, 0, d.id), q); q = 1; }
@@ -1196,7 +1315,8 @@ export class World {
         break;
       case C.Cancel:
         for (const e of this.mine(pi, c, 1)) {
-          if (e.build < 1) { p.metal += this.price(p, e.def) * e.build * 0.9; this.kill(e, null, -1, true); }
+          if (e.fold > 0) e.fold = 0;
+          else if (e.build < 1) { p.metal += e.paid ? this.price(p, e.def) * 0.5 * e.lhp : this.price(p, e.def) * e.build * 0.9; this.kill(e, null, -1, true); }
           else if (e.morph >= 0 && e.def.up.includes(DEFS[e.morphTo].key)) { p.metal += this.price(p, DEFS[e.morphTo]) * e.morph; e.morph = e.morphTo = -1; }
         }
         break;
@@ -1231,6 +1351,15 @@ export class World {
       case C.Gift: {
         const q = this.players[c[1]], a = Math.min(Math.max(0, c[2]), Math.floor(p.metal));
         if (q && q !== p && q.team === p.team && q.alive && a > 0) { p.metal -= a; q.metal += a; this.emit(EK.Gift, 0, 0, 0, a, pi, 0, q.id); }
+        break;
+      }
+      case C.Pack: {
+        const e = this.mine(pi, c, 3)[0];
+        if (!e || !e.def.b || e.def.hq || e.def.wall || e.build < 1 || RACES[e.def.race].way !== 'veze') break;
+        const why = this.canPlace(e.def, c[1], c[2], pi, e.id);
+        if (why && why !== 4) { this.note(pi, Note.NoSpace, c[1] + e.def.w / 2, c[2] + e.def.h / 2); break; }
+        e.fx = c[1]; e.fy = c[2];
+        if (!e.fold) { e.fold = 1; if (e.morph >= 0) e.morph = e.morphTo = -1; }
         break;
       }
       case C.GiveUp: this.defeat(p); break;

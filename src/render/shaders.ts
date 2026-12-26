@@ -270,7 +270,7 @@ FLAT out vec2 fC;
 uint pk(vec4 v){ uvec4 u=uvec4(clamp(v,0.,1.)*255.+.5); return u.x|(u.y<<8)|(u.z<<16)|(u.w<<24); }
 void main(){ vec4 p=vec4(aP,1); vW=vec3(dot(i0,p),dot(i1,p),dot(i2,p)); vN=vec3(dot(i0.xyz,aN.xyz),dot(i1.xyz,aN.xyz),dot(i2.xyz,aN.xyz)); vO=vec4(aP,aN.w);
   vL=points(vW,normalize(vN)); vF=air(vW.xz);
-  vec4 s=vec4((iA.x+(iA.w<-1.5?32.:iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y)); vec2 hs=vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182));
+  vec4 s=vec4((iA.x+(iA.w<-2.5?48.:iA.w<-1.5?32.:iA.w<-.5?16.:0.))/255.,max(iA.w,0.),iB.x,fract(iB.y)); vec2 hs=vec2(iA.y,iA.y>1.2?iB.z:mod(iB.z,.1818182));
 #ifdef PACKED
   fI=uvec4(pk(aC),pk(aM),pk(s),packHalf2x16(hs));
 #else
@@ -337,6 +337,17 @@ void main(){
     vec4 h=texture(uDet,vec3(u*.7+.11,0.)), h3=texture(uDet,vec3(uo*.4+seed,3.)); float run=texture(uDet,vec3(uo.x*.9+seed,uo.y*.07,1.)).a, cr=smoothstep(.46,.32,h3.b)*smoothstep(.06,.2,length(h3.xy-.5))*smoothstep(.36,.54,g2.a), be=.5+.5*sin(uTime*1.5-vO.y*2.6+seed*20.);
     c*=(.46+.34*h.a+.3*h.b)*mix(1.,.6+.7*run,side*.75)*(1.+((h.x-.5)*.6+(.5-h.y)*.8))*(1.-.5*low)*mix(.8,1.1,deck); rough=clamp(rough+(.5-h.a)*.4,.2,.9); c*=1.-.6*cr;
     glow=cr*(.2+1.2*be*be*be)*(1.-.4*smoothstep(1.5,4.,vO.y));
+  } else if(fl==12){ // Junk: sheets of every origin riveted over each other. Rust runs down from the seams and cold light leaks through some of them.
+    vec4 pj=texture(uDet,vec3(uo*.44+vec2(.37,.11),4.)); float z=pj.w, z2=fract(z*7.31+.17), seam=1.-smoothstep(.16,.42,pj.z), k=dot(c,vec3(.333));
+    float run=texture(uDet,vec3(uo.x*.8+seed,uo.y*.06,1.)).a, rs=smoothstep(.37,.57,g2.a*.52+g.a*.3+seam*.16+low*.34+(run-.5)*side*.5);
+    // Most sheets wear the paint of their owner, the rest whatever they had before.
+    vec3 old=z<.24?vec3(.2,.3,.29):z<.44?vec3(.55,.43,.2):z<.68?vec3(.52,.49,.43):vec3(.33,.2,.14);
+    float mine=vC.a>.5?step(.2,z2)*(1.-.35*side):vC.a; c=mix(mix(c,old*(.5+k),vC.a>.5?.8:.55),tc*(.27+.64*k),mine);
+    vec3 ru=mix(vec3(.15,.068,.036),vec3(.52,.25,.105),smoothstep(.25,.75,g.b*.6+g2.b*.5)); c=mix(c,ru,rs*.92);
+    c*=(.78+.34*z2)*(.46+.54*smoothstep(.1,.5,pj.z))*(1.+((pj.x-.5)*.7+(.5-pj.y)*1.1)*1.7)*(1.-.4*low);
+    rough=mix(rough,.95,rs); metal*=1.-.75*rs; glow=seam*step(.8,z)*(.45+.3*sin(uTime*1.7+z*50.+seed*20.))*(1.-smoothstep(1.2,3.6,vO.y)*.4);
+  } else if(fl==14){ // Old cloth: folds, stains, threadbare hems.
+    float fo=.5+.5*sin(uo.x*15.+(g2.a-.5)*9.+seed*30.), st2=smoothstep(.42,.66,g2.a*.6+g.a*.45); c=mix(c*.35,tc*(.24+.52*dot(c,vec3(.333))),vC.a)*(.55+.5*fo)*(.78+.3*g.b); c=mix(c,vec3(.12,.075,.05),st2*.62);
   } else {
   vec4 pl=texture(uDet,vec3(uo*.3+vec2(.13,.41),4.)); float pk=step(.04,max(vC.a,metal*.4))*(1.-step(.01,em));
   // Here and there a bare replacement plate.
@@ -357,8 +368,12 @@ void main(){
   if(fl==1){ float s=fract((vO.x*(vO.y>.17?-1.:1.)+fH.y)*5.5); c*=.45+.9*smoothstep(.12,.3,s)*smoothstep(1.,.82,s); }
   if(fl==2){ float s=step(.5,fract((vO.x+vO.y+vO.z)*4.6)); c=mix(vec3(.09,.085,.08),vec3(.86,.6,.1),s)*(.75+.3*g.b); em=0.; }
   if(fl==6){ metal=1.; rough=.12; }
+  // Raised from the dead: rust has eaten into whatever it was, cold light sits in the wounds.
+  if(rc==3&&fl!=12&&em<.01&&metal>.01){ float q=smoothstep(.4,.62,g2.a*.55+g.a*.32+low*.4), w=smoothstep(.016,.0,abs(g2.b*.6+g.b*.4-.47))*step(.3,metal); c=mix(c,mix(vec3(.17,.08,.045),vec3(.46,.22,.1),g.b),q*.82); rough=mix(rough,.92,q); metal*=1.-.7*q; glow=max(glow,w*(.3+.2*sin(uTime*2.2+seed*30.))); }
+  // Corroded: blisters of rust creep over it.
+  if((st&48)==48){ float q=smoothstep(.36,.58,g2.a*.5+g.a*.4+.14*sin(uTime*.7+seed*9.)); c=mix(c,mix(vec3(.2,.085,.03),vec3(.66,.33,.1),g.b),q*.8); rough=mix(rough,.95,q); metal*=1.-.8*q; }
   // Frozen: rime on everything that faces up, blue shade elsewhere.
-  if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.66,.8,.92),ice*.62); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
+  else if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.66,.8,.92),ice*.62); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
   c*=c;
   float dmg=fS.z, hole=0.; if(dmg>=.02){ hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9); }
   // Machines fill the screen in a big battle, so their light is the dearest part of the picture: no powers, gloss only in the sun.
@@ -373,18 +388,22 @@ void main(){
   if(fl==3) fli=.72+.28*sin(uTime*7.+seed*40.+vO.x*5.)*sin(uTime*11.3+vO.z*7.);
   if(fl==4) fli=.35+.65*step(.32,fract(seed*7.3+floor(vO.x*2.1)*.37+floor(vO.z*2.3)*.61));
   if(fl==5) fli=step(.5,fract(uTime*.8+seed));
-  float on=(st&16)!=0?.06:1.;
+  float on=(st&48)==16?.06:1.;
   // What shines through from inside: horn in its own colour, wax like honey, gems in the colour of their owner.
-  if(glow>0.) e+=(fl==10?vec3(1.,.42,.06)*.62:fl==11?mix(vec3(.62,.8,1.05),tc*tc*3.1+vec3(.05,.07,.1),vC.a):fl==13?tc*tc*2.6+vec3(.04,.06,.09):c*2.2+tc*tc*vC.a*.5)*glow*on;
+  if(glow>0.) e+=(rc==3?vec3(.2,1.05,.46):fl==10?vec3(1.,.42,.06)*.62:fl==11?mix(vec3(.62,.8,1.05),tc*tc*3.1+vec3(.05,.07,.1),vC.a):fl==13?tc*tc*2.6+vec3(.04,.06,.09):c*2.2+tc*tc*vC.a*.5)*glow*on;
   if(em>0.){ vec3 q=vC.rgb*vC.rgb;
     // Living light is a fluid in a sac: deep in the middle, thin and darker at the rim, with slow clouds in it.
     if(rc==1&&fl!=3){ float d2=nv0*nv0; q=mix(q*vC.rgb*vC.rgb*.7,q,d2)*(.05+.36*d2)*(.3+1.25*smoothstep(.3,.72,g2.a*.55+.45*texture(uDet,vec3(uo*.8+vec2(0.,uTime*.02),1.)).a)); }
-    e+=(fl==3?hot(.5+.34*fli*em):q*3.6*em*fli)*on; }
+    // Cold light of the dead: it flickers and sits deep inside.
+    if(rc==3){ if(vC.g<vC.r) q=vec3(.12,1.,.3)*dot(q,vec3(.4)); q*=(.3+.75*nv0)*(.86+.14*sin(uTime*5.3+seed*40.+vO.y*3.)*sin(uTime*8.9+vO.x*4.)); }
+    e+=(fl==3?hot(.5+.34*fli*em)*(rc==3?vec3(.12,.9,.42):vec3(1.)):q*3.6*em*fli)*on; }
   // Forged steel: red-hot when new, embers in the holes when burning.
   float heat=fH.x;
   // The newborn of the Swarm are still wet, crystals come out of blinding light.
   if(rc==1){ if(heat>0.){ float w=smoothstep(.2,.75,g2.a*.6+g.b*.5+heat*.35-.15)*min(1.,heat*1.6); e=mix(e,e*vec3(.82,.92,.5)+vec3(.05,.062,.01)*(S*.3+uSkyC),w*.55)+vec3(.42,.5,.1)*w*(.01+.7*f2*fr); } heat=0.; }
   else if(rc==2){ if(heat>0.) e=mix(e,(vec3(.22,.34,.5)+tc*tc*.8)*(.6+1.1*heat),min(1.,heat*heat*1.05))+(tc*tc*1.6+.2)*heat*f2; heat=0.; }
+  // Rust is not forged: it gathers in cold green light.
+  else if(rc==3){ if(heat>0.&&tm!=10){ float w=smoothstep(.25,.8,g2.a*.6+g.b*.5+heat*.45-.2)*min(1.,heat*1.5); e=mix(e,vec3(.05,.3,.14)+vec3(.12,.75,.34)*f2,w*.8)+vec3(.08,.5,.22)*w*(.12+.5*f2*fr); heat=0.; } }
   if(tm==10&&heat<=1.2) heat*=.35+.9*smoothstep(.42,.72,g.a*.5+g2.b*.55);
   if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
   if(dmg>=.45&&rc!=0){ if(rc<3) e+=(rc==1?vec3(.32,.62,.05):tc*tc*2.4+.1)*hole*dmg*(.22+.1*sin(uTime*2.3+vO.y*6.))*(tm==10?0.:1.); }
@@ -392,7 +411,7 @@ void main(){
   // A hit on a shield of light runs over the whole stone.
   if(fS.y>0.) e+=rc==2?(vec3(.2,.5,1.05)+tc*tc*.7)*fS.y*(.04+.95*f2*fr):vec3(1.,.85,.6)*fS.y*.55;
 #ifdef CUT
-  float cut=fC.y-vW.y; if(fC.y<900.){ float q=smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24; e+=rc==2?vec3(.55,1.3,2.3)*q*2.2+tc*q:hot(q); }
+  float cut=fC.y-vW.y; if(fC.y<900.){ float q=smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24; e+=rc==2?vec3(.55,1.3,2.3)*q*2.2+tc*q:rc==3?vec3(.18,1.,.42)*q*1.1:hot(q); }
   if(fC.x>.5){ float k=fC.x<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }
 #endif
   if(uFlat>.5){ o=vec4(e,1); return; }

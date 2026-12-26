@@ -2,6 +2,7 @@
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { Dmg, KEY, Nav, Proj, TPS } from './defs.js';
 import { addFire, hitDome } from './combat.js';
+import { DOOM_R, DOOM_T, doomsday } from './undead.js';
 import { EK, Player, World } from './world.js';
 
 export const NUKE_R = 11, SUN_R = 2.4, SUN_T = 12 * TPS, QUAKE_R = 7.5, CLOUD_R = 6.5, CLOUD_T = 15 * TPS, STILL_R = 8, STILL_T = 13 * TPS;
@@ -46,6 +47,11 @@ export function useSuper(w: World, p: Player, id: number, x: number, y: number):
       e.charge = 0;
       w.zones.push({ k: 'zatmeni', x, y, r: STILL_R, t: STILL_T, t0: STILL_T, owner: p.id, team: p.team, hp: 1, a: 0, n: 0 });
       w.emit(EK.Still, x, y, w.nav.height(x, y), STILL_R, 0, e.id, p.id);
+      break;
+    case 'soud':
+      e.charge = 0;
+      w.zones.push({ k: 'soud', x, y, r: DOOM_R, t: DOOM_T, t0: DOOM_T, owner: p.id, team: p.team, hp: 1, a: 0, n: 0 });
+      w.emit(EK.Doom, x, y, w.nav.height(x, y), DOOM_R, 0, e.id, p.id);
       break;
   }
 }
@@ -97,6 +103,8 @@ export function supersTick(w: World): void {
     }
     if (!s.dead && s.t >= s.T) { s.dead = true; nuke(w, s.tx, s.ty, s.dmg, s.owner); }
   }
+
+  for (const z of w.zones) if (z.k === 'soud' && z.t === 14) doomsday(w, z);
 
   // Time stops for everybody but those who stopped it. A second to get out, then nothing moves.
   for (const z of w.zones) if (z.k === 'zatmeni' && z.t0 - z.t > TPS && z.t % 5 === 0) for (const o of w.around(z.x, z.y, z.r + 4.3)) {

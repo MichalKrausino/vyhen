@@ -2,6 +2,7 @@
 import { atan2, clamp, cos, sin, turnTo, wrap } from '../core/math.js';
 import { DEFS, DMG_TABLE, Dmg, KEY, Nav, Proj, Site, TPS, Tgt, WeaponDef } from './defs.js';
 import { LIQ_Y } from './map.js';
+import { fatten, hook, stain } from './undead.js';
 import { Dome, EK, Ent, OT, Player, World, Wpn, order } from './world.js';
 
 export interface Shot {
@@ -29,7 +30,7 @@ export interface Shot {
   arc: number;
   dead: boolean;
 }
-/** `k`: 0 flames, 1 a pool of acid, 2 poisonous dust. */
+/** `k`: 0 flames, 1 a pool of acid, 2 poisonous dust, 3 a cloud of rust. */
 export interface Fire { x: number; y: number; r: number; dps: number; t: number; owner: number; team: number; k: number }
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air && !e.def.b;
@@ -94,14 +95,14 @@ export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: num
 export function weapons(w: World): void {
   for (const e of w.ents) {
     const ws = e.wp;
-    if (!ws.length || e.dead || e.build < 1 || e.emp > 0 || e.exit > 0 || e.dark) continue;
+    if (!ws.length || e.dead || e.build < 1 || e.emp > 0 || e.exit > 0 || e.dark || e.fold > 0) continue;
     const p = w.players[e.owner];
     for (let i = 0; i < ws.length; i++) one(w, e, p, i, ws[i], e.def.weapons[i]);
   }
 }
 
 function one(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef): void {
-  if (s.rel > 0) s.rel -= p.m.rate * (d.volt ? p.eff : 1) * (e.cold > 0 ? 0.5 : 1);
+  if (s.rel > 0) s.rel -= p.m.rate * (d.volt ? p.eff : 1) * (e.cold > 0 ? 0.5 : 1) * (e.awe > w.tick ? e.fear : 1);
   if (s.gap > 0) s.gap--;
   const was = s.tgt;
   let t: Ent | undefined = s.tgt ? w.byId[s.tgt] : undefined;
@@ -237,7 +238,7 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
   const x = e.x + c * d.m[0] - n * d.m[2] + tc * d.len - ts * off;
   const y = e.y + n * d.m[0] + c * d.m[2] + ts * d.len + tc * off;
   const z = e.z + d.m[1] + d.up;
-  const dmg = d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * (isAir(e) ? p.m.dmgA : 1) * (d.volt ? p.m.volt : 1) * (d.ramp ? 1 + d.ramp * s.heat : 1);
+  const dmg = d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * (isAir(e) ? p.m.dmgA : 1) * (d.volt ? p.m.volt : 1) * (d.ramp ? 1 + d.ramp * s.heat : 1) * (e.fat ? 1 + e.fat * e.def.bulge!.dmg : 1);
   if (d.ramp) s.heat = Math.min(1, s.heat + d.reload / 4.5);
   const tx = t ? t.x : s.ax, ty = t ? t.y : s.ay, tz = t ? t.z + (isAir(t) ? 0 : t.def.tall * 0.4) : w.nav.height(tx, ty);
   const g = Math.sqrt((tx - x) * (tx - x) + (ty - y) * (ty - y));
@@ -247,12 +248,12 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
       if (!t) break;
       const m2 = domeOver(w, e.team, x, y, tx, ty, tz);
       if (m2) hitDome(w, m2, dmg, x, y, z);
-      else w.hurt(t, dmg, d.type, e, e.owner);
+      else { if (d.rust) stain(t, d.rust, e.owner); w.hurt(t, dmg, d.type, e, e.owner); }
       break;
     }
     case Proj.Flak: {
       w.emit(EK.Shot, x, y, z, e.def.id, i, e.id, e.owner, tx, ty, tz);
-      if (t) area(w, tx, ty, d.splash, dmg, d.type, e.team, e.owner, e, true);
+      if (t) { if (d.rust) stain(t, d.rust, e.owner); area(w, tx, ty, d.splash, dmg, d.type, e.team, e.owner, e, true); }
       break;
     }
     case Proj.Flame: {
@@ -260,7 +261,7 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
       for (const o of w.around(e.x, e.y, d.range + 2.5)) {
         if (o.team === e.team || o.dead || isAir(o)) continue;
         if (w.edge(o, e.x, e.y) > d.range) continue;
-        if (Math.abs(wrap(atan2(o.y - e.y, o.x - e.x) - s.dir)) < 0.34 + o.def.r * 0.12) { if (d.cold) o.cold = Math.max(o.cold, Math.round(d.cold * TPS)); w.hurt(o, dmg, d.type, e, e.owner); }
+        if (Math.abs(wrap(atan2(o.y - e.y, o.x - e.x) - s.dir)) < 0.34 + o.def.r * 0.12) { if (d.cold) o.cold = Math.max(o.cold, Math.round(d.cold * TPS)); if (d.rust) stain(o, d.rust, e.owner); w.hurt(o, dmg, d.type, e, e.owner); }
       }
       if (d.burn && s.side % 9 === 0) addFire(w, tx, ty, 1.1, d.burn, 3.5 * (d.type === Dmg.Acid ? p.m.pool : 1), e.owner, e.team, d.type === Dmg.Acid ? 1 : 0);
       break;
@@ -419,12 +420,20 @@ function impact(w: World, s: Shot, t: Ent | undefined): void {
   else if (t) w.hurt(t, s.dmg, s.type, src, s.owner);
   const d = DEFS[s.def].weapons[s.wi];
   if (d?.emp) outage(w, s.x, s.y, s.splash, d.emp, s.team);
-  if (d?.pull) drag(w, s.x, s.y, s.splash + 1.4, d.pull, s.team);
+  // Jaws pull into the mouth, everything else to the place where it hit.
+  if (d?.pull) { const own = d.skin === 'chrtan' ? src : null; drag(w, own ? own.x + cos(own.dir) * (own.def.r + 0.7) : s.x, own ? own.y + sin(own.dir) * (own.def.r + 0.7) : s.y, own ? d.range - 1 : s.splash + 1.4, d.pull, s.team); }
+  if (d?.hook && t && src) hook(w, t, src, d.hook);
+  if (d?.rust) {
+    if (s.splash > 0) { for (const o of w.around(s.x, s.y, s.splash + 3)) if (o.team !== s.team && isAir(o) === s.air && w.edge(o, s.x, s.y) <= s.splash) stain(o, d.rust, s.owner); }
+    else if (t) stain(t, d.rust, s.owner);
+  }
+  // Half a car stays where it came down.
+  if (d?.scrap && w.nav.height(s.x, s.y) > LIQ_Y && w.wrecks.length < 400) w.wrecks.push({ id: w.nextId++, x: s.x, y: s.y, z: w.nav.height(s.x, s.y), dir: s.id * 2.4, def: KEY.plechac.id, owner: s.owner, metal: d.scrap, max: d.scrap, t: w.tick, life: 90 * TPS });
   // Webs and dust cling to whatever stands in them.
   if (d?.cold) for (const o of w.around(s.x, s.y, s.splash + 3)) if (o.team !== s.team && !o.dead && isAir(o) === s.air && w.edge(o, s.x, s.y) <= s.splash) o.cold = Math.max(o.cold, Math.round(d.cold * TPS));
   if (s.burn > 0 && !s.air) {
     const acid = s.type === Dmg.Acid;
-    addFire(w, s.x, s.y, s.k === Proj.Slag || acid ? s.splash * 0.8 : 1.6, s.burn, (s.k === Proj.Slag ? 6 : 4) * (acid ? w.players[s.owner].m.pool : 1), s.owner, s.team, acid ? (d?.skin === 'prach' ? 2 : 1) : 0);
+    addFire(w, s.x, s.y, s.k === Proj.Slag || acid ? s.splash * 0.8 : 1.6, s.burn, (s.k === Proj.Slag ? 6 : 4) * (acid ? w.players[s.owner].m.pool : 1), s.owner, s.team, acid ? (d?.skin === 'prach' ? 2 : d?.skin === 'rez' ? 3 : 1) : 0);
   }
 }
 
@@ -449,7 +458,7 @@ export function fires(w: World): void {
     f.t--;
     if (f.t % 6 === 0) for (const o of w.around(f.x, f.y, f.r + 2.6)) {
       if (o.team === f.team || o.dead || isAir(o)) continue;
-      if (w.edge(o, f.x, f.y) <= f.r) w.hurt(o, (f.dps * 6) / TPS, f.k ? Dmg.Acid : Dmg.Flame, null, f.owner);
+      if (w.edge(o, f.x, f.y) <= f.r) { if (f.k === 3) stain(o, 1, f.owner); w.hurt(o, (f.dps * 6) / TPS, f.k ? Dmg.Acid : Dmg.Flame, null, f.owner); }
     }
     if (f.t > 0) w.fires[n++] = f;
   }
@@ -478,7 +487,7 @@ export function auras(w: World): void {
     if (h && !e.dark) {
       const c: Ent[] = [];
       for (const o of w.around(e.x, e.y, h.r + 2)) {
-        if (o.team !== e.team || o === e || o.hp >= o.hpm - 0.5 || o.build < 1 || w.edge(o, e.x, e.y) > h.r) continue;
+        if (o.team !== e.team || o === e || o.hp >= o.hpm - 0.5 || o.build < 1 || o.ebb > 0 || w.edge(o, e.x, e.y) > h.r) continue;
         c.push(o);
       }
       c.sort((a, b) => a.hp / a.hpm - b.hp / b.hpm || a.id - b.id);
@@ -500,6 +509,8 @@ export function auras(w: World): void {
       }
     }
     if (e.def.brood) brood(w, e, e.def.brood);
+    if (e.def.awe && !e.fold) for (const o of w.around(e.x, e.y, e.def.awe.r + 1)) if (o.team !== e.team && !o.dead && o.def.weapons.length && w.edge(o, e.x, e.y) <= e.def.awe.r) { if (o.awe <= w.tick || e.def.awe.k < o.fear) o.fear = e.def.awe.k; o.awe = w.tick + 8; }
+    if (e.ebb > 0) continue;
     // Wax heals whoever rests on it.
     if (e.def.race === 1 && p.turf && !e.def.b && e.hp < e.hpm && w.tick - e.hit > 3 * TPS && w.home(e)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.011 * p.m.wax * (5 / TPS));
     if (e.def.mend && e.hp < e.hpm && w.tick - e.hit > 6 * TPS) e.hp = Math.min(e.hpm, e.hp + (e.hpm * e.def.mend * 5) / TPS);
@@ -517,11 +528,15 @@ export function feast(w: World): void {
       // The scavenger pulls wrecks closer from afar, the others have to stand right there.
       const near = e.def.weapons.length ? e.def.r + 0.95 : 3.4;
       if ((q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y) > near * near) continue;
-      const p = w.players[e.owner], take = Math.min(q.metal, (e.def.maw * 5) / TPS);
+      // The Rust wastes nothing, but it leaves alone what somebody is just raising or what will get up by itself.
+      const mine = e.def.race === 3;
+      if (mine && ((q.hold ?? 0) >= w.tick || (q.up && q.owner === e.owner))) continue;
+      const p = w.players[e.owner], take = Math.min(q.metal, (e.def.maw * 5) / TPS), v = take * (mine ? 0.7 : 0.5) * p.m.glut;
       q.metal -= take;
-      p.metal += take * 0.5 * p.m.glut;
-      p.st.metal += take * 0.5 * p.m.glut;
-      e.hp = Math.min(e.hpm, e.hp + take * 4 * p.m.glut);
+      p.metal += v;
+      p.st.metal += v;
+      if (e.def.bulge) fatten(e, take);
+      if (!e.ebb) e.hp = Math.min(e.hpm, e.hp + take * 4 * p.m.glut);
       who = e;
     }
     if (who && (w.tick + q.id * 5) % 10 === 0) w.emit(EK.Eat, q.x, q.y, q.z, who.def.maw, 1, who.id, who.owner, who.x, who.y, who.z);

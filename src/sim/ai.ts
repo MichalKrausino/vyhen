@@ -1,6 +1,6 @@
 // The computer opponent. It sees only what its team sees, remembers it, and issues the same commands a player would.
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
-import { Arm, DEFS, DMG_TABLE, Def, KEY, Nav, Site, TPS, Tgt } from './defs.js';
+import { Arm, DEFS, DMG_TABLE, Def, Dmg, KEY, Nav, Site, TPS, Tgt } from './defs.js';
 import { CARDS } from './doctrine.js';
 import { COSTS, PATHS, PERKS, Path, Perk, RACES, nextRow } from './tree.js';
 import { C, Ent, OT, Player, World } from './world.js';
@@ -105,8 +105,9 @@ const PACE = 2;
 const DPS: number[][] = DEFS.map(d => [0, 1, 2, 3, 4].map(a => d.weapons.reduce((s, w) => {
   if (!(w.tgt & (a === Arm.Air ? Tgt.Air : Tgt.Ground))) return s;
   // A charge works once, a laser only gets going after a while.
-  const cyc = w.kami ? 7 : w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0) + w.ramp * 0.55;
-  return s + ((w.dmg * w.burst) / cyc) * DMG_TABLE[w.type][a] * spl;
+  const cyc = w.kami ? 7 : w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0) + w.ramp * 0.55 + (w.rust ? 0.12 : 0);
+  // Iron at arm's length spends half of its time on the way.
+  return s + ((w.dmg * w.burst) / cyc) * DMG_TABLE[w.type][a] * spl * (w.type === Dmg.Crush ? 0.65 : 1);
 }, 0)));
 
 const BLK = 8;
@@ -124,7 +125,7 @@ const armed = (e: Ent): boolean => e.def.weapons.length > 0;
 const flies = (e: Ent): boolean => e.def.nav === Nav.Air && !e.def.b;
 const might = (e: Ent): number => (armed(e) ? e.def.cost * (e.def.b ? 1.7 : 1) * (0.35 + (0.65 * (e.hp + e.gd)) / (e.hpm + e.gdm)) : 0);
 /** What it takes to get rid of one: the shield comes back between fights, and pieces fight on. */
-const grit = (d: Def): number => d.hp + d.shell * 1.25 + (d.split ? KEY[d.split.key].hp * d.split.n * 0.8 : 0);
+const grit = (d: Def): number => (d.hp * (1 + (d.again ? d.again.share * 0.85 : 0) + (d.bulge ? d.bulge.hp * 0.3 : 0))) / d.mist + d.shell * 1.25 + (d.split ? KEY[d.split.key].hp * d.split.n * 0.8 : 0);
 
 export function aiTick(w: World, p: Player): void {
   const s = p.ai!, t = w.tick + p.id * 7;
@@ -224,12 +225,13 @@ function remember(w: World, p: Player, s: AiState): void {
 /* ───────────── Economy and construction ───────────── */
 
 function build(w: World, p: Player, s: AiState): void {
-  const mine: Ent[] = [], free: Ent[] = [], R = RACES[p.race], c = R.cast, alone = R.way !== 'stavi', self = R.way === 'sama';
+  const mine: Ent[] = [], free: Ent[] = [], R = RACES[p.race], c = R.cast, alone = R.way !== 'stavi', truck = R.way === 'veze', self = R.way === 'sama' || truck;
   let open = 0, builders = 0;
   const plan = new Uint16Array(DEFS.length);
   for (const e of w.ents) {
     if (e.owner !== p.id) continue;
     if (e.def.b) { mine.push(e); if (e.build < 1) open++; if (e.morph >= 0) { open += 0.5; plan[e.morphTo]++; } }
+    else if (e.load >= 0) { if (!e.paid) open++; plan[e.load]++; }
     else if (e.def.bp > 0) {
       builders++;
       if (!e.orders.length) free.push(e);
@@ -243,6 +245,11 @@ function build(w: World, p: Player, s: AiState): void {
   /* Builders */
   const wantB = alone ? Math.min(5, 3 + Math.floor(inc / 45)) : Math.min(8, 3 + Math.floor(inc / 22) + (st === 2 ? 1 : 0));
   if (hq && !self && builders + hq.q.length < wantB && hq.q.length < 2) w.apply(p.id, [C.Produce, KEY[R.worker].id, 1, hq.id]);
+  /* Collectors: more of them where more lies about */
+  if (c.scav && hq && !hq.q.length && (T > 40 || p.metal > 500)) {
+    const n = num(c.scav), want = Math.min(8, 2 + Math.floor(sum(c.mine) / 3.5) + (w.wrecks.length > 14 ? 2 : 0));
+    if (n < want) w.apply(p.id, [C.Produce, KEY[c.scav].id, 1, hq.id]);
+  }
   if (!free.length && !self) return;
   if (open > (self ? 3.5 : alone ? 2.5 : 1.5) + inc / 24) return;
 
@@ -258,7 +265,7 @@ function build(w: World, p: Player, s: AiState): void {
   const go = (k: string, x: number, y: number): boolean => {
     const d = KEY[k];
     if (!w.allowed(p, d) || p.metal < Math.min(d.cost * 0.4, 700)) return false;
-    if (self) { if (w.canPlace(d, x, y, p.id)) return false; w.apply(p.id, [C.Build, 0, d.id, x, y]); return true; }
+    if (self) { const why = w.canPlace(d, x, y, p.id); if (why && !(truck && why === 4)) return false; w.apply(p.id, [C.Build, 0, d.id, x, y]); return true; }
     let best: Ent | null = null, bd = 1e9;
     for (const e of free) {
       const q = dist(e.x, e.y, x, y) - e.def.bp * 4;
@@ -312,13 +319,13 @@ function build(w: World, p: Player, s: AiState): void {
     for (let i = 0; i < w.map.ores.length; i++) {
       if (w.oreUse[i]) continue;
       const o = w.map.ores[i];
-      if (!self && free.length && w.ents.length && taken(w, p, KEY[ore].id, o.x - 1, o.y - 1)) continue;
+      if ((truck || (!self && free.length)) && taken(w, p, KEY[ore].id, o.x - 1, o.y - 1)) continue;
       let q = 1e9;
       for (const e of mine) q = Math.min(q, dist(e.x, e.y, o.x, o.y));
       const danger = at(s, s.thr, o.x, o.y, 0);
       q += danger * 0.12 + Math.max(0, 40 - dist(o.x, o.y, s.ex, s.ey)) * 0.8;
       // Who only points at places has to know them; somebody must fly there first.
-      if (self && !w.fog.exp[p.team][Math.floor(o.y) * w.map.w + Math.floor(o.x)]) { if (q < uv) { uv = q; ui = i; } continue; }
+      if (self && !truck && !w.fog.exp[p.team][Math.floor(o.y) * w.map.w + Math.floor(o.x)]) { if (q < uv) { uv = q; ui = i; } continue; }
       if (R.fade) far.push([q, i]);
       if (q < bv) { bv = q; bi = i; }
     }
@@ -510,7 +517,7 @@ function produce(w: World, p: Player, s: AiState): void {
   for (const e of w.ents) {
     if (e.owner !== p.id) continue;
     if (e.def.b) { if (e.build >= 1 && e.def.builds.length && !e.def.hq) f.push(e); continue; }
-    if (e.def.wild || e.mom) continue;
+    if (e.def.wild || e.mom || e.ebb > 0 || e.load >= 0 || e.def.key === c.scav) continue;
     if (e.def.bp) { if (e.def.key !== R.worker) bag++; continue; }
     have[e.def.key] = (have[e.def.key] ?? 0) + 1;
     if (!armed(e)) { sup++; continue; }
@@ -551,6 +558,8 @@ function produce(w: World, p: Player, s: AiState): void {
       if (d.bp) v = bag < 2 && p.inc > 35 ? 1.2 : 0;
       else if (!gun && d.brood && KEY[d.brood.key].speed === 0) v = n < (s.style === 2 ? 4 : 2) && army > 1800 ? 0.8 : 0;
       else if (!gun && d.shield) v = sup * 900 < army && army > 2600 ? 0.9 : 0;
+      else if (d.raise) v = n * d.cost * (gun ? 5 : 6.5) < army + (gun ? 0 : 200) ? 1.5 : 0.02;
+      else if (d.soul) v = n * d.cost * 7 < army ? 1.2 : 0.04;
       else if (!gun) v = sup * 700 < army && army > 1600 ? 1.1 : 0;
       else if (gun.emp) v = n < (s.style === 3 ? 5 : 2) && army > 3000 ? 1 : 0;
       else if (gun.cold) v = n * 1500 < army && army > 2200 ? 1.2 : 0;
@@ -587,12 +596,14 @@ function produce(w: World, p: Player, s: AiState): void {
 /* ───────────── War ───────────── */
 
 function command(w: World, p: Player, s: AiState): void {
-  const T = w.tick, land: Ent[] = [], air: Ent[] = [], navy: Ent[] = [], raid: Ent[] = [], lay: Ent[] = [];
+  const T = w.tick, land: Ent[] = [], air: Ent[] = [], navy: Ent[] = [], raid: Ent[] = [], lay: Ent[] = [], pick: Ent[] = [], stray: Ent[] = [], scav = RACES[p.race].cast.scav;
   let hqs = false;
   for (const q of w.players) if (q.team !== p.team && q.alive && q.kind !== 'horde' && dist(q.sx, q.sy, s.ex, s.ey) < 1) hqs = true;
   if (!hqs) aim(w, p, s);
   for (const e of w.ents) {
-    if (e.owner !== p.id || e.def.b || e.def.bp || e.exit > 0 || e.def.wild) continue;
+    if (e.owner !== p.id || e.def.b || e.def.bp || e.exit > 0 || e.def.wild || e.load >= 0) continue;
+    if (e.def.key === scav) { pick.push(e); continue; }
+    if (e.ebb > 0) { if (!e.orders.length) stray.push(e); continue; }
     // Fleas stay with the giant that made them.
     if (e.mom && w.byId[e.mom]) continue;
     if (e.def.brood && KEY[e.def.brood.key].speed === 0) { lay.push(e); continue; }
@@ -701,6 +712,24 @@ function command(w: World, p: Player, s: AiState): void {
   }
 
   if (s.mode !== 1) s.ax = s.ay = 0;
+
+  /* The raised have not much time: at the nearest enemy, otherwise along with the army. */
+  for (const e of stray) {
+    let bd = 26, bx = 0, by = 0;
+    for (const o of w.ents) if (o.team !== p.team && !o.def.wall && (o.seen | (o.def.b ? o.known : 0)) & bit) { const g = dist(o.x, o.y, e.x, e.y); if (g < bd) { bd = g; bx = o.x; by = o.y; } }
+    if (bx) send(C.AMove, [e], bx, by); else if (s.mode === 1) send(C.AMove, [e], s.tx, s.ty); else send(C.AMove, [e], s.fx, s.fy);
+  }
+  /* Collectors go where the most lies and nobody shoots. */
+  const jobless = pick.filter(e => !e.orders.length && !e.auto && e.phase === 0);
+  if (jobless.length && w.wrecks.length) {
+    let best = null, bv = 0;
+    for (const q of w.wrecks) {
+      if (q.metal < 12 || q.up || !w.fog.exp[p.team][Math.floor(q.y) * w.map.w + Math.floor(q.x)] || at(s, s.thr, q.x, q.y, 0) > 260) continue;
+      const v = q.metal / (24 + dist(q.x, q.y, s.bx, s.by));
+      if (v > bv && !pick.some(e => dist(e.hx, e.hy, q.x, q.y) < 12 || (e.orders.length > 0 && dist(e.orders[0].x, e.orders[0].y, q.x, q.y) < 12))) { bv = v; best = q; }
+    }
+    if (best) send(C.Move, jobless.slice(0, 2), best.x, best.y);
+  }
 
   /* Careful players pull badly damaged heavy machines out. */
   if (skill(s).full) {
@@ -835,6 +864,7 @@ function target(w: World, p: Player, s: AiState, cx: number, cy: number): [numbe
 /** What each manner likes: strategist, conqueror, builder, flyer. */
 const TASTE: Readonly<Record<string, readonly number[]>> = {
   krunyr: [1, 1.5, 1.2, 0.5], hejno: [1, 1.5, 0.8, 0.7], kridla: [1, 1.1, 0.6, 6], jed: [1, 0.8, 1.4, 0.6], podzemi: [0.8, 0.8, 1.4, 0.4],
+  hrbitov: [1.1, 1.3, 1.1, 0.6], koroze: [1, 1, 1.3, 0.6], kocovnici: [0.9, 1.5, 0.7, 0.7], prizraky: [1, 1.1, 0.6, 6], srotiste: [1, 0.9, 1.5, 0.6],
   zare: [1, 1.1, 1.2, 0.6], ozvena: [1, 1.4, 0.8, 0.5], skok: [1, 1.4, 0.6, 0.8], nebesa: [1, 1.1, 0.6, 6], bazalt: [0.8, 0.3, 1.8, 0.5],
   ocel: [1, 1.6, 1, 0.5], prumysl: [1.1, 0.9, 1.4, 0.7], nebe: [1, 1.1, 0.6, 6], palba: [1, 0.7, 1.3, 0.6], pevnost: [0.8, 0.3, 1.8, 0.5], more: [0.7, 0.5, 0.5, 0.3],
 };
@@ -842,6 +872,7 @@ const BONUS: Readonly<Record<string, number>> = {
   pancir: 1, tvrdokov: 1, nabijece: 1, polni: 0.8, dalka2: 0.9, baterie: 0.9, zamerovac: 0.6, zelezobeton: 0.7, linky: 1.1, vrtani: 1.2, tavirna: 0.8, sber: 0.8,
   motor: 0.9, veterani: 1, letskola: 1.1, forsaz: 0.8, pozorovatelny: 0.6, lodocel: 1, kopule: 1, bleskojem: 0.9, morana: 0.9, slunovrat: 0.9, krtek: 0.7,
   chitin: 1, kusadla: 1, leptadlo: 1, feromony: 1, hojivost: 0.8, zravost: 0.9, zlatyvosk: 0.8, koreny: 1.2, plodnost: 1.1, instinkt: 1, krovky: 1.1, povetru: 0.8, ostny: 0.7, nory: 0.6, sirna: 0.9, pavucinec: 0.8, rojnice: 0.9, hrobarik: 1,
+  zaplaty: 1, hreby: 1, hladovarez: 1.1, bdeni: 1.1, silamrtvych: 1.2, nafta: 0.8, vykup: 1, valce: 1.2, smeny: 1.1, baleni: 0.6, pametnici: 1, mlha: 1.1, pruvan: 0.8, dlouhehlavne: 0.8, strasak: 1, zvonice: 0.9, katapult: 0.9, umiracek: 1.2, soudnyden: 1,
   cistota: 1.1, hrany: 1, ohnisko: 0.7, proudeni: 1.1, silnestity: 1.1, tristeni: 1, zrani: 1.1, rezonance: 1, krok: 0.8, druhyskok: 0.9, pamet: 1, jiskreni: 1.1, slunecnivitr: 0.8, silnepole: 0.8, tvrdykamen: 0.7, cocka: 0.9, zatmeni: 1, malachit: 1,
 };
 /** Worth of a machine for its price against what this enemy fields. */

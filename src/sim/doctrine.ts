@@ -25,11 +25,13 @@ export interface Mods {
   glut: number; wax: number; reach: number; pool: number; hide: boolean;
   /** The Crystals: strength of shields of machines and of buildings, how fast they fill and how long they wait after a hit; jumps for everybody and their pause; more and stronger splinters; faster growth of geodes. */
   guard: number; guardB: number; flow: number; lag: number; hop: boolean; pause: number; chips: number; ripe: number;
+  /** The Rust: how fast rust eats, strength of the raised and how long they last, speed of raising, speed of trucks and of packing. */
+  rot: number; wake: number; stay: number; bell: number; haul: number;
 }
 export const baseMods = (): Mods => ({
   dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, hpN: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
   power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, eye: 1, vets: false, regen: false, glut: 1, wax: 1, reach: 1, pool: 1, hide: false,
-  guard: 1, guardB: 1, flow: 1, lag: 1, hop: false, pause: 1, chips: 0, ripe: 1,
+  guard: 1, guardB: 1, flow: 1, lag: 1, hop: false, pause: 1, chips: 0, ripe: 1, rot: 1, wake: 1, stay: 1, bell: 1, haul: 1,
 });
 
 export interface Card { id: number; key: string; name: string; desc: string; cd: number; r: number }
@@ -54,7 +56,7 @@ export function offerCards(w: World, p: Player): void {
 }
 
 export interface Zone {
-  k: 'palba' | 'vysadek' | 'emp' | 'opravy' | 'druzice' | 'stit' | 'nalet' | 'krtek' | 'mrak' | 'zatmeni';
+  k: 'palba' | 'vysadek' | 'emp' | 'opravy' | 'druzice' | 'stit' | 'nalet' | 'krtek' | 'mrak' | 'zatmeni' | 'soud';
   x: number; y: number; r: number;
   t: number; t0: number;
   owner: number; team: number;

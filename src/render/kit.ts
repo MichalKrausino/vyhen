@@ -8,6 +8,8 @@ export const enum PK {
   Gait, Flap, Pulse, Seg, Whip,
   /** Hovers up and down; grows with the age of a mine. */
   Bob, Grow,
+  /** Swings after every toll. */
+  Bell,
 }
 export interface Part {
   k: PK;
@@ -65,6 +67,8 @@ export class Kit {
   bob(x: number, y: number, z: number, amp: number, rate: number, f: Fn, parent = -1): number { return this.add(PK.Bob, parent, x, y, z, -1, amp, f, rate); }
   /** Grows with the age of a mine from the share `from` to its full size. */
   grow(x: number, y: number, z: number, from: number, f: Fn): number { return this.add(PK.Grow, -1, x, y, z, -1, from, f); }
+  /** Hangs at a point and swings along X whenever the bell tolls. */
+  bell(x: number, y: number, z: number, swing: number, f: Fn): number { return this.add(PK.Bell, -1, x, y, z, -1, swing, f); }
   /** Link of a chain that follows the head at this distance. */
   seg(dist: number, f: Fn): number { return this.add(PK.Seg, -1, 0, 0, 0, -1, dist, f); }
   /** Tail or neck that lashes out when weapon i fires. */

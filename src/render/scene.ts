@@ -20,6 +20,8 @@ import './roj.js';
 import './roj2.js';
 import './krystaly.js';
 import './krystaly2.js';
+import './rez.js';
+import './rez2.js';
 import { COLORS, lin, rgb } from './looks.js';
 import type { Renderer } from './renderer.js';
 import { C3, Shine, gleam } from './shine.js';
@@ -388,6 +390,7 @@ export class Scene {
         case PK.Bob: this.child(o, pm, q.x, q.y + (on && !e.dark ? Math.sin(this.time * q.alt + v.ph + i * 1.3) * q.s : -q.s * 1.6), q.z, 1, on ? Math.sin(this.time * q.alt * 0.6 + v.ph + i) * 0.09 : 0); break;
         case PK.Grow: { const k = q.s + (1 - q.s) * this.w.ripe(e); this.child(o, pm, q.x, q.y, q.z, 1, 0); this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut, k, k); continue; }
         case PK.Seg: this.link(o, v, x, h, z, yaw, q.s, i); break;
+        case PK.Bell: { const R0 = d.raise, t = R0 ? e.bt / TPS : 9, g = R0 && t < Math.min(6, R0.every * 0.9) ? Math.exp(-t * 0.42) : 0; this.child(o, pm, q.x, q.y, q.z, 2, Math.sin(this.time * 4.6) * (0.03 + q.s * g)); break; }
       }
       this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut);
     }

@@ -71,6 +71,22 @@ add('slunecnivitr', 'Sluneční vítr', 'Létající stroje letí o 22 % rychlej
 add('silnepole', 'Silné pole', 'Světlo obelisků sahá o čtvrtinu dál a štíty staveb udrží o polovinu víc.', [], m => { m.reach *= 1.25; m.guardB *= 1.5; });
 add('tvrdykamen', 'Tvrdý kámen', 'Stavby a věže vydrží o 35 % víc.', [], m => { m.hpB *= 1.35; });
 
+/* The Rust */
+add('zaplaty', 'Další vrstva plechu', 'Pozemní stroje vydrží o 18 % víc.', [], m => { m.hpV *= 1.18; });
+add('hreby', 'Kalené hřeby', 'Hřebíky, granáty, sudy i háky zraní o 18 % víc.', [], m => { for (const k of guns) m.dmg[k] *= 1.18; });
+add('hladovarez', 'Hladová rez', 'Rez užírá stroje i stavby o 70 % rychleji a žíravina zraní o 12 % víc.', [], m => { m.rot *= 1.7; m.dmg[Dmg.Acid] *= 1.12; });
+add('bdeni', 'Dlouhé bdění', 'Vzkříšené stroje se rozpadají skoro dvakrát pomaleji.', [], m => { m.stay *= 1.8; });
+add('silamrtvych', 'Síla mrtvých', 'Vzkříšené stroje mají o 45 % víc síly a vstávají o třetinu rychleji.', [], m => { m.wake *= 1.45; m.bell *= 1.33; });
+add('nafta', 'Černá nafta', 'Pozemní stroje jezdí o 18 % rychleji.', [], m => { m.spd *= 1.18; });
+add('vykup', 'Výkup šrotu', 'Z vraků máš o 60 % víc kovu a část ceny zničeného stroje dostaneš hned.', [], m => { m.glut *= 1.6; m.loot += 0.08; });
+add('valce', 'Ostré válce', 'Drtiče dávají o 30 % víc kovu.', [], m => { m.ore *= 1.3; });
+add('smeny', 'Noční směny', 'Garáže a Krypty pracují o 40 % rychleji.', [], m => { m.prod *= 1.4; });
+add('baleni', 'Rychlé balení', 'Tahače jezdí o polovinu rychleji, stavby se skládají a rozkládají dvakrát rychleji a vydrží o 15 % víc.', [], m => { m.haul *= 1.5; m.build *= 1.6; m.hpB *= 1.15; });
+add('pametnici', 'Pamětníci', 'Nové stroje už něco pamatují: víc zraní a víc vydrží.', [], m => { m.vets = true; });
+add('mlha', 'Hustá mlha', 'Přízraky a letadla mají o 18 % silnější zbraně i trup.', [], m => { m.hpA *= 1.18; m.dmgA *= 1.18; });
+add('pruvan', 'Průvan', 'Přízraky a letadla letí o 22 % rychleji, takže útočí častěji.', [], m => { m.spdA *= 1.22; });
+add('dlouhehlavne', 'Nastavené hlavně', 'Věže, Dýmáky a Katapulty dostřelí o 14 % dál.', [], m => { m.rT *= 1.14; m.rA *= 1.14; });
+
 export const PERKS: readonly Perk[] = perks;
 export const PERK: Readonly<Record<string, Perk>> = Object.fromEntries(perks.map(p => [p.key, p]));
 
@@ -152,6 +168,22 @@ path(2, 'bazalt', 'Bazalt', 'Kámen, který se nedá prolomit', 'Stavby se ští
   open: ['achat', 'cedic'], text: 'Odemkne Achát, který dobíjí štíty kolem sebe, a čedičovou zeď. Věže stojí o čtvrtinu míň a stavby vydrží o 15 % víc.', mod: m => { m.hpB *= 1.15; m.costT *= 0.75; },
 }, [['malachit', 'granat', 'safir'], ['silnepole', 'cocka', 'ohnisko', 'tvrdykamen'], ['obsidian', 'diamant'], ['zula', 'zatmeni', 'monolit']]);
 
+path(3, 'hrbitov', 'Hřbitov', 'Kdo padl, ten vstane', 'Každá bitva mu armádu přidává. Soupeř ho musí porazit dvakrát.', 'Bez vraků pod nohama je slabý, začátek musí ustát.', {
+  open: ['kostlivec'], text: 'Hned dostaneš Kostlivce, který po zničení sám vstane, a vzkříšené stroje vydrží o čtvrtinu déle.', mod: m => { m.stay *= 1.25; },
+}, [['strasak', 'harpuna', 'pila'], ['bdeni', 'silamrtvych', 'zvonice', 'pametnici'], ['umiracek', 'drtikol'], ['kostej', 'soudnyden']]);
+path(3, 'koroze', 'Koroze', 'Počkat, až se rozpadnou', 'Rez užírá procenta síly, takže nejvíc bolí ty největší. Tanky, věže i kolosy.', 'Na hejna levných strojů a na štíty ze světla nestačí.', {
+  open: ['rezavec'], text: 'Odemkne Rezavce a rez užírá všechno o čtvrtinu rychleji.', mod: m => { m.rot *= 1.25; },
+}, [['dymak', 'harpuna', 'pila'], ['hladovarez', 'katapult', 'dlouhehlavne'], ['mrakota', 'drtikol'], ['moloch', 'kostej']]);
+path(3, 'kocovnici', 'Kočovníci', 'Základna na kolech', 'Udeří, sbalí stavby a zmizí. Nikdy nevíš, odkud přijede příště.', 'V dlouhé přestřelce s těžkými tanky prohrává.', {
+  open: ['retezak'], text: 'Odemkne Řetězáka. Tahače jezdí o třetinu rychleji a pozemní stroje o 6 %.', mod: m => { m.haul *= 1.33; m.spd *= 1.06; },
+}, [['harpuna', 'dymak', 'pila'], ['baleni', 'nafta', 'smeny'], ['vlecnak', 'drtikol'], ['holandan', 'moloch', 'soudnyden']]);
+path(3, 'prizraky', 'Přízraky', 'Co nejde zastřelit', 'Kulky a rakety jimi z velké části proletí a z padlých vylétají duše.', 'Oheň, blesky a paprsky je rozežene.', {
+  open: ['krypta', 'bludicka'], text: 'Odemkne Kryptu a Bludičky. Přízraky a letadla vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
+}, [['lucerna', 'vrakoplan'], ['mlha', 'pruvan', 'smeny'], ['mrakota', 'umiracek'], ['holandan', 'kostej']]);
+path(3, 'srotiste', 'Šrotiště', 'Všechno se dá znovu použít', 'Nejvíc kovu z každého vraku a stroje, které jím rostou.', 'Rozjíždí se pomalu a potřebuje, aby se bojovalo.', {
+  open: ['slatanina'], text: 'Odemkne Slátaninu, která roste s každým vrakem. Z vraků máš o 30 % víc kovu a z žil o 12 %.', mod: m => { m.glut *= 1.3; m.ore *= 1.12; },
+}, [['pila', 'dymak', 'strasak'], ['vykup', 'valce', 'zaplaty', 'hreby'], ['drtikol', 'vlecnak'], ['moloch', 'kostej']]);
+
 export const PATHS: readonly Path[] = paths;
 export const PATH: Readonly<Record<string, Path>> = Object.fromEntries(paths.map(p => [p.key, p]));
 
@@ -164,6 +196,8 @@ export interface Cast {
   /** Small gun, cannon, anti-aircraft, and what else defends. */
   mg: readonly string[]; gun: readonly string[]; flak: readonly string[]; shield: string; mend: string; radar: string; arty: string; arc: string; anti: string; walls: readonly string[];
   supers: readonly string[]; scout: readonly string[];
+  /** Collects wrecks by itself. */
+  scav: string;
 }
 /** Words that differ from race to race. */
 export interface Say {
@@ -191,8 +225,8 @@ export interface Race {
   crew: readonly string[];
   /** Needs electricity. */
   power: boolean;
-  /** How buildings come up: builders weld them together, a worker only plants them and they grow by themselves, or they appear wherever the player points. */
-  way: 'stavi' | 'roste' | 'sama';
+  /** How buildings come up: builders weld them together, a worker only plants them and they grow by themselves, they appear wherever the player points, or a truck brings them ready-made. */
+  way: 'stavi' | 'roste' | 'sama' | 'veze';
   /** Buildings stand only on ground covered by `Def.reach`; mines are the exception. */
   turf: boolean;
   /** Buildings go dark when they lose that ground, mines too. */
@@ -223,7 +257,7 @@ export const RACES: readonly Race[] = [
       mine: ['dul', 'dul2', 'dul3'], land: ['dilna', 'strojirna', 'zbrojovka'], air: ['letiste', 'letecka'], sea: ['lodenice', 'pristav'],
       plant: 'parni', geo: 'geo', fusion: 'fuze', melt: 'tavirna', office: 'kancelar', hall: 'kolosarna', node: '',
       mg: ['kulomet', 'rotak', 'plamen'], gun: ['delo', 'dvojdelo', 'prurazna'], flak: ['flak', 'raketova'], shield: 'kopule', mend: 'opravna', radar: 'radar', arty: 'balvan', arc: 'bleskojem', anti: 'destnik', walls: ['zed', 'brana', 'opravna'],
-      supers: ['morana', 'slunovrat', 'krtek'], scout: ['cvrcek', 'vazka'],
+      supers: ['morana', 'slunovrat', 'krtek'], scout: ['cvrcek', 'vazka'], scav: '',
     },
     base: [
       ['mravenec', 'cvrcek', 'kladivo', 'dikobraz', 'dul', 'parni', 'dilna', 'kulomet', 'delo', 'flak'],
@@ -252,7 +286,7 @@ export const RACES: readonly Race[] = [
       mine: ['sosak', 'sosak2', 'sosak3'], land: ['lihen', 'lihen2', 'lihen3'], air: ['kridelna', 'kridelna2'], sea: [],
       plant: '', geo: '', fusion: '', melt: '', office: 'komnata', hall: 'kolebka', node: 'voskovka',
       mg: ['zihadlo', 'zihadlo2'], gun: ['plivnik', 'plivnik2'], flak: ['bodlak', 'bodlak2'], shield: '', mend: '', radar: '', arty: 'sirna', arc: 'pavucinec', anti: '', walls: ['trni'],
-      supers: ['rojnice'], scout: ['saranc', 'vosa'],
+      supers: ['rojnice'], scout: ['saranc', 'vosa'], scav: '',
     },
     base: [
       ['delnice', 'saranc', 'skvor', 'knezice', 'sosak', 'voskovka', 'lihen', 'zihadlo', 'plivnik', 'bodlak'],
@@ -281,7 +315,7 @@ export const RACES: readonly Race[] = [
       mine: ['geoda'], land: ['krystalizator', 'krystalizator2'], air: ['zenit', 'zenit2'], sea: [],
       plant: '', geo: '', fusion: '', melt: '', office: 'rezonator', hall: 'kruh', node: 'obelisk',
       mg: ['strep', 'strep2'], gun: ['hranol', 'hranol2'], flak: ['zablesk', 'zablesk2'], shield: '', mend: 'achat', radar: '', arty: 'cocka', arc: '', anti: '', walls: ['cedic'],
-      supers: ['zatmeni'], scout: ['jiskra'],
+      supers: ['zatmeni'], scout: ['jiskra'], scav: '',
     },
     base: [
       ['jiskra', 'ametyst', 'beryl', 'geoda', 'obelisk', 'krystalizator', 'strep', 'hranol', 'zablesk'],
@@ -299,6 +333,34 @@ export const RACES: readonly Race[] = [
     say: {
       mines: 'geody', born: 'Z Kamenného kruhu vystoupil kolos', worker: '', noWorker: '',
       kinds: 'Stroje', unit: ['krystal', 'krystaly', 'krystalů'], make: 'Bojové stroje pěstuje Krystalizátor. Postav ho v záložce Výroba.', ranks: ['Zkušený', 'Veterán', 'Elita'], turf: 'Sem světlo nedosáhne. Přidej blíž Obelisk.',
+    },
+  },
+  {
+    id: 3, key: 'rez', name: 'Rez', motto: 'Vraky, které zase vstaly',
+    points: ['Padlé stroje obou stran křísí a posílá zpátky do boje. Čím větší bitva, tím víc jich má.', 'Stavby přijedou hotové na tahači. Kdykoli je sbalíš a odvezeš jinam.', 'Vraky mele na kov. Jeho zbraně nechávají na nepříteli rez, která ho užírá dál.'],
+    hq: 'vrakoviste', worker: '', mine: 'drtic', factory: 'garaz', crew: ['hyena', 'hyena', 'krysa', 'krysa'], power: false, way: 'veze', turf: false, fade: false, beacon: '', warp: false,
+    cast: {
+      mine: ['drtic', 'drtic2'], land: ['garaz', 'garaz2'], air: ['krypta', 'krypta2'], sea: [],
+      plant: '', geo: '', fusion: '', melt: '', office: 'pitevna', hall: 'kostnice', node: '',
+      mg: ['hrebikomet', 'hrebikomet2'], gun: ['hlaven', 'hlaven2'], flak: ['strepomet', 'strepomet2'], shield: '', mend: 'zaplatovna', radar: '', arty: 'katapult', arc: 'zvonice', anti: '', walls: ['barikada', 'zaplatovna'],
+      supers: ['soudnyden'], scout: ['krysa', 'bludicka'], scav: 'hyena',
+    },
+    base: [
+      ['hyena', 'krysa', 'plechac', 'hrebik', 'pohrebak', 'drtic', 'garaz', 'hrebikomet', 'hlaven', 'strepomet'],
+      ['pitevna', 'barikada', 'zaplatovna'],
+      [],
+      [],
+      [],
+    ],
+    grow: {
+      garaz: { to: 'garaz2', at: 3 }, krypta: { to: 'krypta2', at: 3 }, drtic: { to: 'drtic2', at: 3 }, hrebikomet: { to: 'hrebikomet2', at: 3 }, hlaven: { to: 'hlaven2', at: 3 }, strepomet: { to: 'strepomet2', at: 3 },
+    },
+    start: ['hrbitov', 'koroze', 'prizraky'],
+    drop: [['plechac', 'plechac', 'plechac', 'plechac', 'pohrebak'], ['kostlivec', 'kostlivec', 'rezavec', 'pohrebak'], ['drtikol', 'kostlivec', 'pohrebak']],
+    loot: [['kostlivec', 'rezavec', 'retezak', 'harpuna', 'slatanina', 'pila'], ['drtikol', 'vlecnak', 'kostlivec', 'umiracek', 'pila'], ['drtikol', 'vlecnak', 'umiracek']],
+    say: {
+      mines: 'drtiče', born: 'Z Kostnice vychází', worker: '', noWorker: '',
+      kinds: 'Stroje', unit: ['stroj', 'stroje', 'strojů'], make: 'Bojové stroje stlouká Garáž. Postav ji v záložce Výroba.', ranks: ['Zkušený', 'Veterán', 'Legenda'], turf: '',
     },
   },
 ];

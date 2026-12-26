@@ -2,6 +2,7 @@
 import { PI } from '../core/math.js';
 import { roj } from './roj.js';
 import { krystaly } from './krystaly.js';
+import { rez } from './rez.js';
 
 export const TPS = 20;
 
@@ -71,13 +72,19 @@ export interface WeaponDef {
   sea: boolean;
   /** Drags machines on the ground this far towards the place of the blast. */
   pull: number;
-  /** Look of the projectile and its hit: '' steel and powder, 'dron', 'torpedo', 'kus' a bite, 'bodec' a spike, 'jed' acid, 'sit' a web, 'koule' a ball of slag, 'prach' dust, 'svetlo' living light; 'strep' a splinter of crystal, 'zar' and 'mraz' rays, 'cepel' a blade of light, 'kopi' a lance, 'granat' and 'tma' crystals that shatter, 'pest' a fist, 'skala' a rock. */
+  /** Seconds of rust that one hit leaves on a machine. */
+  rust: number;
+  /** Tears its target this far towards the shooter. */
+  hook: number;
+  /** Metal in the wreck that stays where it lands. */
+  scrap: number;
+  /** Look of the projectile and its hit: '' steel and powder, 'dron', 'torpedo', 'kus' a bite, 'bodec' a spike, 'jed' acid, 'sit' a web, 'koule' a ball of slag, 'prach' dust, 'svetlo' living light; 'strep' a splinter of crystal, 'zar' and 'mraz' rays, 'cepel' a blade of light, 'kopi' a lance, 'granat' and 'tma' crystals that shatter, 'pest' a fist, 'skala' a rock; 'hreb' nails, 'rez' a cloud of rust, 'hak' a hook on a chain, 'zelezo' and 'kosa' iron at arm's length, 'duch' and 'lebka' cold fire, 'sud' a barrel, 'vrak' half a car, 'chrtan' jaws. */
   skin: string;
 }
 
 const W = (o: Partial<WeaponDef> & Pick<WeaponDef, 'proj' | 'dmg' | 'type' | 'range' | 'reload'>): WeaponDef => ({
   min: 0, burst: 1, gap: 0.12, speed: 26, splash: 0, tgt: Tgt.Ground, turn: 3, arc: PI, m: [0, 0.5, 0], len: 0.6, sep: 0,
-  up: 0.05, spread: 0, chain: 0, burn: 0, volt: false, still: false, cold: 0, emp: 0, ramp: 0, kami: false, sea: false, pull: 0, skin: '', ...o,
+  up: 0.05, spread: 0, chain: 0, burn: 0, volt: false, still: false, cold: 0, emp: 0, ramp: 0, kami: false, sea: false, pull: 0, rust: 0, hook: 0, scrap: 0, skin: '', ...o,
 });
 
 export const enum Site { Any, Ore, Vent, Water }
@@ -129,7 +136,7 @@ export interface Def {
   eats: boolean;
   boom: number;
   /** Superweapon kind. */
-  sup: '' | 'morana' | 'slunovrat' | 'krtek' | 'destnik' | 'rojnice' | 'zatmeni';
+  sup: '' | 'morana' | 'slunovrat' | 'krtek' | 'destnik' | 'rojnice' | 'zatmeni' | 'soud';
   charge: number;
   shot: number;
   /** Which menu tab the building sits in. */
@@ -165,6 +172,22 @@ export interface Def {
   mirror: number;
   /** Fills the shields of friends. */
   juice: { r: number; rate: number; n: number } | null;
+  /** Puts wrecks around it back on their feet: how far it reaches, seconds for one round, how many at once. */
+  raise: { r: number; every: number; n: number } | null;
+  /** Grinds wrecks around it to metal, so much per second. */
+  grind: { r: number; rate: number } | null;
+  /** Gets up once by itself: after so many seconds, with this share of its strength. */
+  again: { after: number; share: number } | null;
+  /** Grows with the metal it eats: how much for the full size, and what it adds to strength and damage. */
+  bulge: { per: number; hp: number; dmg: number } | null;
+  /** Enemies this close shoot at this share of their speed. */
+  awe: { r: number; k: number } | null;
+  /** Every machine that falls this close sets a soul free; so many at once. */
+  soul: { key: string; r: number; max: number } | null;
+  /** Shot down, it comes down on those who did it. */
+  crash: { dmg: number; r: number } | null;
+  /** Share of the damage that shells and blades do to a ghost. */
+  mist: number;
 }
 
 const list: Def[] = [];
@@ -173,6 +196,7 @@ const BASE: Omit<Def, 'id' | 'key' | 'name' | 'role' | 'desc'> = {
   plane: false, vision: 8, w: 0, h: 0, tall: 0.7, power: 0, income: 0, weapons: [], builds: [], pace: 1, up: [], bp: 0,
   shield: null, heal: null, site: Site.Any, wall: false, gate: false, eye: false, giant: false, eats: false, boom: 0,
   sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false, reach: 0, maw: 0, shell: 0, ripen: null, blink: null, split: null, mirror: 0, juice: null,
+  raise: null, grind: null, again: null, bulge: null, awe: null, soul: null, crash: null, mist: 1,
 };
 
 function unit(key: string, name: string, role: string, desc: string, o: Partial<Def>): void {
@@ -605,6 +629,7 @@ bld('krtek', 'Krtek', 'Seismická zbraň', 'Otřes pod zemí srovná útesy, zbo
 
 roj(unit, bld, W);
 krystaly(unit, bld, W);
+rez(unit, bld, W);
 
 /*
  * Pace of the big battles. Mines give far more and factories work far faster than a classic strategy would allow,

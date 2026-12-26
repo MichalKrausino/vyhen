@@ -12,7 +12,7 @@ const MASK = DEFS.map(d => d.weapons.reduce((m, w) => m | w.tgt, 0));
 const EYES: WeaponDef = {
   proj: Proj.Bullet, dmg: 1, type: Dmg.Bullet, range: 9, min: 0, reload: 1, burst: 1, gap: 0, speed: 1, splash: 0, tgt: Tgt.Both,
   turn: 1, arc: 3.2, m: [0, 0, 0], len: 0, sep: 0, up: 0, spread: 0, chain: 0, burn: 0, volt: false, still: false,
-  cold: 0, emp: 0, ramp: 0, kami: false, sea: false, pull: 0, skin: '',
+  cold: 0, emp: 0, ramp: 0, kami: false, sea: false, pull: 0, rust: 0, hook: 0, scrap: 0, skin: '',
 };
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air;
@@ -315,6 +315,7 @@ function idle(w: World, e: Ent): void {
   const d = e.def;
   if (d.speed === 0) return;
   if (d.bp > 0) { autoWork(w, e); return; }
+  if (d.maw && d.race === 3 && !d.weapons.length) { scavenge(w, e); return; }
   if (!d.weapons.length) {
     // A field repairer drives to damaged friends nearby.
     if (d.heal) {
@@ -368,7 +369,32 @@ function idle(w: World, e: Ent): void {
 
 /* ───────────── Builders ───────────── */
 
+/** A truck drives right into the middle of the site and unfolds what it carries. */
+function deliver(w: World, e: Ent): void {
+  const o = e.orders[0], d = DEFS[e.load], x = o.x, y = o.y, cx = x + d.w / 2, cy = y + d.h / 2;
+  const dx = Math.max(x - e.x, e.x - x - d.w, 0), dy = Math.max(y - e.y, e.y - y - d.h, 0), g = Math.sqrt(dx * dx + dy * dy), close = d.wall ? g <= 2.6 : dist(e.x, e.y, cx, cy) < 0.7 || (g <= REACH && e.stuck > 30);
+  if (!close) {
+    const there = d.wall ? !toRect(w, e, x, y, d.w, d.h) || e.stuck > 220 : travel(w, e, cx, cy, cx, cy, 0.6, 1.5);
+    if (!there || g <= REACH) { if (!there) return; }
+    else { w.note(e.owner, Note.NoPath, e.x, e.y); next(e); if (!e.paid && !e.orders.length) w.gone(e); return; }
+  }
+  const why = w.canPlace(d, x, y, e.owner);
+  if (why) {
+    // Somebody took the place meanwhile: the nearest free one will do.
+    const q = d.wall || d.site !== Site.Any ? null : w.beside(d, x, y, e.owner);
+    if (q) { o.x = o.gx = q[0]; o.y = o.gy = q[1]; e.wt = -99; e.stuck = 0; return; }
+    if (!d.wall) w.note(e.owner, Note.NoSpace, cx, cy);
+    next(e);
+    if (!e.paid && !e.orders.length) w.gone(e);
+    return;
+  }
+  if (!e.paid && w.players[e.owner].metal < 5) return;
+  w.unload(e, x, y);
+  if (!e.dead) next(e);
+}
+
 function construct(w: World, e: Ent, k: number, x: number, y: number): void {
+  if (e.load >= 0) { deliver(w, e); return; }
   const d = DEFS[k], id = w.nav.occ[y * w.nav.w + x], b = id ? w.byId[id] : undefined;
   if (b && b.def.id === k && b.team === e.team && b.bx === x && b.by === y) {
     if (b.build >= 1 || grows(b)) { next(e); return; }
@@ -442,9 +468,8 @@ function danger(w: World, e: Ent, x: number, y: number, r: number): boolean {
   return false;
 }
 
-/** Idle builders help, repair and collect scrap by themselves. */
-function autoWork(w: World, e: Ent): void {
-  // Under fire without orders: run for the nearest gun or headquarters.
+/** Under fire without orders: run for the nearest gun or headquarters. */
+function flee(w: World, e: Ent): boolean {
   if (w.tick - e.hit < 12 && e.phase === 0) {
     let bd = 1e9;
     for (const o of w.ents) if (o.owner === e.owner && o.def.b && o.build >= 1 && (o.def.weapons.length || o.def.eye)) {
@@ -457,8 +482,38 @@ function autoWork(w: World, e: Ent): void {
   }
   if (e.phase > 0) {
     if (w.tick >= e.phase || travel(w, e, e.hx, e.hy, e.hx, e.hy, 1.2, 2)) e.phase = 0;
-    return;
+    return true;
   }
+  return false;
+}
+
+/** A collector without orders looks for wrecks around the place where it was sent last. */
+function scavenge(w: World, e: Ent): void {
+  if (flee(w, e)) return;
+  let q = e.auto ? w.wrecks.find(r => r.id === e.auto) : undefined;
+  if (q && (q.metal <= 0 || q.up || (q.hold ?? 0) >= w.tick)) q = undefined;
+  if (!q || (w.tick + e.id) % 60 === 0) {
+    if ((w.tick + e.id) % 12 && !q) { if (!e.auto) home(w, e); return; }
+    let bs = 0;
+    q = undefined;
+    for (const r of w.wrecks) {
+      const g = dist(r.x, r.y, e.x, e.y);
+      if (r.metal < 3 || r.up || (r.hold ?? 0) >= w.tick || dist(r.x, r.y, e.hx, e.hy) > 21) continue;
+      const v = (r.metal + 14) / (5 + g) * (r.id === e.auto ? 1.3 : 1);
+      if (v > bs && !danger(w, e, r.x, r.y, 10)) { bs = v; q = r; }
+    }
+    e.auto = q ? q.id : 0;
+  }
+  if (!q) { home(w, e); return; }
+  if (dist(q.x, q.y, e.x, e.y) > 2.5) { if (travel(w, e, q.x, q.y, q.x, q.y, 1.6, 2) && dist(q.x, q.y, e.x, e.y) > 3.3) e.auto = 0; }
+  else { e.face = atan2(q.y - e.y, q.x - e.x); e.stuck = 0; }
+}
+/** Back to where it belongs. */
+function home(w: World, e: Ent): void { if (dist(e.x, e.y, e.hx, e.hy) > 3.5 && e.stuck < 60) travel(w, e, e.hx, e.hy, e.hx, e.hy, 2.5, 3); }
+
+/** Idle builders help, repair and collect scrap by themselves. */
+function autoWork(w: World, e: Ent): void {
+  if (flee(w, e)) return;
   if ((w.tick + e.id) % 14 === 0) {
     const cur = e.auto ? w.byId[e.auto] : undefined;
     if (!cur || cur.dead || grows(cur) || (cur.build >= 1 && cur.hp >= cur.hpm - 0.5)) {
@@ -470,7 +525,7 @@ function autoWork(w: World, e: Ent): void {
         const g = w.edge(o, e.x, e.y);
         let v = 0;
         if (o.build < 1) v = g < 14 && !grows(o) ? 3 : 0;
-        else if (o.hp < o.hpm * 0.97) v = g < 11 ? 1 + (o.def.b ? 0.6 : 0.2) + (1 - o.hp / o.hpm) : 0;
+        else if (o.hp < o.hpm * 0.97 && !o.ebb) v = g < 11 ? 1 + (o.def.b ? 0.6 : 0.2) + (1 - o.hp / o.hpm) : 0;
         if (v > 0) { v /= 3 + g; if (v > bs) { bs = v; e.auto = o.id; } }
       }
       if (!e.auto) {

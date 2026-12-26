@@ -3,7 +3,7 @@
 
 /** Material: sRGB colour, team paint amount, roughness, metalness, glow, pattern flag. */
 export interface Mat { c: number; team: number; r: number; m: number; e: number; f: number }
-export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick, Horn, Wax, Gem, Junk, Basalt }
+export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick, Horn, Wax, Gem, Junk, Basalt, Cloth }
 const mat = (c: number, r: number, m: number, team = 0, e = 0, f = 0): Mat => ({ c, team, r, m, e, f });
 
 export const M = {
@@ -69,6 +69,15 @@ export const M = {
   kamenS: mat(0xf0f2fc, 0.1, 0, 0.4, 0.12, Fl.Gem),
   jadro: mat(0xffffff, 0.1, 0, 0.74, 1, Fl.Gem),
   onyx: mat(0x202028, 0.08, 0, 0.16, 0, Fl.Gem),
+  /* The Rust: sheets painted by their owner long ago, sheets of all sorts of cars, bare rust, bones of machines, chains, rags, cold light */
+  plech: mat(0xb4ac9e, 0.68, 0.3, 1, 0, Fl.Junk),
+  plechS: mat(0x8e8478, 0.72, 0.35, 0, 0, Fl.Junk),
+  zelezo: mat(0x5a3a2a, 0.86, 0.3, 0, 0, Fl.Junk),
+  kost: mat(0xa09478, 0.66, 0.06),
+  retez: mat(0x4a3d36, 0.6, 0.75),
+  hadr: mat(0xc6beb0, 0.95, 0, 1, 0, Fl.Cloth),
+  duch: mat(0x44c862, 0.4, 0, 0, 0.95),
+  duchS: mat(0x36a854, 0.4, 0, 0, 0.62),
 } as const;
 
 export interface Geo { v: ArrayBuffer; n: number; idx: Uint32Array }
@@ -138,7 +147,7 @@ export class Mesh {
     this.p.push(v[0], v[1], v[2]);
     this.nrm.push(n[0], n[1], n[2]);
     // Bevels show worn, brighter metal and lose some paint.
-    const soft = c.f >= Fl.Stone || c.m < 0.01 ? 0.3 : 1, k = 1 + wear * 0.55 * soft, w = wear * 34 * soft;
+    const soft = c.f === Fl.Junk ? 0.7 : c.f >= Fl.Stone || c.m < 0.01 ? 0.3 : 1, k = 1 + wear * 0.55 * soft, w = wear * 34 * soft;
     this.col.push(Math.min(255, ((c.c >> 16) & 255) * k + w), Math.min(255, ((c.c >> 8) & 255) * k + w), Math.min(255, (c.c & 255) * k + w), c.team * 255 * (1 - wear * 0.45));
     this.mt.push(c.r * 255 * (1 - wear * 0.3), Math.min(1, c.m + wear * 0.35) * 255, c.e * 255, c.f);
     return i;
