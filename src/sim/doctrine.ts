@@ -17,6 +17,8 @@ export interface Mods {
   loot: number; scrap: number;
   /** Prices of giants, and of towers with walls. */
   costG: number; costT: number; volt: number;
+  /** Prices of all other machines, and of development. */
+  costV: number; costD: number;
   /** How far everybody sees. */
   eye: number;
   vets: boolean; regen: boolean;
@@ -31,13 +33,13 @@ export interface Mods {
 }
 export const baseMods = (): Mods => ({
   dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, hpN: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
-  power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, eye: 1, vets: false, regen: false, glut: 1, wax: 1, reach: 1, pool: 1, hide: false,
+  power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, costV: 1, costD: 1, eye: 1, vets: false, regen: false, glut: 1, wax: 1, reach: 1, pool: 1, hide: false,
   guard: 1, guardB: 1, flow: 1, lag: 1, hop: false, pause: 1, chips: 0, ripe: 1, rot: 1, wake: 1, stay: 1, bell: 1, haul: 1,
   heroHp: 1, heroDmg: 1, heroK: 1, heroCd: 1, heroXp: 1, heroBack: 1,
 });
 
 export interface Zone {
-  k: 'opravy' | 'stit' | 'nalet' | 'krtek' | 'mrak' | 'zatmeni' | 'soud' | 'tavba' | 'past' | 'nova' | 'mlha' | 'lod';
+  k: 'opravy' | 'stit' | 'nalet' | 'krtek' | 'mrak' | 'zatmeni' | 'soud' | 'tavba' | 'past' | 'nova' | 'mlha' | 'lod' | 'vysadek' | 'salva' | 'zasilka';
   x: number; y: number; r: number;
   t: number; t0: number;
   owner: number; team: number;
@@ -47,7 +49,7 @@ export interface Zone {
   n: number;
 }
 
-function drop(w: World, z: Zone, x: number, y: number, high: number, T: number, dmg: number, splash: number, k: Proj): void {
+export function drop(w: World, z: Zone, x: number, y: number, high: number, T: number, dmg: number, splash: number, k: Proj): void {
   const tz = w.nav.height(x, y);
   const s: Shot = {
     k, id: w.nextId++, x, y, z: tz + high, px: x, py: y, pz: tz + high, sx: x - cos(z.a) * high * 0.35, sy: y - sin(z.a) * high * 0.35, sz: tz + high,

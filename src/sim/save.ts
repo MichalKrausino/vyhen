@@ -1,6 +1,6 @@
 // Complete snapshot of a running match as a JSON string. Used for saves and for resynchronising two players.
 import { DEFS } from './defs.js';
-import { baseMods } from './doctrine.js';
+import { basis } from './gift.js';
 import { makeMap } from './map.js';
 import { harden } from './survival.js';
 import { refreshTree } from './tree.js';
@@ -20,7 +20,7 @@ const EF = [
 ] as const;
 const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
-const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'hero', 'away', 'hs', 'hc', 'auto', 'school', 'race', 'mask', 'draw', 'pre', 'rolls', 'want', 'main', 'side', 'tree', 'tree2', 'got', 'got2', 'devW', 'devA', 'devP', 'devF', 'boost', 'wit', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai'] as const;
+const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'hero', 'away', 'hs', 'hc', 'auto', 'school', 'race', 'mask', 'draw', 'pre', 'rolls', 'want', 'main', 'side', 'tree', 'tree2', 'got', 'got2', 'devW', 'devA', 'devP', 'devF', 'boost', 'wit', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai', 'ac', 'fever', 'reborn', 'deeds', 'top'] as const;
 
 const b64 = (u: Uint8Array): string => {
   let s = '';
@@ -85,8 +85,9 @@ export function loadWorld(s: string): World {
   if (d.cl) w.clash = d.cl;
   w.players = d.pl.map(a => {
     const p = new Player();
-    PF.forEach((k, i) => { (p as unknown as Record<string, unknown>)[k] = a[i]; });
-    p.m = baseMods();
+    // Fields added since that battle was saved keep what a new player starts with.
+    PF.forEach((k, i) => { if (a[i] !== undefined && a[i] !== null) (p as unknown as Record<string, unknown>)[k] = a[i]; });
+    p.m = basis(w, p);
     return p;
   });
   // The ground grows in steps of a second: take it exactly as it was, both players have to see the same.

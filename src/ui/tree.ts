@@ -1,7 +1,7 @@
 // Development on the screen: cards of the steps, the choice of a direction and the whole tree.
 import type { Session } from '../play/session.js';
 import { Def, KEY } from '../sim/defs.js';
-import { COSTS, PATHS, PERKS, Path, Perk, RACES, ROW_NAMES, SECOND, devRate, nextRow } from '../sim/tree.js';
+import { PATHS, PERKS, Path, Perk, RACES, ROW_NAMES, SECOND, devRate, nextRow, stepCost, twin } from '../sim/tree.js';
 import type { Player } from '../sim/world.js';
 import { IconName, Kid, attr, btn, clock, cz, flag, h, icon, num, put } from './dom.js';
 import type { Portraits } from './portraits.js';
@@ -30,7 +30,7 @@ export const line = (q: Perk): string => (q.open.length === 1 && q.open[0] === q
 export type Fate = 'mam' | 'jede' | 'ted' | 'pak' | 'ne';
 export function fate(p: Player, t: number, row: number, alt: number): Fate {
   const got = t ? p.got2 : p.got;
-  if (row <= got.length) return got[row - 1] === alt ? 'mam' : 'ne';
+  if (row <= got.length) return got[row - 1] === alt || twin(p, t, row) ? 'mam' : 'ne';
   if (row > got.length + 1 || (t ? p.side : p.main) < 0) return 'pak';
   return p.devW < 0 ? 'ted' : p.devW === t && p.devA === alt ? 'jede' : 'pak';
 }
@@ -45,7 +45,7 @@ export function pic(q: Perk, P: Portraits, color: number): HTMLElement {
 export interface PkCard { el: HTMLButtonElement; up: () => void }
 /** A card for one alternative of one step. */
 export function pk(s: Session, P: Portraits, t: number, row: number, alt: number, tap: () => void): PkCard {
-  const q = PERKS[(t ? s.p.tree2 : s.p.tree)[row - 1][alt]], c = COSTS[t][row], cost = h('b'), time = h('span'), fill = h('span', 'fill'), foot = h('span', 'pk-c', icon('kov'), cost, icon('cas'), time);
+  const q = PERKS[(t ? s.p.tree2 : s.p.tree)[row - 1][alt]], c = stepCost(s.p, t, row), cost = h('b'), time = h('span'), fill = h('span', 'fill'), foot = h('span', 'pk-c', icon('kov'), cost, icon('cas'), time);
   const el = btn('pk', tap, pic(q, P, s.p.color), h('span', 'pk-t', h('b', '', q.name), h('span', 'pk-d', line(q))), foot, h('span', 'meter', fill));
   el.dataset.q = q.key;
   el.dataset.a = t + '.' + row + '.' + alt;
@@ -126,7 +126,7 @@ export function treePanel(s: Session, P: Portraits, f: TreeAsk, foes: readonly {
     const { p } = s;
     for (const c of cards) flag(c.el, 'cur', !!cur && c.el.dataset.a === cur.join('.'));
     if (!cur) { about.replaceChildren(h('p', 'tr-e', p.main < 0 ? '' : p.devW >= 0 ? 'Klepni na kartu a uvidíš, co umí.' : 'Vyber jednu z dvojice. Druhá se do konce bitvy zamkne.')); tick = () => {}; return; }
-    const [t, row, alt] = cur, q = PERKS[(t ? p.tree2 : p.tree)[row - 1][alt]], d = q.open.length === 1 && q.open[0] === q.key ? KEY[q.key] : null, c = COSTS[t][row], F = fate(p, t, row, alt);
+    const [t, row, alt] = cur, q = PERKS[(t ? p.tree2 : p.tree)[row - 1][alt]], d = q.open.length === 1 && q.open[0] === q.key ? KEY[q.key] : null, c = stepCost(p, t, row), F = fate(p, t, row, alt);
     const facts: string[] = [];
     if (d) {
       const v = versus(d);

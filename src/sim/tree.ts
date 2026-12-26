@@ -419,10 +419,14 @@ export function choosePath(w: World, p: Player, id: number): boolean {
   return true;
 }
 
+/** Does he get both alternatives of this step? */
+export const twin = (p: Player, which: number, row: number): boolean => which === 0 && row <= 2 && !!p.gift.twin;
+/** What a step costs him. */
+export const stepCost = (p: Player, which: number, row: number): { cost: number; time: number } => { const c = COSTS[which][row]; return p.m.costD === 1 ? c : { cost: Math.round(c.cost * p.m.costD), time: c.time }; };
 /** Everything developed so far, in the order of the trees. */
 export function owned(p: Player): number[] {
   const o: number[] = [];
-  if (p.main >= 0) { o.push(PATHS[p.main].root.id); p.got.forEach((a, i) => o.push(p.tree[i][a])); }
+  if (p.main >= 0) { o.push(PATHS[p.main].root.id); p.got.forEach((a, i) => { o.push(p.tree[i][a]); if (twin(p, 0, i + 1)) o.push(p.tree[i][1 - a]); }); }
   if (p.side >= 0) { o.push(PATHS[p.side].root.id); p.got2.forEach((a, i) => o.push(p.tree2[i][a])); }
   return o;
 }
@@ -447,7 +451,7 @@ export function devOf(p: Player): { perk: Perk; cost: number; time: number } | n
   if (p.devW < 0) return null;
   const row = nextRow(p, p.devW);
   if (row < 0) return null;
-  return { perk: PERKS[(p.devW ? p.tree2 : p.tree)[row - 1][p.devA]], ...COSTS[p.devW][row] };
+  return { perk: PERKS[(p.devW ? p.tree2 : p.tree)[row - 1][p.devA]], ...stepCost(p, p.devW, row) };
 }
 /** Speed of development: the office and laboratories held on the map. */
 export const devRate = (w: World, p: Player): number => (1 + (p.has(RACES[p.race].cast.office) ? LAB_BOOST : 0) + w.labsOf(p.team) * 0.35) * p.wit;

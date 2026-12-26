@@ -8,7 +8,8 @@ import { moveAll } from './move.js';
 import { area, weapons, shots, fires, auras, feast, addFire, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
 import { Mods, baseMods, powersTick, Zone } from './doctrine.js';
-import { Gift, Twist, basis, settle, witOf } from './gift.js';
+import { Gift, NONE, TRAINED, Twist, basis, settle, witOf } from './gift.js';
+import { FEVER, aidsTick, useAid } from './aids.js';
 import { HEROES, arrive, asks, fallen, fee, heroDmg, heroHp, heroTick, heroZones, learn, useSkill } from './heroes.js';
 import { supersTick, useSuper } from './supers.js';
 import { AiState, SKILL, aiTick, newAi } from './ai.js';
@@ -143,6 +144,8 @@ export const enum EK {
   Rise, Toll, Pack, Crumble, Soul, Hook, Doom,
   /** A commander: a = 0 steps out, 1 falls, 2 reaches a new level; b = level. */
   Hero,
+  /** Support from orbit was called, a = which, b = giant that comes down + 1, x2 = size of the place; headquarters rise from the ashes. */
+  Aid, Phoenix,
 }
 export interface Ev {
   k: EK;
@@ -206,9 +209,18 @@ export class Player {
   xp = 0; lvl = 1;
   /** The commander: which entity he is, 0 while he is away; ticks until he comes back; what he has learned in every slot, -1 for nothing yet; ticks until he can do it again; bit mask of slots he uses without being told. */
   hero = 0; away = 0;
-  hs: number[] = [-1, -1, -1, -1];
-  hc: number[] = [0, 0, 0, 0];
+  hs: number[] = [-1, -1, -1, -1, -1, -1];
+  hc: number[] = [0, 0, 0, 0, 0, 0];
   auto = 1;
+  /** What he has brought from the conquest, and training of crews by kind of machine; both come from the settings of the battle. */
+  gift: Gift = NONE;
+  best: Uint8Array | null = null;
+  /** Ticks until each support can be called again, until when everything goes faster, whether the headquarters have risen once. */
+  ac: number[] = [];
+  fever = 0;
+  reborn = false;
+  /** Value destroyed by each kind of his machines. */
+  deeds: Record<number, number> = {};
   /** How much one learns from weak opponents: small battles shall show everything too. */
   school = 1;
   /* Development. */
@@ -272,6 +284,8 @@ export const enum C {
   Pack,
   /** The commander uses the skill in this slot by himself, or no more. */
   Auto,
+  /** Support from orbit: number, x, y. */
+  Aid,
 }
 
 const GS = 2;
@@ -359,7 +373,8 @@ export class World {
       p.name = s.name;
       p.color = s.color;
       p.metal = cfg.metal;
-      p.cap = cfg.cap;
+      p.cap = Math.round(cfg.cap * (s.gift?.cap ?? 1));
+      p.ac = (s.gift?.aid ?? []).map(() => 20 * TPS);
       p.race = s.race ?? 0;
       p.mask = s.paths ?? 0;
       p.want = s.first ?? -1;
@@ -484,16 +499,19 @@ export class World {
   }
 
   hpMul(p: Player, d: Def): number {
-    if (d.b) return p.m.hpB;
-    if (d.arm === Arm.Air) return p.m.hpA;
+    const t = p.best ? 1 + TRAINED * p.best[d.id] : 1;
+    if (d.b) return p.m.hpB * t;
+    if (d.arm === Arm.Air) return p.m.hpA * t;
     if (d.hero) return p.m.hpV * p.m.heroHp * heroHp(p.lvl);
-    return (chip(d) && p.m.chips ? 1.5 : 1) * p.m.hpV * (d.giant ? p.m.hpG : 1) * (d.nav === Nav.Naval || d.nav === Nav.Hover ? p.m.hpN : 1);
+    return t * (chip(d) && p.m.chips ? 1.5 : 1) * p.m.hpV * (d.giant ? p.m.hpG : 1) * (d.nav === Nav.Naval || d.nav === Nav.Hover ? p.m.hpN : 1);
   }
 
   /** Most its own shield can hold. */
   guardOf(p: Player, d: Def): number { return d.shell * (d.b ? p.m.guardB : p.m.guard) * (chip(d) && p.m.chips ? 1.5 : 1) * (d.hero ? p.m.heroHp * heroHp(p.lvl) : 1); }
   /** What the commander adds to every blow of his. */
-  blow(p: Player, e: Ent): number { return (e.def.hero ? heroDmg(p.lvl) * p.m.heroDmg : 1) * (e.fierce > this.tick ? 1.14 : 1); }
+  blow(p: Player, e: Ent): number { return (e.def.hero ? heroDmg(p.lvl) * p.m.heroDmg : 1) * (e.fierce > this.tick ? 1.14 : 1) * (p.best ? 1 + TRAINED * p.best[e.def.id] : 1); }
+  /** In a fever everything is built and made twice as fast. */
+  private pace(p: Player): number { return p.fever > this.tick ? FEVER : 1; }
 
   baseZ(e: Ent): number {
     const g = this.nav.height(e.x, e.y);
@@ -622,6 +640,15 @@ export class World {
 
   kill(t: Ent, src: Ent | null, owner: number, quiet = false): void {
     if (t.dead) return;
+    // Headquarters of whoever has a second life stand up once more, under a dome.
+    if (t.def.hq && owner >= 0 && this.players[t.owner].gift.second && !this.players[t.owner].reborn && this.players[t.owner].alive) {
+      const p = this.players[t.owner];
+      p.reborn = true;
+      t.hp = t.hpm * 0.6; t.gd = t.gdm;
+      this.zones.push({ k: 'stit', x: t.x, y: t.y, r: 6.5, t: 14 * TPS, t0: 14 * TPS, owner: p.id, team: p.team, hp: 5200, a: 0, n: 0 });
+      this.emit(EK.Phoenix, t.x, t.y, t.z, 0, 0, t.id, p.id);
+      return;
+    }
     this.gone(t);
     const d = t.def, tp = this.players[t.owner];
     // Whoever was raised is worth little, a truck as much as what it carries.
@@ -632,6 +659,7 @@ export class World {
     if (kp && kp.team !== t.team) {
       kp.st.killed++;
       kp.st.kv += val;
+      if (src) kp.deeds[src.def.id] = (kp.deeds[src.def.id] ?? 0) + val;
       const gain = (d.hero ? 350 + 200 * tp.lvl : val) * (this.cfg.mode === 'preziti' ? 0.55 : 1);
       learn(this, kp, t, gain);
       // The partner learns from the same battle.
@@ -813,7 +841,7 @@ export class World {
   }
   /** Builder works on a site. */
   jobSite(e: Ent, t: Ent): void {
-    this.job(JK.Site, e, t, (e.def.bp * this.players[e.owner].m.build) / (t.def.time * TPS), this.price(this.players[t.owner], t.def));
+    this.job(JK.Site, e, t, (e.def.bp * this.players[e.owner].m.build * this.pace(this.players[e.owner])) / (t.def.time * TPS), this.price(this.players[t.owner], t.def));
   }
   jobRepair(e: Ent, t: Ent, hps: number): void {
     this.job(JK.Repair, e, t, hps / TPS, (t.def.cost / t.hpm) * 0.22);
@@ -892,7 +920,7 @@ export class World {
 
   /** What this player pays for one order. */
   price(p: Player, d: Def): number {
-    return d.cost * d.litter * (d.giant ? p.m.costG : d.b && !d.hq && (d.wall || d.weapons.length > 0) ? p.m.costT : 1);
+    return d.cost * d.litter * (d.giant ? p.m.costG : d.b && !d.hq && (d.wall || d.weapons.length > 0) ? p.m.costT : d.b ? 1 : p.m.costV);
   }
 
   private produce(e: Ent): void {
@@ -1033,7 +1061,7 @@ export class World {
     if (e.dark) return;
     if (e.build < 1) {
       if (e.paid) this.job(JK.Site, e, e, p.m.haul / (FOLD * TPS), 0);
-      else if (RACES[d.race].way !== 'stavi') this.job(JK.Site, e, e, p.m.build / (d.time * TPS), this.price(p, d));
+      else if (RACES[d.race].way !== 'stavi') this.job(JK.Site, e, e, (p.m.build * this.pace(p)) / (d.time * TPS), this.price(p, d));
       return;
     }
     if (e.fold > 0) { e.fold += p.m.haul; if (e.fold >= FOLD * TPS) this.pack(e, p); return; }
@@ -1042,14 +1070,14 @@ export class World {
     if (e.morph < 0 && (this.tick + e.id * 13) % 60 === 0) { const g = this.grown(e); if (g) { e.morph = 0; e.morphTo = g.id; } }
     if (e.morph >= 0) {
       const t = DEFS[e.morphTo];
-      this.job(JK.Morph, e, null, (p.m.build * 1.4) / (t.time * TPS), self ? 0 : this.price(p, t));
+      this.job(JK.Morph, e, null, (p.m.build * 1.4 * this.pace(p)) / (t.time * TPS), self ? 0 : this.price(p, t));
     }
     if (e.q.length && (e.morph < 0 || self)) {
       const u = DEFS[e.q[0]];
       if (p.pop + u.pop * u.litter > p.cap) {
         if ((this.tick + e.id) % (TPS * 12) === 0) this.note(e.owner, Note.Cap);
       } else {
-        this.job(JK.Prod, e, null, (p.eff * p.m.prod * d.pace) / (u.time * TPS), this.price(p, u));
+        this.job(JK.Prod, e, null, (p.eff * p.m.prod * d.pace * this.pace(p)) / (u.time * TPS), this.price(p, u));
       }
     }
     if (d.sup && e.charge < 1 && e.beam <= 0) this.job(JK.Charge, e, null, p.eff / (d.charge * TPS), d.shot);
@@ -1099,6 +1127,7 @@ export class World {
     powersTick(this);
     supersTick(this);
     heroTick(this);
+    aidsTick(this);
     this.sweep();
     this.fog.update(this, this.tick);
     for (const p of this.players) if (p.ai && p.alive) aiTick(this, p);
@@ -1393,8 +1422,9 @@ export class World {
         p.hc[i] = 3 * TPS;
         break;
       }
-      case C.Power: if (c[1] >= 0 && c[1] < 4) useSkill(this, p, c[1], c[2] / 8, c[3] / 8); break;
-      case C.Auto: if (c[1] >= 0 && c[1] < 4) p.auto = c[2] ? p.auto | (1 << c[1]) : p.auto & ~(1 << c[1]); break;
+      case C.Aid: useAid(this, p, c[1], c[2] / 8, c[3] / 8); break;
+      case C.Power: if (c[1] >= 0 && c[1] < 6) useSkill(this, p, c[1], c[2] / 8, c[3] / 8); break;
+      case C.Auto: if (c[1] >= 0 && c[1] < 6) p.auto = c[2] ? p.auto | (1 << c[1]) : p.auto & ~(1 << c[1]); break;
       case C.Super: useSuper(this, p, c[1], c[2] / 8, c[3] / 8); break;
       case C.NextWave: if (this.horde) callWave(this, this.horde, p); break;
       case C.Gift: {

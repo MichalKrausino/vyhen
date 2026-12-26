@@ -61,6 +61,13 @@ export const HEROES: readonly { key: string; can: readonly (readonly number[])[]
 export const LEVELS: readonly number[] = [1500, 7000, 20000, 46000, 92000];
 export const TOP = LEVELS.length + 1;
 export const OPENS: readonly number[] = [1, 2, 3, 5];
+/** Level on which this player's commander fills a slot. */
+export const opens = (p: Player, i: number): number => (i === 3 && p.gift.early ? 3 : OPENS[i]);
+/** Slots 4 and 5 hold the other skill of the second level and the other aura, for a commander who does not have to choose. */
+export const SLOTS = 6;
+const AURAS = [2, 5] as const;
+/** Does his commander know this? */
+export const knows = (p: Player, id: number): boolean => p.hs.includes(id);
 /** What the other levels bring. */
 export const GIFT: Readonly<Record<number, string>> = { 4: 'Všechny jeho schopnosti zesílily.', 6: 'Je na vrcholu. Schopnosti zesílily podruhé.' };
 
@@ -75,7 +82,7 @@ export const awayFor = (p: Player): number => (22 + 7 * p.lvl) * p.m.heroBack;
 
 /** Slot that waits for a choice, or -1. */
 export function asks(p: Player): number {
-  for (let i = 1; i < 4; i++) if (p.hs[i] < 0 && p.lvl >= OPENS[i]) return i;
+  for (let i = 1; i < 4; i++) if (p.hs[i] < 0 && p.lvl >= opens(p, i)) return i;
   return -1;
 }
 export const heroOf = (w: World, p: Player): Ent | undefined => (p.hero ? w.byId[p.hero] : undefined);
@@ -89,7 +96,7 @@ export function arrive(w: World, p: Player): void {
   p.st.made--;
   p.hero = e.id;
   p.away = 0;
-  for (let i = 0; i < 4; i++) p.hc[i] = Math.min(p.hc[i], 4 * TPS);
+  for (let i = 0; i < p.hc.length; i++) p.hc[i] = Math.min(p.hc[i], 4 * TPS);
   w.emit(EK.Hero, e.x, e.y, e.z, 0, p.lvl, e.id, p.id);
 }
 
@@ -112,8 +119,8 @@ export function learn(w: World, p: Player, t: Ent, val: number): void {
 export function fee(w: World, t: Ent, val: number): void {
   if (t.def.b || t.ebb > 0 || t.def.wild) return;
   for (const p of w.players) {
-    if (p.race !== 3 || !p.hero || p.hs[2] !== SKILL_ID.prevozne) continue;
-    const h = w.byId[p.hero], s = SKILLS[p.hs[2]];
+    if (p.race !== 3 || !p.hero || !knows(p, SKILL_ID.prevozne)) continue;
+    const h = w.byId[p.hero], s = SKILLS[SKILL_ID.prevozne];
     if (!h || h === t || dist(h.x, h.y, t.x, t.y) > s.r) continue;
     const m = val * 0.13 * might(p);
     p.metal += m; p.st.metal += m;
@@ -324,10 +331,13 @@ export function heroZones(w: World): void {
 export function heroTick(w: World): void {
   for (const p of w.players) {
     if (p.kind === 'horde' || !p.alive) continue;
-    for (let i = 0; i < 4; i++) if (p.hc[i] > 0) p.hc[i]--;
+    for (let i = 0; i < p.hc.length; i++) if (p.hc[i] > 0) p.hc[i]--;
     if (p.away > 0 && --p.away === 0) arrive(w, p);
     let up = false;
     while (p.lvl < TOP && p.xp >= LEVELS[p.lvl - 1]) { p.lvl++; up = true; w.emit(EK.Level, 0, 0, 0, p.lvl, 0, 0, p.id); }
+    // Some do not have to choose: they learn both.
+    if (p.gift.both && p.lvl >= 2 && p.hs[1] < 0) { [p.hs[1], p.hs[4]] = HEROES[p.race].can[1]; p.hc[1] = p.hc[4] = 3 * TPS; }
+    if (p.gift.auras && p.lvl >= 3 && p.hs[2] < 0) [p.hs[2], p.hs[5]] = HEROES[p.race].can[2];
     const e = heroOf(w, p);
     if (up && e) {
       const m = e.def.hp * w.hpMul(p, e.def);
@@ -338,7 +348,7 @@ export function heroTick(w: World): void {
     }
     if (!e || e.dead) continue;
     if (w.tick % 5 === 0) around(w, p, e);
-    if (p.auto && p.kind === 'human' && w.tick % 10 === p.id % 10) for (let i = 0; i < 4; i++) if (p.auto & (1 << i) && p.hc[i] <= 0) consider(w, p, e, i);
+    if (p.auto && p.kind === 'human' && w.tick % 10 === p.id % 10) for (let i = 0; i < p.hs.length; i++) if (p.auto & (1 << i) && p.hc[i] <= 0) consider(w, p, e, i);
   }
 }
 
@@ -346,7 +356,9 @@ export function heroTick(w: World): void {
 function around(w: World, p: Player, e: Ent): void {
   const home = w.byId[p.home], near = home && dist(home.x, home.y, e.x, e.y) < 9;
   if (e.hp < e.hpm && w.tick - e.hit > (near ? 3 : 7) * TPS) e.hp = Math.min(e.hpm, e.hp + e.hpm * (near ? 0.05 : 0.014) * (5 / TPS));
-  const s = SKILLS[p.hs[2]];
+  for (const i of AURAS) aura(w, p, e, SKILLS[p.hs[i]]);
+}
+function aura(w: World, p: Player, e: Ent, s: Skill | undefined): void {
   if (!s) return;
   const t = w.tick + 9, k = might(p);
   switch (s.key) {
@@ -424,7 +436,7 @@ export function consider(w: World, p: Player, e: Ent, slot: number): boolean {
     }
     default: {
       // Everything that falls on a place: snuska, past, nalet, tavba, mracno, nova, cas, lod.
-      const small = slot === 1, q = thick(w, e, s.range, s.key === 'lod' ? 3 : s.r, s.key === 'snuska' ? 0.7 : small || s.key === 'cas' ? 0.2 : 1, s.key === 'nova' || s.key === 'mracno' || s.key === 'cas');
+      const small = slot === 1 || slot === 4, q = thick(w, e, s.range, s.key === 'lod' ? 3 : s.r, s.key === 'snuska' ? 0.7 : small || s.key === 'cas' ? 0.2 : 1, s.key === 'nova' || s.key === 'mracno' || s.key === 'cas');
       return q[2] >= (small ? 380 : 1150) && (s.key !== 'cas' || worthOf(w, e.team, e.x, e.y, 12, true) > 900) && go(q[0], q[1]);
     }
   }

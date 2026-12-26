@@ -515,6 +515,7 @@ export function auras(w: World): void {
     if (e.def.race === 1 && p.turf && !e.def.b && e.hp < e.hpm && w.tick - e.hit > 3 * TPS && w.home(e)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.011 * p.m.wax * (5 / TPS));
     if (e.def.mend && e.hp < e.hpm && w.tick - e.hit > 6 * TPS) e.hp = Math.min(e.hpm, e.hp + (e.hpm * e.def.mend * 5) / TPS);
     if (!e.def.b && e.hp < e.hpm && w.tick - e.hit > 7 * TPS && (e.rank >= 3 || p.m.regen)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.012 * (5 / TPS) * (e.rank >= 3 && p.m.regen ? 2 : 1));
+    if (e.def.b && p.gift.mend && e.build >= 1 && e.hp < e.hpm && w.tick - e.hit > 6 * TPS) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.012 * (5 / TPS));
   }
 }
 
