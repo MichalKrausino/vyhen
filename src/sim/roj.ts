@@ -41,7 +41,7 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   /* ───────────── What the directions bring at once ───────────── */
 
   u('larva', 'Larva', 'Hejno', 'Šest za cenu jednoho tanku. Sama nic neznamená, ve stovkách zavalí všechno.', {
-    cost: 13.5, time: 6, hp: 52, pop: 0.35, speed: 3.9, turn: 7, r: 0.27, vision: 6.5, tall: 0.36, litter: 6, maw: 8,
+    cost: 13.5, time: 6.5, hp: 52, pop: 0.35, speed: 3.9, turn: 7, r: 0.27, vision: 6.5, tall: 0.36, litter: 6, maw: 8,
     weapons: [bite(4.7, 0.5, 0.75, { m: [0.14, 0.2, 0], len: 0.12 })],
   });
   u('rohac', 'Roháč', 'Obrněný brouk', 'Krunýř snese salvu a kusadla rozstříhnou tank. Musí se ale dostat až k němu.', {
@@ -58,7 +58,7 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   });
   u('prskavec', 'Prskavec', 'Kyselý minomet', 'Vystřeluje žíravinu obloukem přes překážky. Louže po dopadu ještě chvíli leptá všechno, co v ní stojí.', {
     cost: 132, time: 10, hp: 215, speed: 2.2, turn: 2.8, r: 0.6, vision: 8, tall: 0.8, maw: 10,
-    weapons: [W({ proj: Proj.Arty, dmg: 40, type: Dmg.Acid, range: 11.8, min: 2.8, reload: 3.7, speed: 10, splash: 1.6, turn: 1.8, m: [-0.3, 0.5, 0], len: 0.4, spread: 0.5, still: true, burn: 8, skin: 'jed' })],
+    weapons: [W({ proj: Proj.Arty, dmg: 37, type: Dmg.Acid, range: 11.8, min: 2.8, reload: 3.7, speed: 10, splash: 1.6, turn: 1.8, m: [-0.3, 0.5, 0], len: 0.4, spread: 0.5, still: true, burn: 8, skin: 'jed' })],
   });
   u('krtonozka', 'Krtonožka', 'Hrabe pod zemí', 'Projde skálou i pod útesem a dokud nekouše, vidí ji jen ten, kdo stojí těsně u ní.', {
     tier: 2, cost: 250, time: 12, hp: 850, arm: Arm.Heavy, pop: 2, speed: 2.8, turn: 3.2, r: 0.76, nav: Nav.Drill, vision: 7.5, tall: 0.75, stealth: 3.2, maw: 18,
@@ -92,7 +92,7 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   });
   u('svetluska', 'Světluška', 'Žhavý paprsek', 'Visí nad bojištěm a drží světlo na jednom cíli. Čím déle, tím víc pálí.', {
     tier: 2, cost: 400, time: 17, hp: 980, arm: Arm.Air, pop: 3, speed: 3.8, turn: 3.4, r: 0.74, nav: Nav.Air, alt: 2.9, vision: 11, tall: 0.8,
-    weapons: [W({ proj: Proj.Beam, dmg: 5.6, type: Dmg.Laser, range: 7.4, reload: 0.1, ramp: 2.8, tgt: Tgt.Both, turn: 3.4, arc: 1.5, m: [-0.4, -0.05, 0], len: 0.25, skin: 'svetlo' })],
+    weapons: [W({ proj: Proj.Beam, dmg: 5.2, type: Dmg.Laser, range: 7.4, reload: 0.1, ramp: 2.8, tgt: Tgt.Both, turn: 3.4, arc: 1.5, m: [-0.4, -0.05, 0], len: 0.25, skin: 'svetlo' })],
   });
   u('ovad', 'Ovád', 'Lovec tanků', 'Zabodne dlouhý osten shora, kde je pancíř nejslabší. Na letadla nestačí.', {
     tier: 2, cost: 330, time: 15, hp: 820, arm: Arm.Air, pop: 2, speed: 5.2, turn: 4, r: 0.66, nav: Nav.Air, alt: 2.8, vision: 10, tall: 0.7,

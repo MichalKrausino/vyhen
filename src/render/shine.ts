@@ -84,12 +84,14 @@ export class Shine {
 
   /** A ray that burns hotter and hotter, `q` 0 to 1. */
   ray(d: WeaponDef, e: Ev, q: number, c0: C3): void {
-    const { r, fx } = this, cold = d.skin === 'mraz', c = cold ? ICE : c0, w = Math.min(2.4, 0.7 + d.dmg / 9), k = 0.75 + q * 0.75;
+    const { r, fx } = this, cold = d.skin === 'mraz', c = cold ? ICE : c0, w = Math.min(2.4, 0.7 + d.dmg / 9), k = 0.55 + q * 0.5;
     // A white core in a wide coloured glow, never quite still.
     fx.ray(e.x, e.z, e.y, e.x2, e.z2, e.y2, soft(c, k), (0.045 + q * 0.075) * w, 0.13);
-    fx.ray(e.x, e.z, e.y, e.x2, e.z2, e.y2, [1.5 + q * 1.7, 1.6 + q * 1.7, 1.8 + q * 1.6], (0.013 + q * 0.02) * w, 0.11);
+    fx.ray(e.x, e.z, e.y, e.x2, e.z2, e.y2, [1.5 + q * 1.5, 1.6 + q * 1.5, 1.8 + q * 1.4], (0.011 + q * 0.015) * w, 0.11);
     if (R() < 0.4) r.emit(2, e.x, e.z, e.y, 0, 0, 0, 0.12, (0.5 + q * 0.5) * w * 0.8, 0.3 * w, c[0] * k, c[1] * k, c[2] * k);
-    r.emit(2, e.x2, e.z2, e.y2, 0, 0, 0, 0.13, (0.45 + q * 0.75) * Math.min(1.8, w), 0.35 + q * 0.4, c[0] * k * 1.1, c[1] * k * 1.1, c[2] * k * 1.1);
+    // Dozens of rays often meet in one place; together they must not turn it into a white blot.
+    fx.load = Math.min(1, fx.load + 0.012);
+    if (R() < 0.6 - fx.load * 0.4) { const b = k * (1.1 - fx.load * 0.7); r.emit(2, e.x2, e.z2, e.y2, 0, 0, 0, 0.13, (0.45 + q * 0.75) * Math.min(1.8, w), 0.35 + q * 0.4, c[0] * b, c[1] * b, c[2] * b); }
     if (cold) { if (R() < 0.6) r.emit(0, e.x2 + rr(-0.3, 0.3), e.z2, e.y2 + rr(-0.3, 0.3), 0, 0.4, 0, 0.9, 0.2, 0.75, 0.55, 0.72, 0.9, 1.2, 0, 0.3); this.glints(e.x2, e.z2, e.y2, 1, 0.4, ICE, 0.4); }
     else if (R() < 0.3 + q * 0.5) fx.sparks(e.x2, e.z2, e.y2, 2 + q * 4, 1.8 + q * 2.4, [1.4 + c[0] * 0.6, 1.2 + c[1] * 0.6, 1.1 + c[2] * 0.6]);
     if (q > 0.5 && R() < 0.1) r.splat(e.x2, e.y2, 0.4 + q * 0.3, R() * 6, 0.14, 0.32 * q, 0);
