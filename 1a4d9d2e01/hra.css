@@ -22,7 +22,7 @@
   /* Edges of the display; --nl and --nr come from the script when an iPhone held sideways hides its notch from the page. */
   --il:max(env(safe-area-inset-left,0px),var(--nl,0px)); --ir:max(env(safe-area-inset-right,0px),var(--nr,0px)); --it:env(safe-area-inset-top,0px); --ib:env(safe-area-inset-bottom,0px);
   --sl:max(8px,var(--il)); --sr:max(8px,var(--ir)); --st:max(6px,var(--it)); --sb:max(8px,var(--ib));
-  --tap:48px; --mini:104px;
+  --tap:48px; --mini:104px; --chief:54px;
   color-scheme:dark;
 }
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -63,8 +63,15 @@ kbd{font:600 var(--t1)/1 inherit;font-family:inherit;color:var(--smalt-3)}
 .time .ic{width:15px;height:15px;color:var(--smalt-3)}
 .speed{display:flex;gap:4px;padding:0 8px;align-items:center}
 .speed .ic{width:15px;height:15px;color:var(--smalt-2)}
-.lvl{display:flex;align-items:center;gap:7px;height:36px;padding:0 10px 0 8px;font-size:var(--t2);font-weight:600;text-align:left}
-.lvl .ic{color:var(--zar-2);width:18px;height:18px} .lvl .meter{width:62px} .lvl .fill{background:var(--zar)}
+/* The commander hangs in the corner: picture, level, strength, and how far the next level is */
+.chief{position:relative;width:var(--chief);height:var(--chief)} .chief::after{content:'';position:absolute;inset:-4px}
+.chief .hp{position:absolute;inset:4px;overflow:hidden;clip-path:polygon(5px 0,calc(100% - 5px) 0,100% 5px,100% 100%,0 100%,0 5px);background:radial-gradient(ellipse at 50% 34%,#7b8a94 0,#3c474f 50%,#171c20 100%)}
+.chief canvas{position:absolute;left:0;top:-3%;width:100%;height:100%;object-fit:cover}
+.chief .ht{position:absolute;inset:0 0 8px;display:grid;place-items:center;font-size:var(--t5);font-weight:700;text-shadow:0 1px 3px #000,0 0 6px #000}
+.chief .hn{position:absolute;left:-3px;top:-3px;min-width:20px;height:20px;padding:0 4px;display:grid;place-items:center;font-size:var(--t2);font-weight:700;line-height:1;color:var(--na-zaru);background:var(--zar-2);clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)}
+.chief .hm{position:absolute;left:5px;right:5px;bottom:5px;display:grid;gap:1px} .chief .meter{height:5px;border-radius:0} .chief .xp{height:3px} .chief .xp .fill{background:var(--zar)}
+.chief.low .hm .meter:first-child .fill{background:var(--signal)} .chief.low .hp{animation:nouze .7s ease-in-out infinite alternate} @keyframes nouze{to{background:radial-gradient(ellipse at 50% 34%,#c25a40 0,#6b2113 60%,#2a0b05 100%)}}
+.chief.gone canvas{filter:grayscale(1) brightness(.42)} .chief.gone .hm .meter:first-child .fill{background:var(--smalt-3)}
 
 .mid{position:absolute;top:calc(var(--st) + 44px);left:50%;width:min(430px,calc(100% - var(--sl) - var(--sr) - 152px));transform:translateX(-50%);display:grid;gap:6px;justify-items:center}
 .news{display:grid;gap:4px;justify-items:center;width:100%}
@@ -96,15 +103,19 @@ button.nw{min-height:40px} .nw .jump{opacity:.75}
 .gb{width:44px;height:44px;grid-auto-flow:column;gap:5px;align-items:baseline} .gb b{font-size:var(--t4)} .gb span{color:var(--smalt-2)}
 .gb.add{align-items:center;gap:2px;color:var(--smalt-2);background:rgb(43 56 48/.82)} .gb.add .ic{width:12px;height:12px}
 
-.rcol{position:absolute;right:var(--sr);top:calc(var(--st) + 44px);display:grid;gap:8px;justify-items:end}
+.rcol{position:absolute;right:var(--sr);top:calc(var(--st) + var(--chief) + 8px);display:grid;gap:8px;justify-items:end}
 .right{display:flex;flex-flow:column wrap;gap:6px;max-height:min(330px,calc(100vh - 220px));align-content:flex-end;direction:rtl}
-.pw{width:58px;height:54px;direction:ltr;color:var(--smalt-2)}
+.pw{width:58px;height:52px;direction:ltr;color:var(--smalt-2);touch-action:none}
 .pw .ring{position:relative;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:conic-gradient(var(--zar-3) calc(var(--p)*360deg),var(--hrana) 0)}
 .pw .ring::before{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--plech)}
 .pw .ic{position:relative;width:17px;height:17px}
 .pw.ready{color:var(--smalt)} .pw.ready .ring{background:var(--zar)} .pw.ready .ring::before{background:#5b3a16}
 .pw.sup.ready .ring{background:var(--signal)} .pw.sup.ready .ring::before{background:#5e1d12}
 .pw.on{background:var(--zar);color:var(--na-zaru)} .pw.on .ring::before{background:var(--zar-2)}
+/* Skills: seconds instead of the sign while he cannot, two arrows in the corner when he uses it himself */
+.pw .cd{position:absolute;inset:0;display:grid;place-items:center;font-size:var(--t3);font-weight:700;color:var(--smalt)} .pw .cd:not(:empty)~*{opacity:1} .pw .ring:has(.cd:not(:empty)) .ic{opacity:.22}
+.pw .au{display:none;position:absolute;right:-3px;top:-3px;width:18px;height:18px;place-items:center;background:var(--ok);color:#142006;clip-path:polygon(4px 0,100% 0,100% calc(100% - 4px),calc(100% - 4px) 100%,0 100%,0 4px)} .pw.auto .au{display:grid} .pw .au .ic{width:12px;height:12px}
+.pw kbd{display:none} .pw.gone{opacity:.55}
 .pickme{display:flex;align-items:center;gap:7px;height:44px;padding:0 14px 0 11px;background:var(--zar);color:var(--na-zaru);border-radius:var(--r2);box-shadow:var(--stin);font-size:var(--t3);font-weight:700;animation:zar 1.6s ease-in-out infinite alternate}
 @keyframes zar{to{background:var(--zar-2)}}
 
@@ -196,22 +207,23 @@ button.nw{min-height:40px} .nw .jump{opacity:.75}
 /* Phone upright */
 @media (orientation:portrait) and (max-width:700px){
   .top{flex-wrap:wrap} .side{margin-left:0;flex-basis:100%;justify-content:flex-end} .stock{flex:1;justify-content:space-between} .res{padding:0 6px}
-  .side>*{height:30px} .mid{top:calc(var(--st) + 82px);width:calc(100% - var(--sl) - var(--sr))}
+  :root{--chief:44px} .side>*{height:30px} .side>.chief{height:var(--chief)} .chief .ht{font-size:var(--t4)} .mid{top:calc(var(--st) + 82px);width:calc(100% - var(--sl) - var(--sr))}
   /* --mid: lower edge of the guide or the wave panel, set by the script. */
-  .left,.rcol{--od:calc(var(--st) + 90px + max(42px,var(--mid,0px)));top:var(--od)} .left{max-height:calc(100% - var(--od) - var(--mini) - var(--sb) - 176px)}
+  .left,.rcol{--od:calc(var(--st) + 92px + max(42px,var(--mid,0px)));top:var(--od)} .left{max-height:calc(100% - var(--od) - var(--mini) - var(--sb) - 176px)}
   .foot{flex-direction:column;align-items:flex-start} .dock{align-self:stretch;justify-items:stretch}
   .bar{flex-wrap:wrap} .head{flex:1 1 150px} .acts{flex:1 0 auto;justify-content:space-between} .tabs{flex:1} .tab{flex:1;min-width:0}
   .act{flex:1;min-width:50px;padding:0 3px} .switch{flex:2} .act.slim{flex:none} .dock[data-k=stroje] .tabs{flex:4}
   .note{flex-basis:100%;order:3;max-width:none}
   .pickme{position:fixed;left:var(--sl);top:calc(var(--st) + 42px);height:30px;padding:0 11px 0 8px;font-size:var(--t2)} .pickme::after{content:'';position:absolute;inset:-7px 0} .nw{max-width:256px}
 }
-@media (max-height:340px){:root{--mini:84px;--tap:44px} .bar{min-height:52px}}
+@media (max-height:340px){:root{--mini:84px;--tap:44px;--chief:48px} .bar{min-height:52px} .pw{height:46px}}
 
 /* Computer */
 @media (min-width:1000px) and (min-height:560px){
-  :root{--mini:208px;--tap:52px;--t1:13px;--t2:15px;--t3:17px;--t4:21px}
-  .tb,.stock,.time,.lvl{height:42px} .tb::after{display:none} .res{padding:0 13px} .res .ic{width:19px;height:19px} .res b{min-width:3.4ch}
-  .mid,.left,.rcol{top:calc(var(--st) + 54px)}
+  :root{--mini:208px;--tap:52px;--chief:72px;--t1:13px;--t2:15px;--t3:17px;--t4:21px}
+  .tb,.stock,.time{height:42px} .tb::after{display:none} .res{padding:0 13px} .res .ic{width:19px;height:19px} .res b{min-width:3.4ch}
+  .mid,.left{top:calc(var(--st) + 54px)} .rcol{top:calc(var(--st) + var(--chief) + 10px)} .pw{width:72px;height:66px;font-size:14px} .pw .ring{width:38px;height:38px} .pw .ic{width:20px;height:20px} .pw kbd{display:block;position:absolute;left:5px;top:5px;font-size:12px} .pw.on kbd{color:var(--na-zaru)}
+  .chief .hn{min-width:24px;height:24px;font-size:16px} .chief .meter{height:6px} .chief .xp{height:4px} .right{max-height:min(480px,calc(100vh - 380px))}
   .foot{gap:12px} .dock{justify-items:center} .strip{flex-wrap:wrap;max-width:972px}
   .card{width:82px;grid-template-rows:56px auto auto;padding-bottom:6px} .c-pic{height:56px} .card .c-pic canvas{height:66px;margin-top:-5px} .c-name{font-size:14px} .c-key{display:block}
   .tab,.act{min-width:66px;font-size:14px} .act kbd{display:block;position:absolute;right:4px;top:4px;font-size:12px} .act.on kbd{color:var(--na-zaru)}
@@ -365,7 +377,7 @@ table{width:100%;border-collapse:collapse;font-size:var(--t3)} th{font-weight:50
 .seg,.a-tabs,.mult,.switch,.h-pic,.qi,.tech.done{background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
 .act:disabled,.act.main:disabled,.go:disabled{background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch}
 .seg button.on,.a-tabs button.on,.mult button.on,.guide,.undo,.otoc{color:#1f1c16;background:var(--f-light);border-image:var(--k-light) var(--s-light) fill/11px/3px stretch}
-.sb.on,.pw.on,.pickme,.tab.on,.act.on,.act.main:not(:disabled),.a-it.on,.card.on{color:var(--na-zaru);background:var(--f-hot);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
+.chief.on,.sb.on,.pw.on,.pickme,.tab.on,.act.on,.act.main:not(:disabled),.a-it.on,.card.on{color:var(--na-zaru);background:var(--f-hot);border-image:var(--k-hot) var(--s-hot) fill/18px/9px stretch}
 .go:not(:disabled),.plate.main{color:var(--na-zaru);background:var(--f-go);border-image:var(--k-go) var(--s-go) fill/27px/13px stretch}
 .nw.zle,.boss,.act.main.danger:not(:disabled),.act.sell.sure{color:#fff3ec;background:var(--f-red);border-image:var(--k-red) var(--s-red) fill/18px/9px stretch}
 .sb.vyb.on,.cnt.some{box-shadow:none;border:0 solid transparent;border-radius:0;color:#0e2a22;background:var(--f-mint);border-image:var(--k-mint) var(--s-mint) fill/18px/9px stretch}
@@ -515,3 +527,20 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 @media (max-height:430px){.seg.rasy button{min-height:88px} .rp{width:62px;height:62px} .a-rasy button{min-height:40px}}
 /* On an upright phone the race comes first, before the long list of maps. */
 @media (orientation:portrait) and (max-width:700px){.form>.opts{display:contents} .form .lead{order:-3} .form .f-rasa{order:-2} .form .f-foe{order:-1}}
+
+/* ── What the commander can do, in the strip above his orders ── */
+.uk{position:relative;display:grid;grid-template-columns:38px minmax(0,1fr) auto;column-gap:9px;align-items:center;flex:none;width:236px;min-height:62px;padding:6px 10px 6px 7px;text-align:left;border:0 solid transparent;background:var(--f-key);border-image:var(--k-key) var(--s-key) fill/11px/3px stretch}
+.uk-i{display:grid;place-items:center;width:38px;height:38px;background:linear-gradient(#5a3b1c,#2c1b0c);color:var(--zar-2);clip-path:polygon(5px 0,100% 0,100% calc(100% - 5px),calc(100% - 5px) 100%,0 100%,0 5px)} .uk-i .ic{width:22px;height:22px}
+.uk-t{display:grid;gap:1px;min-width:0} .uk-t b{font-size:var(--t3);line-height:1.05} .uk-t span{font-size:var(--t1);line-height:1.12;color:var(--smalt-2)}
+.uk-k{display:grid;justify-items:center;gap:3px;font-size:var(--t1);line-height:1;color:var(--smalt-3)} .uk-k i{position:relative;width:32px;height:18px;border-radius:9px;background:#0d1114;box-shadow:inset 0 1px 2px #000,0 1px 0 rgb(255 255 255/.08)} .uk-k i::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#77828a}
+.uk.auto .uk-k{color:var(--ok)} .uk.auto .uk-k i::after{left:16px;background:var(--ok)}
+.uk[data-f=aura]{background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch;grid-template-columns:38px minmax(0,1fr)}
+.uk[data-f=pak]{background:var(--f-well);border-image:var(--k-well) var(--s-well) fill/8px/1px stretch;color:var(--smalt-3)} .uk[data-f=pak] .uk-i{background:#1d2328;color:var(--smalt-3)}
+.uk[data-f=ted] .uk-i{background:linear-gradient(#ffc562,#ec7410);color:var(--na-zaru)}
+@media (hover:hover){.uk[data-f=mam]:hover,.uk[data-f=ted]:hover{background:var(--f-over);border-image:var(--k-over) var(--s-over) fill/11px/3px stretch}}
+@media (min-width:1000px) and (min-height:560px){.uk{width:246px;min-height:70px}}
+/* He learns: his picture beside the two choices */
+.uci{display:flex;align-items:center;gap:14px;justify-content:center} .uci-p{flex:none;width:76px;height:76px;overflow:hidden;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);background:radial-gradient(ellipse at 50% 34%,#7b8a94 0,#3c474f 50%,#171c20 100%)} .uci-p canvas{display:block;width:100%;height:100%;object-fit:cover} .uci .sub{max-width:34ch;text-align:left}
+@media (max-height:430px){.uci-p{width:52px;height:52px}}
+.picks.two{grid-template-columns:repeat(2,1fr);max-width:640px;margin:0 auto}
+@media (orientation:portrait) and (max-width:700px){.picks.two{grid-template-columns:1fr}}
