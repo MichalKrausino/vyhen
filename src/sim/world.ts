@@ -181,11 +181,16 @@ export interface MatchCfg {
   /** Survival with an end: this many waves, the first of them as strong as wave number `from`. */
   hold?: number;
   from?: number;
+  /** Two armies without supplies: a side that has lost its army gives up. */
+  clash?: boolean;
   /** Something about the place that is different for everybody. */
   twist?: Twist;
   /** Battle of a conquest: which one, and about which territory. */
   tour?: { seed: number; land: number; name: string };
 }
+
+/** Share of its best days under which an army in a clash counts as gone. */
+export const BROKEN = 0.15;
 
 export interface Stats { made: number; lost: number; killed: number; built: number; metal: number; dmg: number; kv: number; lv: number }
 
@@ -308,6 +313,8 @@ export class World {
   domes: Dome[] = [];
   fog: Fog;
   horde: Horde | null = null;
+  /** For every side of a clash: what its machines are worth now, what they were worth at best, and for how many seconds they have been too few. */
+  clash: { now: number[]; top: number[]; low: number[] } | null = null;
   /** What happens on the map by itself. */
   life: Life | null = null;
   /** A storm shortens the view and slows whatever flies. */
@@ -399,6 +406,7 @@ export class World {
     for (const p of this.players) if (p.kind === 'human') p.school = cfg.mode === 'preziti' ? [2.6, 1.8, 1.4, 1, 0.8][cfg.diff] : Math.min(...this.players.filter(q => q.team !== p.team).map(q => (q.ai ? [4, 2.6, 1.9, 1.15, 1][q.ai.diff] : 1)));
     if (!this.slag && cfg.mode === 'bitva') this.sea = this.findSea();
     if (cfg.events) this.life = newLife(this);
+    if (cfg.clash) this.clash = { now: [0, 0], top: [0, 0], low: [0, 0] };
     for (const p of this.players) refreshTree(this, p);
     this.count();
     this.spread();
@@ -1096,6 +1104,7 @@ export class World {
     for (const p of this.players) if (p.ai && p.alive) aiTick(this, p);
     if (this.horde) hordeTick(this, this.horde);
     if (this.life) lifeTick(this);
+    if (this.clash && this.tick % TPS === 0) this.broken(this.clash);
     if (this.tick % 10 === 0) this.judge();
   }
 
@@ -1141,6 +1150,16 @@ export class World {
     if (this.cfg.mode === 'preziti') {
       if (!this.players.some(p => p.alive && p.kind !== 'horde')) this.finish(7);
     } else if (teams.size <= 1) this.finish(teams.size ? [...teams][0] : 0);
+  }
+  /** An army that melted away does not come back when there is nothing to build a new one from. */
+  private broken(q: NonNullable<World['clash']>): void {
+    q.now = [0, 0];
+    for (const e of this.ents) if (!e.dead && !e.def.b && !e.def.hero && !e.def.bp && e.def.weapons.length && e.team < 2) q.now[e.team] += (e.def.cost * (e.hp + e.gd)) / (e.hpm + e.gdm);
+    for (let t = 0; t < 2; t++) { q.top[t] = Math.max(q.top[t], q.now[t]); q.low[t] = this.tick > 40 * TPS && q.now[t] < q.top[t] * BROKEN ? q.low[t] + 1 : 0; }
+    const a = q.low[0] >= 8, b = q.low[1] >= 8;
+    if (this.winner >= 0 || (!a && !b)) return;
+    const t = a && b ? (q.now[0] * q.top[1] < q.now[1] * q.top[0] ? 0 : 1) : a ? 0 : 1;
+    for (const p of this.players) if (p.team === t && p.alive) this.defeat(p);
   }
   private hqOf(p: Player): number {
     let n = 0;

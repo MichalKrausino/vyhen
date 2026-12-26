@@ -25,6 +25,9 @@ export default async ({ open }) => {
     // an attack on him
     await p.evaluate(async () => { const T = await import('./js/camp/store.js'), G = await import('./js/camp/globe.js'), c = T.loadCamp(); c.threat = null; c.news = []; const l = c.lands.find(l => l.own === 0 && l.cap < 0); c.threat = { land: l.id, by: 2 }; const n = G.CELLS[l.id].next[0]; if (c.lands[n].own !== 0) c.lands[n].own = 2; c.turn = 11; c.news = [{ k: 'utoci', by: 2, land: l.id, from: n }]; T.keepCamp(c); vyhen.screens.open('planeta'); });
     await fly(9); await snap(9, 'útočí'); await fly(20); await snap(10, 'bránit');
+    // the last capital falls: the rest gives up, the end
+    await p.evaluate(async () => { const T = await import('./js/camp/store.js'), C = await import('./js/camp/camp.js'), c = T.loadCamp(); c.threat = null; c.news = []; c.offer = null; for (const k of [1, 2]) { c.who[k].alive = false; for (const l of c.lands) if (l.own === k) l.own = l.id % 3 ? -1 : 0; } const l = c.lands.find(l => l.cap === 3); c.won = 21; c.lost = 3; c.time = 21000; c.turn = 25; c.fight = { land: l.id, kind: 'dobyt' }; T.keepCamp(c); T.report({ seed: c.seed, land: l.id }, true, 1300); vyhen.screens.open('planeta'); });
+    await fly(9); await snap(11, 'poslední město'); await fly(27); await fly(17, .1); await snap(12, 'zbytek se vzdává'); await fly(40); await p.waitForTimeout(80); await fly(6); await snap(13, 'konec');
     console.log(dev, 'chyby', p.errs.slice(0, 5));
     await p.close();
   }

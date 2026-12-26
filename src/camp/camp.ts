@@ -21,7 +21,7 @@ export interface Land {
 }
 export interface Rival { race: number; alive: boolean; color: number }
 /** What happened, for the player to watch. `to` is whose it was before, `all` what a fallen people left behind, `own` the result of his battle. */
-export interface Deed { k: 'zabral' | 'vzal' | 'neuspel' | 'ubranil' | 'utoci' | 'padl'; by: number; land: number; from: number; to?: number; all?: number[]; own?: 1 }
+export interface Deed { k: 'zabral' | 'vzal' | 'neuspel' | 'ubranil' | 'utoci' | 'padl' | 'konec'; by: number; land: number; from: number; to?: number; all?: number[]; own?: 1 }
 export interface Camp {
   v: 1;
   seed: number; race: number; color: number; diff: number;
@@ -242,7 +242,14 @@ export function settle(c: Camp, win: boolean, sec: number): Deed[] {
     }
   }
   c.turn++;
-  if (c.who.slice(1).every(q => !q.alive)) { c.done = true; c.offer = null; c.picks = 0; return o; }
+  if (c.who.slice(1).every(q => !q.alive)) {
+    // Nobody is left to resist: the rest of the planet gives up.
+    c.done = true; c.offer = null; c.picks = 0;
+    const far = steps(l.id), all = c.lands.filter(q => q.own !== 0).sort((a, b) => far[a.id] - far[b.id]);
+    o.push({ k: 'konec', by: 0, land: l.id, from: l.id, all: all.map(q => q.id), own: 1 });
+    for (const q of all) q.own = 0;
+    return o;
+  }
   o.push(...rivals(c, r, !win));
   return o;
 }
@@ -284,15 +291,15 @@ function rivals(c: Camp, r: Rng, all: boolean): Deed[] {
 
 /* ───────────── The battle that waits there ───────────── */
 
-/** Machines, metal and towers of a garrison by its stars, and how far its difficulty is from the chosen one. */
-const GUARD: readonly { up: number; metal: number; army: number; towers: number; lvl: number; ore: number; hp: number; size: number; min: number }[] = [
-  { up: -1, metal: 0, army: 0, towers: 1, lvl: 1, ore: 0.9, hp: 0.94, size: 112, min: 9 },
-  { up: 0, metal: 0, army: 150, towers: 1, lvl: 1, ore: 1, hp: 1, size: 112, min: 11 },
-  { up: 0, metal: 200, army: 400, towers: 3, lvl: 2, ore: 1.12, hp: 1.05, size: 128, min: 14 },
-  { up: 0, metal: 500, army: 800, towers: 4, lvl: 3, ore: 1.25, hp: 1.1, size: 144, min: 19 },
-  { up: 1, metal: 900, army: 1300, towers: 6, lvl: 3, ore: 1.3, hp: 1.14, size: 144, min: 24 },
+/** What a garrison has by its stars. `up`: how far its difficulty is from the chosen one; halves are made up for by income and toughness. */
+const GUARD: readonly { up: number; metal: number; army: number; towers: number; lvl: number; size: number; min: number }[] = [
+  { up: -1, metal: 0, army: 0, towers: 1, lvl: 1, size: 112, min: 9 },
+  { up: -0.5, metal: 0, army: 150, towers: 2, lvl: 1, size: 112, min: 11 },
+  { up: 0, metal: 200, army: 400, towers: 3, lvl: 2, size: 128, min: 14 },
+  { up: 0.5, metal: 500, army: 800, towers: 4, lvl: 2, size: 144, min: 19 },
+  { up: 1, metal: 900, army: 1300, towers: 6, lvl: 3, size: 144, min: 24 },
 ];
-export const minutes = (c: Camp, l: Land, k: Kind): number => (k === 'srazka' ? 6 : k === 'branit' ? 8 : GUARD[stars(c, l) - 1].min);
+export const minutes = (c: Camp, l: Land, k: Kind): number => (k === 'srazka' ? 5 : k === 'branit' ? 7 : GUARD[stars(c, l) - 1].min);
 export const kindOf = (c: Camp, l: Land): Kind => (c.threat?.land === l.id ? 'branit' : l.clash ? 'srazka' : 'dobyt');
 /** Whose machines wait there. Wild land belongs to people without a banner. */
 export const raceOf = (c: Camp, l: Land): number => (l.own > 0 ? c.who[l.own].race : (l.seed >> 2) % 4);
@@ -305,12 +312,13 @@ export interface Fight {
 }
 export function fightAt(c: Camp, l: Land): Fight {
   const kind = kindOf(c, l), n = kind === 'branit' ? Math.max(2, Math.min(4, 2 + Math.floor(c.turn / 9))) : stars(c, l), G = GUARD[n - 1], me = giftOf(c), by2 = c.threat?.by ?? -1;
-  const foe: Gift = { metal: G.metal, army: G.army, towers: G.towers, lvl: G.lvl, mul: { ore: G.ore, hpV: G.hp, hpA: G.hp, dmg: G.hp } };
+  const want = c.diff + G.up, diff = Math.max(0, Math.min(4, Math.floor(want))), more = want - diff, hp = 1 + 0.1 * more;
+  const foe: Gift = { metal: G.metal, army: G.army, towers: G.towers, lvl: G.lvl, mul: { ore: 1 + 0.3 * more, hpV: hp, hpA: hp, dmg: hp } };
   if (kind === 'srazka') {
     // Two armies and whatever they can make of what they brought.
     me.army = (me.army ?? 0) + 2600; me.works = true; me.towers = Math.max(1, me.towers ?? 0);
-    foe.army = 1900 + n * 420; foe.works = true; foe.metal = 200 * n; foe.lvl = Math.max(1, n - 1);
-  } else if (kind === 'branit') { me.army = (me.army ?? 0) + 700; me.towers = (me.towers ?? 0) + 5; me.works = true; me.metal = (me.metal ?? 0) + 700; }
+    foe.army = 2150 + n * 480; foe.works = true; foe.metal = 200 * n; foe.lvl = Math.max(1, n - 1);
+  } else if (kind === 'branit') { me.army = (me.army ?? 0) + 600 + 150 * n; me.towers = (me.towers ?? 0) + 4 + n; me.works = true; me.metal = (me.metal ?? 0) + 700; }
   const race = kind === 'branit' ? c.who[by2].race : raceOf(c, l), color = kind === 'branit' ? c.who[by2].color : l.own > 0 ? c.who[l.own].color : [9, 5, 7].find(q => q !== c.color)!;
-  return { kind, diff: Math.max(0, Math.min(4, c.diff + (kind === 'branit' ? 0 : G.up))), size: kind === 'srazka' ? 112 : kind === 'branit' ? 128 : G.size, race, color, stars: n, twist: l.twist, me, foe, hold: kind === 'branit' ? 5 + Math.floor(n / 2) : 0, from: kind === 'branit' ? 2 + n * 2 : 0, metal: kind === 'srazka' ? 1400 : 900 };
+  return { kind, diff: kind === 'branit' ? c.diff : diff, size: kind === 'srazka' ? 112 : kind === 'branit' ? 128 : G.size, race, color, stars: n, twist: l.twist, me, foe, hold: kind === 'branit' ? 4 + Math.floor(n / 2) : 0, from: kind === 'branit' ? 1 + n : 0, metal: kind === 'srazka' ? 1400 : 900 };
 }

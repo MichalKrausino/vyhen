@@ -48,7 +48,9 @@ export const SKILL: readonly Skill[] = [
 
 /** A partner of a human does not hold back for the enemy's sake; only its economy follows the level. */
 const MATE: readonly Skill[] = SKILL.map(k => ({ ...k, push: 0, keep: 0, tire: 0, hq: 0, lines: Math.max(4, k.lines), air: Math.max(0.3, k.air), arty: 0.24 }));
-const skill = (s: AiState): Skill => (s.mate ? MATE : SKILL)[s.diff];
+/** In a clash of two ready armies nobody waits and nobody saves machines for later. */
+const RUSH: readonly Skill[] = SKILL.map(k => ({ ...k, calm: k.calm * 0.22, rest: k.rest * 0.35, push: k.push ? 1.2 : 0, base: k.base ? 2600 : 0 }));
+const skill = (s: AiState): Skill => (s.mate ? MATE : s.rush ? RUSH : SKILL)[s.diff];
 /** Strength left in a long battle, 1 to 0.15. */
 const breath = (w: World, K: Skill): number => (K.tire ? clamp(1 - (w.tick / TPS - K.tire) / 1000, 0.15, 1) : 1);
 /** How many attacks only bite at the edges of a base. */
@@ -56,6 +58,7 @@ const edge = (s: AiState): number => { const n = skill(s).hq; return n ? n + (s.
 
 export interface AiState {
   diff: number;
+  rush?: boolean;
   style: number;
   bx: number; by: number;
   /** Gathering point in front of the base. */
@@ -115,7 +118,7 @@ const BLK = 8;
 export function newAi(w: World, p: Player, diff: number, style: number): AiState {
   const gw = Math.ceil(w.map.w / BLK), z = (): number[] => new Array<number>(gw * gw).fill(0);
   return {
-    diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
+    diff, rush: w.cfg.clash, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
     mode: 0, t: 0, tx: 0, ty: 0, need: [3600, 2300, 5200, 3600][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
     scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0, nodeT: 0, lookT: 0, ax: 0, ay: 0, tight: false,
   };

@@ -47,7 +47,7 @@ export function saveWorld(w: World): string {
     V, cfg: w.cfg, tick: w.tick, rng: w.rng.s, next: w.nextId, dh, winner: w.winner, endAt: w.endAt, ore: w.oreUse, vent: w.ventUse,
     pl: w.players.map(p => PF.map(k => p[k])), tu: w.players.map(p => (p.turf ? bits(p.turf) : '')),
     en: w.ents.map(e => [e.def.id, EF.map(k => { const v = e[k]; return typeof v === 'boolean' ? (v ? 1 : 0) : r5(v); }), e.q, e.orders.map(o => OF.map(k => o[k])), e.wp.map(s => WF.map(k => s[k]))]),
-    sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, al: w.alarms, li: w.life, sg: w.sight, wi: w.wind, ho: w.horde,
+    sh: w.shots, wr: w.wrecks, fi: w.fires, zo: w.zones, al: w.alarms, li: w.life, sg: w.sight, wi: w.wind, ho: w.horde, cl: w.clash ?? undefined,
     fog: w.cfg.fog ? teams.map(t => [t, bits(w.fog.exp[t]), bits(w.fog.vis[t])]) : [],
   });
 }
@@ -55,7 +55,7 @@ export function saveWorld(w: World): string {
 export function loadWorld(s: string): World {
   const d = JSON.parse(s) as {
     V: number; cfg: MatchCfg; tick: number; rng: number; next: number; dh: number[]; winner: number; endAt: number; ore: number[]; vent: number[];
-    pl: unknown[][]; tu: string[]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; li: World['life']; sg: number; wi: number; ho: World['horde']; fog: [number, string, string][];
+    pl: unknown[][]; tu: string[]; en: [number, number[], number[], number[][], number[][]][]; sh: World['shots']; wr: World['wrecks']; fi: World['fires']; zo: World['zones']; al: number[]; li: World['life']; sg: number; wi: number; cl?: World['clash']; ho: World['horde']; fog: [number, string, string][];
   };
   if (d.V !== V) throw new Error('Uložená hra je z jiné verze.');
   const w = new World(d.cfg);
@@ -82,6 +82,7 @@ export function loadWorld(s: string): World {
   // Veins that opened during the match are not in the map the seed gives.
   if (d.li) for (let i = 0; i < d.li.veins.length; i += 2) w.map.ores.push({ x: d.li.veins[i], y: d.li.veins[i + 1] });
   w.horde = d.ho;
+  if (d.cl) w.clash = d.cl;
   w.players = d.pl.map(a => {
     const p = new Player();
     PF.forEach((k, i) => { (p as unknown as Record<string, unknown>)[k] = a[i]; });

@@ -418,7 +418,8 @@ function roll(cfg: MapCfg, force: boolean): GameMap | null {
   }
   const reach = (s: Spot): boolean => ok[Math.floor(s.y) * w + Math.floor(s.x)] === 1;
   if (!force && (!spawns.every(reach) || !gates.every(reach) || ores.filter(reach).length < ores.length * 0.85)) return null;
-  return { cfg, w, h, ht, spawns, ores: ores.filter(reach), vents: vents.filter(reach), sites: sites.filter(reach), gates };
+  // A place with no ore at all, for two armies that bring everything with them.
+  return { cfg, w, h, ht, spawns, ores: cfg.ore > 0 ? ores.filter(reach) : [], vents: vents.filter(reach), sites: sites.filter(reach), gates };
 }
 
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];

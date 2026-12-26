@@ -153,7 +153,7 @@ function labs(w: World, L: Life): void {
 
 function begin(w: World, L: Life): void {
   const free = w.map.vents, kinds: HK[] = [HK.Storm, HK.Meteors];
-  if (L.veins.length < 16) kinds.push(HK.Vein);
+  if (L.veins.length < 16 && w.cfg.map.ore > 0) kinds.push(HK.Vein);
   if (free.length) kinds.push(HK.Burst);
   const pool = kinds.filter(k => k !== L.last), k = w.cfg.twist === 'meteory' ? HK.Meteors : pool[w.rng.int(pool.length)], N = w.map.w, S = w.players.filter(p => p.kind !== 'horde');
   const h: Happening = { k, t: WARN * TPS, len: 0, pts: [] };

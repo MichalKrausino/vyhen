@@ -9,4 +9,6 @@ Strategie v reálném čase s obřími bitvami, pro iPhone a počítač. Hraje s
 
 Rasy: Huť (tanky a elektřina), Roj (brouci, vosk a snůšky), Krystaly (štíty ze světla, obelisky, žádní stavitelé) a Rez (křísí vraky obou stran, stavby vozí na tahačích). Každá má vlastní stroje, stavby, směry vývoje i způsob, jak staví a vydělává.
 
+Dobývání planety: 42 území, tři nepřátelská hlavní města, asi 25 bitev. Území a vylepšení pomáhají v dalších bitvách, soupeři mezi nimi hrají také a kamarád se může přidat do kterékoli z nich (`src/camp`, `src/render/planet.ts`, `src/ui/planet.ts`).
+
 Hra je původní dílo inspirované klasickými strategiemi.

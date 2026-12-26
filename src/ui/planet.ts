@@ -27,6 +27,8 @@ export interface PlanetShell {
   invite(job: Job): void;
   /** Where the battle under way was left: saved here, saved with a friend, or nowhere. */
   left(c: Camp): Promise<'sam' | 'dva' | ''>;
+  /** Throw that saved battle away. */
+  forget(how: 'sam' | 'dva'): void;
   resume(): void;
   duo(): void;
   me(): string;
@@ -34,7 +36,7 @@ export interface PlanetShell {
 
 const GAIN_IC: Readonly<Record<Gain, IconName>> = { kov: 'kov', prijem: 'magnet', vyvoj: 'strom', stroje: 'tank', velitel: 'koruna' };
 /** What peoples do, with the right endings. */
-const DID: Readonly<Record<Exclude<Deed['k'], 'ubranil'>, readonly string[]>> = {
+const DID: Readonly<Record<Exclude<Deed['k'], 'ubranil' | 'konec'>, readonly string[]>> = {
   zabral: ['Huť obsadila', 'Roj obsadil', 'Krystaly obsadily', 'Rez obsadila'],
   vzal: ['Huť vzala území', 'Roj vzal území', 'Krystaly vzaly území', 'Rez vzala území'],
   neuspel: ['Huť neuspěla proti', 'Roj neuspěl proti', 'Krystaly neuspěly proti', 'Rez neuspěla proti'],
@@ -149,9 +151,8 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   const fill = (kids: (HTMLElement | false | '')[], foot: HTMLElement[] = []): void => { side.replaceChildren(h('div', 'pl-body', ...kids), foot.length ? h('div', 'pl-foot', ...foot) : ''); };
   const land = (l: Land): void => {
     if (!c) return;
-    const y = why(c, l), th = c.threat?.land === l.id, k = kindOf(c, l), f = l.own !== 0 || th ? fightAt(c, l) : null, t = h('div', 't-g'), n = CELLS[l.id].next.filter(i => c!.lands[i].own === 0).length;
+    const y = why(c, l), th = c.threat?.land === l.id, k = kindOf(c, l), f = l.own !== 0 || th ? fightAt(c, l) : null, t = h('div', 't-g'), t2 = h('div', 't-g', row('Krajina', BIOMES[l.biome].name), row('Typ mapy', SHAPES[l.shape].name)), n = CELLS[l.id].next.filter(i => c!.lands[i].own === 0).length;
     if (f) t.append(row('Síla soupeře', starsE(f.stars)), row('Bitva', KINDS[k] + ', asi ' + minutes(c, l, k) + '\u00a0minut'), l.own < 0 && !th ? row('Brání ho', RACES[raceOf(c, l)].name) : '');
-    t.append(row('Krajina', BIOMES[l.biome].name), row('Typ mapy', SHAPES[l.shape].name));
     const x = btn('pl-x', () => { sh.click(); pick(-1); }, icon('zavrit'));
     x.setAttribute('aria-label', 'Zavřít');
     fill([
@@ -159,11 +160,12 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       y === 3 && h('p', 'pl-no', `Napadneš ho, až budeš držet ${SIEGE} území kolem něj. Teď ${n === 1 ? 'držíš jedno' : n ? 'držíš ' + n : 'nedržíš žádné'}.`),
       y === 2 && h('p', 'pl-no', 'Nesousedí s žádným tvým územím.'),
       y === 4 && !th && !!c.threat && h('p', 'pl-no', 'Nejdřív rozhodni o napadeném území ' + c.lands[c.threat.land].name + '.'),
+      !!f && t,
       th && h('p', 'txt', 'Musíš vydržet ' + plural(f!.hold, 'vlnu', 'vlny', 'vln') + '. Věže, posádka i dílna už tam stojí.'),
-      k === 'srazka' && !!f && h('p', 'txt', 'Obě armády už stojí proti sobě a ruda tu není. Rozhodne, co si kdo přivezl.'),
+      k === 'srazka' && !!f && h('p', 'txt', 'Obě armády už stojí proti sobě a ruda tu není. Kdo o svou armádu přijde, ustoupí.'),
       h('p', 'pl-gain', icon(GAIN_IC[l.gain]), h('span', '', h('b', '', l.own === 0 ? 'Přináší ti ' : 'Přinese ti '), GAINS[l.gain].one(worth(l)))),
       !!l.twist && h('p', 'pl-gain tw', icon('boure'), h('span', '', h('b', '', TWISTS[l.twist].name + '. '), TWISTS[l.twist].desc)),
-      t,
+      t2,
     ], th ? [btn('go', () => attack(l), h('span', '', 'Bránit')), btn('plain', () => attack(l, true), icon('dva'), h('span', '', 'S kamarádem')), btn('link', () => { sh.click(); c!.news = leave(c!); keepCamp(c!); play(); }, 'Nechat ho být')]
       : y === 0 ? [btn('go', () => attack(l), h('span', '', 'Zaútočit')), btn('plain', () => attack(l, true), icon('dva'), h('span', '', 'S kamarádem'))] : []);
   };
@@ -186,9 +188,10 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     const o = open(c).sort((a, b) => stars(c!, a) - stars(c!, b));
     fill([h('div', 'pl-h', h('h3', '', 'Kam teď?'), h('p', 'pl-who', 'Klepni na území na planetě nebo tady')), h('div', 'pl-list', ...o.map(item))]);
   };
+  const lose = (): void => { if (left) sh.forget(left); left = null; };
   const sure = (l: Land): void => {
     ask('Vzdát bitvu?', h('p', 'txt', c!.fight!.kind === 'branit' ? `Počítá se jako prohra. Přijdeš o území ${l.name} a soupeři budou hrát.` : 'Počítá se jako prohra. O nic nepřijdeš, ale soupeři budou hrát.'),
-      [btn('plain bad', () => { sh.click(); report({ seed: c!.seed, land: l.id }, false, 0); c = loadCamp(); shut(); play(); }, 'Vzdát'), btn('go', () => { sh.click(); shut(); }, h('span', '', 'Zpět'))]);
+      [btn('plain bad', () => { sh.click(); report({ seed: c!.seed, land: l.id }, false, 0); lose(); c = loadCamp(); shut(); play(); }, 'Vzdát'), btn('go', () => { sh.click(); shut(); }, h('span', '', 'Zpět'))]);
   };
   const pick = (i: number, face = false): void => {
     sel = i;
@@ -219,7 +222,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   const options = (): void => {
     if (!c) return;
     let sureT = false;
-    const end = btn('plain bad', () => { sh.click(); if (!sureT) { sureT = true; end.textContent = 'Opravdu začít znovu? Klepni ještě jednou'; return; } dropCamp(); shut(); restart(); }, 'Vzdát dobývání a začít nové');
+    const end = btn('plain bad', () => { sh.click(); if (!sureT) { sureT = true; end.textContent = 'Opravdu začít znovu? Klepni ještě jednou'; return; } lose(); dropCamp(); shut(); restart(); }, 'Vzdát dobývání a začít nové');
     ask('Nastavení dobývání', h('div', 'opts', seg('Obtížnost', DIFFS.map((q, i) => ({ v: i, name: q.name })), () => c!.diff, v => { c!.diff = v; keepCamp(c!); }, v => 'Platí od příští bitvy. ' + DIFFS[v].desc), end), [btn('go', () => { sh.click(); shut(); if (!show.length) pick(sel); }, h('span', '', 'Hotovo'))], 'b-own');
   };
   const reward = (): void => {
@@ -232,7 +235,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   /* ───────────── Moves of both sides ───────────── */
 
   /** Owners as they were before all this happened. */
-  const before = (d: readonly Deed[]): number[] => { const v = c!.lands.map(l => l.own); for (const q of [...d].reverse()) if (q.k === 'padl') for (const i of q.all ?? []) v[i] = q.by; else if (q.k === 'zabral' || q.k === 'vzal') v[q.land] = q.to ?? -1; return v; };
+  const before = (d: readonly Deed[]): number[] => { const v = c!.lands.map(l => l.own); for (const q of [...d].reverse()) if (q.k === 'padl') for (const i of q.all ?? []) v[i] = q.by; else if (q.k === 'konec') for (const i of q.all ?? []) v[i] = -1; else if (q.k === 'zabral' || q.k === 'vzal') v[q.land] = q.to ?? -1; return v; };
   /** First the result of the battle, then the reward, then what rivals did. */
   const play = (): void => {
     if (!c) return;
@@ -249,14 +252,14 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   };
   const step = (q: Deed): void => {
     const R = c!.who[q.by].race, l = c!.lands[q.land], me = q.by === 0, lost = q.k === 'vzal' && q.to === 0, at = q.to !== undefined && q.to >= 0 ? TO[c!.who[q.to].race] : '';
-    const t = me ? (q.k === 'vzal' ? 'Dobyl jsi území' : q.k === 'ubranil' ? 'Ubránil jsi území' : 'Útok se nepovedl') : lost ? TOOK_ME[R] : q.k === 'vzal' || q.k === 'neuspel' ? DID[q.k][R] + ' ' + at : DID[q.k as 'padl'][R];
-    feed.append(h('div', 'nw' + (q.k === 'utoci' || lost || (me && q.k === 'neuspel') ? ' zle' : ''), dot(q.by), h('span', '', h('b', '', t), h('span', '', q.k === 'padl' ? 'Zbylá území zůstala bez pána' : l.name))));
+    const t = me ? (q.k === 'konec' ? 'Planeta je tvoje' : q.k === 'vzal' ? 'Dobyl jsi území' : q.k === 'ubranil' ? 'Ubránil jsi území' : 'Útok se nepovedl') : lost ? TOOK_ME[R] : q.k === 'vzal' || q.k === 'neuspel' ? DID[q.k][R] + ' ' + at : DID[q.k as 'padl'][R];
+    feed.append(h('div', 'nw' + (q.k === 'utoci' || lost || (me && q.k === 'neuspel') ? ' zle' : ''), dot(q.by), h('span', '', h('b', '', t), h('span', '', q.k === 'padl' ? 'Zbylá území zůstala bez pána' : q.k === 'konec' ? 'Zbytek se vzdal bez boje' : l.name))));
     while (feed.children.length > 3) feed.firstElementChild!.remove();
     g?.face(q.land);
     if (q.from !== q.land) arcs.push({ a: q.from, b: q.land, t: 0, hex: COLORS[c!.who[q.by].color].hex, hit: q.k !== 'neuspel' });
     if (q.k === 'utoci' || lost) sh.sound('poplach', 0.8); else if (me || q.k === 'padl') sh.sound(q.k === 'neuspel' ? 'stitdolu' : 'povyseni', 0.7, q.k === 'neuspel' ? 0.7 : 0.9); else sh.sound('start', 0.3, 1.8);
   };
-  const land2 = (q: Deed): void => { if (!view) return; if (q.k === 'padl') for (const i of q.all ?? []) view[i] = -1; else if (q.k === 'zabral' || q.k === 'vzal') view[q.land] = q.by; };
+  const land2 = (q: Deed): void => { if (!view) return; if (q.k === 'padl' || q.k === 'konec') for (const i of q.all ?? []) view[i] = q.k === 'padl' ? -1 : 0; else if (q.k === 'zabral' || q.k === 'vzal') view[q.land] = q.by; };
   const skip = (): void => { for (const s of show) { if (s.t === 0) step(s.d); land2(s.d); } arcs = []; show = []; then(); };
   /** All seen: the player is on the move. */
   const done = (i = -1): void => {
@@ -275,6 +278,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   ov.addEventListener('pointerdown', e => { ov.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) moved = 0; lt = e.timeStamp; pinch = 0; g?.hold(); idle = 0; });
   ov.addEventListener('pointermove', e => {
     const q = P.get(e.pointerId);
+    if (g && !P.size && e.pointerType === 'mouse') { const r = ov.getBoundingClientRect(); g.hover = young || show.length || c?.fight || c?.done ? -1 : g.pick(e.clientX - r.left, e.clientY - r.top, r.width, r.height); ov.style.cursor = g.hover >= 0 ? 'pointer' : ''; }
     if (!q || !g) return;
     const dx = e.clientX - q.x, dy = e.clientY - q.y;
     q.x = e.clientX; q.y = e.clientY;
@@ -293,6 +297,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     if (i !== sel) sh.click();
     pick(i);
   };
+  ov.addEventListener('pointerleave', () => { if (g) g.hover = -1; });
   ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
   ov.addEventListener('wheel', e => { e.preventDefault(); if (g) zoom(g.zoom * Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
   const key = (e: KeyboardEvent): void => {
@@ -356,8 +361,12 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       const s = show[0], was = s.t;
       if (was === 0) step(s.d);
       s.t += dt;
-      if (was < 0.95 && s.t >= 0.95) { land2(s.d); head(); paint(); }
-      if (s.t > STEP) { show.shift(); if (!show.length) then(); }
+      if (s.d.k === 'konec') {
+        // A wave of his colour runs over the whole planet.
+        const a = s.d.all ?? [], n = (t: number): number => Math.max(0, Math.min(a.length, Math.ceil(((t - 0.4) / 2.2) * a.length)));
+        if (n(s.t) > n(was)) { for (let i = n(was); i < n(s.t); i++) view![a[i]] = 0; head(); paint(); if (n(was) % 4 === 0) sh.sound('hotovo', 0.35, 0.7 + s.t * 0.25); }
+      } else if (was < 0.95 && s.t >= 0.95) { land2(s.d); head(); paint(); }
+      if (s.t > (s.d.k === 'konec' ? 3.4 : STEP)) { show.shift(); if (!show.length) then(); }
     }
     for (const a of arcs) a.t += dt;
     arcs = arcs.filter(a => a.t < STEP - 0.1);

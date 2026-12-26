@@ -86,10 +86,10 @@ class App implements Shell {
   }
   /** Once after a big update, for those who have played before. */
   private news(): void {
-    const k = 'vyhen.novinky', now = '7', before = store.get('vyhen.nastaveni') !== null;
-    if (store.get(k) === now) return;
+    const k = 'vyhen.novinky', now = '8', seen = store.get(k), before = store.get('vyhen.nastaveni') !== null;
+    if (seen === now) return;
     store.set(k, now);
-    if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }));
+    if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }, seen));
   }
   private link(): void {
     const app = this;
@@ -288,6 +288,7 @@ class App implements Shell {
         await this.saved();
         return same(this.found?.tour) ? 'sam' : same(this.pair.savedTour()) ? 'dva' : '';
       },
+      forget: how => { if (how === 'sam') this.cloud.drop(); else this.pair.dropSave(); },
     }, back);
     this.globe = q.frame;
     return () => { this.globe = null; q.off(); };
@@ -314,6 +315,7 @@ class App implements Shell {
     this.closePanel();
     this.ui.replaceChildren();
     this.mount(new Session(w, me, src), false);
+    if (w.cfg.tour && w.tick < 5) this.match!.hud.brief();
   }
   /** Put a session on screen. With `keep` the view, selection and groups stay as they were. */
   private mount(s: Session, keep: boolean): void {
@@ -421,7 +423,7 @@ class App implements Shell {
     this.wonTeam = team;
     // Every battle that was really fought opens one more direction.
     const w = m.s.w, race = m.s.p.race, a = next(race, S.dirs);
-    this.opened = a && (w.cfg.mode === 'preziti' ? (w.horde?.wave ?? 0) >= 5 : w.tick > 180 * TPS) ? a : null;
+    this.opened = a && (w.cfg.mode === 'preziti' ? (w.cfg.hold ? w.tick > 180 * TPS : (w.horde?.wave ?? 0) >= 5) : w.tick > 180 * TPS) ? a : null;
     if (this.opened) { S.dirs = [...S.dirs, this.opened.key]; S.fresh = this.opened.key; save(); }
     setTimeout(() => { if (this.match === m) this.finish(); }, 2600);
   }
@@ -449,7 +451,7 @@ class App implements Shell {
 
   private head(w: World, me: number): SaveHead {
     const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
-    return { v: RULES, t: Date.now(), me, h: this.match?.s.hist, tour: w.cfg.tour, title: w.cfg.tour ? w.cfg.tour.name : surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    return { v: RULES, t: Date.now(), me, h: this.match?.s.hist, tour: w.cfg.tour, title: w.cfg.tour ? 'Dobývání planety' : surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: (w.cfg.tour?.name ?? BIOME_NAMES[w.cfg.map.biome]) + ', ' + clock(w.tick / TPS) };
   }
   private writing: Promise<void> = Promise.resolve();
   /** `asked`: the player wants to leave, so even a battle that has just begun is kept. */

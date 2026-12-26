@@ -17,5 +17,5 @@ export function battleCfg(c: Camp, l: Land, me: Side, mate?: Side): MatchCfg {
     if (i || (mate && mate.color === col)) col = [f.color, 1, 9, 5, 2, 8, 6].find(q => q !== me.color && q !== mate?.color && (!i || q !== slots[slots.length - 1].color))!;
     slots.push({ kind: 'ai', team: 1, name: i ? 'Posily' : NAMES[Math.min(2, Math.floor((f.stars - 1) / 2))], color: col, diff: f.diff, style: (l.seed + i) % 4, spawn: two ? 2 + i : 1, race: f.race, gift: f.foe });
   }
-  return { map, slots, mode: hold ? 'preziti' : 'bitva', metal: f.metal, cap: 400, fog: true, diff: f.diff, events: true, twist: f.twist || undefined, tour: { seed: c.seed, land: l.id, name: l.name }, foe: hold ? f.race : undefined, hold: hold ? f.hold : undefined, from: hold ? f.from : undefined };
+  return { map, slots, mode: hold ? 'preziti' : 'bitva', metal: f.metal, cap: 400, fog: true, diff: f.diff, events: true, clash: f.kind === 'srazka' || undefined, twist: f.twist || undefined, tour: { seed: c.seed, land: l.id, name: l.name }, foe: hold ? f.race : undefined, hold: hold ? f.hold : undefined, from: hold ? f.from : undefined };
 }

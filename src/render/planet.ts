@@ -22,7 +22,7 @@ void main(){ vec3 d=normalize(uZ+uX*vU.x+uY*vU.y), ct=d; int b=0; float m=-2.; f
   else if(b==2){ c=mix(vec3(.74,.72,.68),vec3(.95,.93,.88),f); c*=1.-.16*smoothstep(.05,.0,abs(vn(p*5.)-.5)); w=wet; c=mix(c,vec3(.24,.50,.58),w); h=mix(h*.5,.24,w); }
   else if(b==3){ c=mix(vec3(.66,.78,.88),vec3(.96,.98,1.),smoothstep(.25,.7,n+f*.2)); c=mix(c,vec3(.36,.44,.52),smoothstep(.52,.78,r)*.8); w=wet; c=mix(c,vec3(.13,.29,.42),w*.85); h=mix(h,.24,w); }
   else if(b==4){ c=mix(vec3(.10,.24,.09),vec3(.33,.46,.14),smoothstep(.3,.75,f*.6+g*.5)); c=mix(c,vec3(.36,.29,.20),smoothstep(.52,.75,r)); w=smoothstep(.42,.40,n); c=mix(c,vec3(.07,.26,.30),w); h=mix(h+f*.12,.26,w); }
-  else if(b==5){ vec3 q=p*9., tu=normalize(cross(vec3(.13,1.,.21),ct)), tv=cross(ct,tu); vec2 u=vec2(dot(q,tu*.86+tv*.5),dot(q,tv*.86-tu*.5)); vec2 k=abs(fract(u)-.5); float st=smoothstep(.40,.46,max(k.x,k.y)), bl=h3(ivec3(floor(u.x),floor(u.y),3)); c=mix(vec3(.30,.29,.28)*(.65+.6*bl),vec3(.16,.15,.15),st); c=mix(c,vec3(.42,.35,.27),smoothstep(.5,.72,n+.1)); e=(1.-st)*step(.55,bl)*step(.35,vn(q*4.))*.42; h=.3+bl*.32*(1.-st); w=smoothstep(.39,.37,n); c=mix(c,vec3(.12,.22,.24),w); e*=1.-w; h=mix(h,.26,w); }
+  else if(b==5){ vec3 q=p*9., tu=normalize(cross(vec3(.13,1.,.21),ct)), tv=cross(ct,tu); vec2 u=vec2(dot(q,tu*.86+tv*.5),dot(q,tv*.86-tu*.5)); vec2 k=abs(fract(u)-.5); float st=smoothstep(.40,.46,max(k.x,k.y)), bl=h3(ivec3(floor(u.x),floor(u.y),3)); c=mix(vec3(.30,.29,.28)*(.65+.6*bl),vec3(.16,.15,.15),st); c=mix(c,vec3(.42,.35,.27),smoothstep(.5,.72,n+.1)); e=(1.-st)*step(.74,bl)*step(.45,vn(q*3.))*.34*smoothstep(.62,.40,n); h=.3+bl*.32*(1.-st); w=smoothstep(.39,.37,n); c=mix(c,vec3(.12,.22,.24),w); e*=1.-w; h=mix(h,.26,w); }
   else if(b==6){ c=mix(vec3(.28,.27,.11),vec3(.56,.52,.20),f); w=smoothstep(.50,.46,n); c=mix(c,vec3(.55,.68,.08),w); e=w*.16; h=mix(h*.7,.26,w); c=mix(c,vec3(.18,.16,.09),smoothstep(.5,.8,g)*.5*(1.-w)); }
   else { c=mix(vec3(.80,.68,.44),vec3(.40,.52,.22),smoothstep(.54,.62,n+f*.1)); w=smoothstep(.535,.52,n); float sh=smoothstep(.50,.53,n)*w; c=mix(c,mix(vec3(.05,.27,.42),vec3(.18,.62,.62),sh),w); h=mix(h,.26,w); }
   c*=.82+.36*g; if(uPass==0) o=vec4(c,h); else o=vec4(e,w,0.,1.); }`;
@@ -85,7 +85,7 @@ export class Globe {
   private vy = 0; private vp = 0; private goal: { y: number; p: number } | null = null;
   /** Middle of the free part of the screen, in clip space, and how much of the height the disc takes. */
   sx = 0; sy = 0; fit = 0.8;
-  sel = -1;
+  sel = -1; hover = -1;
   private gl: WebGL2RenderingContext;
   private land: { p: WebGLProgram; vao: WebGLVertexArrayObject; n: number }; private town: { p: WebGLProgram; vao: WebGLVertexArrayObject; b: WebGLBuffer; n: number }; private sky: WebGLProgram;
   private tex: WebGLTexture; private etex: WebGLTexture;
@@ -174,7 +174,12 @@ export class Globe {
       };
       const s = i * 1.7, big = q.capital, R = (k: number): number => ((Math.sin(s * 13.7 + k * 78.2) * 43758.5) % 1 + 1) % 1;
       const dark: V3 = [0.32, 0.31, 0.32], K = big ? 1.55 : 0.72, spot = big ? [[0, 0]] : [[(R(1) - 0.5) * 0.1, (R(2) - 0.5) * 0.1]], [ox, oy] = spot[0];
-      if (big) post(0, 0, 0.128, 0.118, -0.004, 0.012, q.race === 2 ? 6 : 14, [0.42, 0.41, 0.4], 0, 0.3);
+      if (big) {
+        // A walled city: ramp, a ring of light in the colour of its people, and houses along the wall.
+        const n = q.race === 2 ? 6 : q.race === 3 ? 8 : 16, stone: V3 = q.race === 1 ? [0.62, 0.45, 0.24] : q.race === 2 ? [0.36, 0.38, 0.48] : q.race === 3 ? [0.40, 0.30, 0.24] : [0.40, 0.40, 0.41];
+        post(0, 0, 0.142, 0.126, -0.006, 0.010, n, stone.map(v => v * 0.72) as unknown as V3, 0, 0.3); post(0, 0, 0.124, 0.121, 0.010, 0.0145, n, own, 0.55, 0.3); post(0, 0, 0.115, 0.113, 0.0145, 0.018, n, stone, 0, 0.3);
+        for (let k = 0; k < 13; k++) { const a = (k / 13) * 6.283 + s, r = 0.098, w = 0.007 + 0.004 * R(k), t = 0.012 + 0.020 * R(k + 20); post(Math.cos(a) * r, Math.sin(a) * r, w, w * (q.race === 2 ? 0.6 : 0.9), 0.018, 0.018 + t, q.race === 1 ? 7 : 4, R(k + 40) < 0.4 ? own : stone.map(v => v * 1.15) as unknown as V3, 0, a + 0.785); post(Math.cos(a) * r, Math.sin(a) * r, w * 0.55, w * 0.4, 0.018 + t, 0.0215 + t, 4, [1, 0.78, 0.42], 0.8, a); }
+      }
       if (q.race === 0) {
         post(ox, oy, 0.040 * K, 0.034 * K, 0, 0.040 * K, 4, own, 0, 0.785 + s); post(ox, oy, 0.026 * K, 0.018 * K, 0.040 * K, 0.066 * K, 4, own, 0, 0.785 + s); post(ox, oy, 0.013 * K, 0.0, 0.066 * K, 0.1 * K, 4, [1, 0.6, 0.2], 0.7, s);
         for (let k = 0; k < (big ? 5 : 2); k++) { const a = s + (k / (big ? 5 : 2)) * 6.28, r = 0.058 * K; post(ox + Math.cos(a) * r, oy + Math.sin(a) * r, 0.009 * K, 0.007 * K, 0, (0.05 + 0.03 * R(k)) * K, 7, dark); post(ox + Math.cos(a) * r, oy + Math.sin(a) * r, 0.0075 * K, 0.006 * K, (0.05 + 0.03 * R(k)) * K, (0.054 + 0.03 * R(k)) * K, 7, [1, 0.45, 0.12], 1); }
@@ -247,7 +252,7 @@ export class Globe {
     this.time += dt;
     if (this.goal) { const k = 1 - Math.exp(-dt * 5.5), g = this.goal; this.yaw += (g.y - this.yaw) * k; this.pitch += (g.p - this.pitch) * k; if (Math.abs(g.y - this.yaw) + Math.abs(g.p - this.pitch) < 0.002) this.goal = null; }
     else { const f = Math.exp(-dt * 2.6); this.yaw += (this.vy + spin) * dt; this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch + this.vp * dt)); this.vy *= f; this.vp *= f; }
-    for (let i = 0; i < N; i++) { const t = i === this.sel ? 1 : 0; this.lift[i] += (t - this.lift[i]) * Math.min(1, dt * 11); }
+    for (let i = 0; i < N; i++) { const t = i === this.sel ? 1 : i === this.hover ? 0.4 : 0; this.lift[i] += (t - this.lift[i]) * Math.min(1, dt * 11); }
     const V = [this.dist, this.focal, W / Math.max(1, H), 0], m = this.mat();
     gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);

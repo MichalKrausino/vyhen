@@ -1,4 +1,5 @@
 // In-game interface. Refreshes about ten times a second; every change of the game goes through Control or Session.send.
+import { TWISTS } from '../camp/camp.js';
 import { COLORS, css } from '../render/looks.js';
 import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, TPS } from '../sim/defs.js';
@@ -68,6 +69,8 @@ export class Hud {
   private strip = h('div', 'strip'); private bar = h('div', 'bar'); private dock: HTMLElement;
   private tip = h('div', 'tip');
   private tipFor: Card | null = null; private tipT = 0; private tipTouch = false;
+  /** Clash: what is left of both armies, growing from the middle. */
+  private duel = h('div', 'duel'); private dA = h('span', 'fill'); private dB = h('span', 'fill'); private dLow = 0;
   private wave = h('div', 'wave'); private wT = h('b'); private wN = h('span', 'w-name'); private wH = h('span', 'w-hint'); private wB: HTMLButtonElement;
   private boss = h('div', 'boss'); private bN = h('span'); private bF = h('span', 'fill');
   private rectE = h('div', 'rect'); private heldE = h('div', 'held'); private cntE = h('div', 'cnt');
@@ -145,7 +148,10 @@ export class Hud {
     this.newsE.setAttribute('aria-live', 'polite');
     this.tip.hidden = true;
     this.rectE.hidden = this.heldE.hidden = true;
-    this.mid.append(this.wave, this.boss, this.newsE);
+    this.duel.append(h('span', '', 'Tvoje armáda'), h('span', 'meter ja', this.dA), h('span', 'meter on', this.dB), h('span', '', 'Soupeř'));
+    this.duel.hidden = !s.w.clash;
+    { const w = s.w, his = w.players.find(q => q.team !== s.team); this.dA.style.background = css(COLORS[s.p.color].hex); if (his) this.dB.style.background = css(COLORS[his.color].hex); }
+    this.mid.append(this.duel, this.wave, this.boss, this.newsE);
     // Upright phones: the side buttons start below whatever hangs at the top.
     new ResizeObserver(() => { let b = 0; for (const c of this.mid.children) if (c !== this.newsE) b = Math.max(b, (c as HTMLElement).offsetTop + (c as HTMLElement).offsetHeight); this.root.style.setProperty('--mid', b + 'px'); }).observe(this.mid);
     this.root.append(top, this.mid, this.left, h('div', 'rcol', this.pickB, this.right), h('div', 'foot', mm, this.dock), this.tip, this.rectE, this.lasoE, this.cntE, this.heldE);
@@ -217,6 +223,7 @@ export class Hud {
     this.groups();
     this.powers();
     if (this.foes) this.waves();
+    this.armies();
     this.giants();
     const st = this.stateKey();
     if (st !== this.state) { this.state = st; this.build(); }
@@ -256,6 +263,13 @@ export class Hud {
     this.list.push({ el: go, t: now, key, text, x: pos?.x ?? 0, y: pos?.y ?? 0 });
     const most = innerHeight < 480 || innerWidth < 700 ? 2 : 3;
     while (this.list.length > most) this.list.shift()!.el.remove();
+  }
+  /** What is special about this battle of the conquest. */
+  brief(): void {
+    const c = this.s.w.cfg;
+    if (c.hold) this.news('info', 'Vydrž ' + plural(c.hold, 'vlnu', 'vlny', 'vln') + ' a území je zachráněné.', undefined, 'ukol');
+    else if (!c.map.ore) this.news('info', 'Ruda tu není. Kdo přijde o armádu, ustoupí.', undefined, 'ukol');
+    if (c.twist) this.news('pozor', TWISTS[c.twist].name + '. ' + TWISTS[c.twist].desc, undefined, 'zvlast');
   }
   jumpAlert(): void { if (this.alert) this.rig.jump(this.alert.x, this.alert.y); }
 
@@ -310,7 +324,7 @@ export class Hud {
           else if (e.a === 0 && mine && w.tick > 40) this.news('dobre', nm + ' je zpátky.', at, 'velitel' + e.o);
           break;
         }
-        case EK.Wave: this.news('pozor', 'Vlna ' + e.a + ': ' + WAVES[e.b].name + '. Útočí ' + RACES[e.id].name + '.', undefined, 'vlna'); break;
+        case EK.Wave: this.news('pozor', 'Vlna ' + (w.cfg.hold ? e.a - (w.cfg.from ?? 1) + 1 : e.a) + ': ' + WAVES[e.b].name + '. Útočí ' + RACES[e.id].name + '.', undefined, 'vlna'); break;
         case EK.Launch: {
           const foe = w.players[e.o].team !== T, sec = Math.round(e.a / TPS);
           this.news(foe ? 'zle' : 'info', foe ? 'Soupeř odpálil Moranu. Dopad za ' + sec + ' s.' : 'Morana letí. Dopad za ' + sec + ' s.', { x: e.x2, y: e.y2 }, 'morana' + w.tick);
@@ -426,14 +440,30 @@ export class Hud {
   private waves(): void {
     const hd = this.s.w.horde;
     if (!hd) return;
-    const left = Math.max(0, (hd.next - this.s.w.tick) / TPS), [n, of] = waveNo(this.s.w, hd), k = WAVES[hd.kind], bonus = early(hd.next - this.s.w.tick, hd.wave);
-    put(this.wN, 'Vlna ' + n + (of ? ' z ' + of : '') + ' · ' + k.name + ' · ' + RACES[hd.race].name);
+    const left = Math.max(0, (hd.next - this.s.w.tick) / TPS), [was, of] = waveNo(this.s.w, hd), last = of > 0 && was >= of, k = WAVES[hd.kind], bonus = early(hd.next - this.s.w.tick, hd.wave);
+    this.wB.hidden = last || left <= 4 || hd.queue.length > 0;
+    if (last) {
+      put(this.wN, 'Poslední vlna');
+      put(this.wT, clock(Math.max(0, (hd.next - this.s.w.tick) / TPS + 45)));
+      put(this.wH, 'Znič, co z ní zbývá, nebo vydrž do konce odpočtu.');
+      return;
+    }
+    put(this.wN, 'Vlna ' + (was + 1) + (of ? ' z ' + of : '') + ' · ' + k.name + ' · ' + RACES[hd.race].name);
     put(this.wT, clock(left));
     put(this.wH, advice(hd));
     flag(this.wave, 'near', left < 12);
-    const can = left > 4 && !hd.queue.length;
-    this.wB.hidden = !can;
     put(this.wB, 'Zavolat hned, +' + num(bonus) + '\u00a0kovu');
+  }
+  private armies(): void {
+    const q = this.s.w.clash;
+    if (!q || !q.top[0]) return;
+    const me = this.s.team, he = 1 - me, part = (t: number): string => `scaleX(${Math.min(1, q.now[t] / Math.max(1, q.top[t])).toFixed(3)})`;
+    this.dA.style.transform = part(me);
+    this.dB.style.transform = part(he);
+    flag(this.duel, 'zle', q.low[me] > 0);
+    const low = q.low[me] ? 1 : q.low[he] ? 2 : 0;
+    if (low !== this.dLow && low) this.news(low === 1 ? 'zle' : 'dobre', low === 1 ? 'Z tvé armády skoro nic nezbylo. Za chvíli ustoupí.' : 'Soupeřova armáda je rozbitá. Ustupuje.', undefined, 'armady');
+    this.dLow = low;
   }
   /** Health of the enemy giant that matters most right now. */
   private giants(): void {
