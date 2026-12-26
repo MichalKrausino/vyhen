@@ -64,7 +64,7 @@ export const WAVES: readonly WaveKind[] = [
     [['klistek', 4, 1], ['larva', 1, 1], ['saranc', 1, 6], ['stonozka', 1, 13]],
     [['opal', 3, 1], ['jiskra', 2, 1], ['onyx', 1, 13]],
     [['retezak', 3, 1], ['krysa', 2, 1], ['pila', 1, 13]],
-  ], own: { 2: 'Čepele, které skočí rovnou k cíli. Drž obranu pohromadě.', 3: 'Řetězy a pily, které se ženou ke zdi. Odstřel je dřív, než dojedou.' } },
+  ], own: { 1: 'Nafouklá klíšťata, která vybuchnou. Odstřel je dřív, než dolezou ke zdi.', 2: 'Čepele, které skočí rovnou k cíli. Drž obranu pohromadě.', 3: 'Řetězy a pily, které se ženou ke zdi. Odstřel je dřív, než dojedou.' } },
   { name: 'Lovci', hint: 'Rychlá kola a lasery. Drž pohromadě a nenech se obejít.', from: 12, mix: [
     [['rosomak', 4, 1], ['kobra', 2, 1], ['kudlanka', 1, 17], ['namraza', 0.8, 14]],
     [['stonozka', 4, 1], ['sklipkan', 2, 1], ['ovad', 1, 14]],

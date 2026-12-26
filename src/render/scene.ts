@@ -364,7 +364,8 @@ export class Scene {
       const f = e.fold > 0 ? Math.max(0, 1 - e.fold / (FOLD * TPS)) : e.build, q = 1 - (1 - f) * (1 - f), sh = 1 + 0.025 * Math.sin(this.time * 31 + v.ph);
       stretch(R, (0.42 + 0.58 * Math.min(1, q * 1.5)) * sh, (0.1 + 0.9 * q) * (2 - sh));
     } else if (e.fat > 0) stretch(R, 1 + e.fat * 0.4, 1 + e.fat * 0.5);
-    const dmg = e.hp < e.hpm * 0.72 && e.build >= 1 ? 1 - e.hp / (e.hpm * 0.72) : 0;
+    // The raised have little strength from the start: that is no reason to be black.
+    const dmg = e.hp < e.hpm * 0.72 && e.build >= 1 ? (1 - e.hp / (e.hpm * 0.72)) * (e.ebb > 0 ? 0.35 : 1) : 0;
     const cut = e.build < 1 && race !== 1 && (race !== 3 || d.wall) ? h + 0.05 + (d.tall * 1.12) * e.build : 1000, seed = (e.id * 0.618) % 1;
     let heat = v.heat;
     if (e.morph >= 0 || ((race === 1 || race === 3) && e.build < 1)) heat = Math.max(heat, 0.16 + 0.1 * Math.sin(this.time * 5));

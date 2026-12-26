@@ -375,7 +375,7 @@ void main(){
   // Frozen: rime on everything that faces up, blue shade elsewhere.
   else if((st&32)!=0){ float ice=clamp(deck*.55+.3+(g2.a-.5)*1.5+(g.b-.5)*.6,0.,1.); c=mix(c,vec3(.66,.8,.92),ice*.62); rough=mix(rough,.28,ice); metal*=1.-ice*.7; em*=.4; }
   c*=c;
-  float dmg=fS.z, hole=0.; if(dmg>=.02){ hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,vec3(.012),hole*.9); }
+  float dmg=fS.z, hole=0.; if(dmg>=.02){ hole=smoothstep(1.02-dmg*.62,1.12-dmg*.55,g.b*.55+g2.b*.35+g2.a*.35); c=mix(c,rc==3&&tm!=10?mix(vec3(.05,.018,.008),vec3(.12,.045,.016),g.a):vec3(.012),hole*.88); }
   // Machines fill the screen in a big battle, so their light is the dearest part of the picture: no powers, gloss only in the sun.
   float ao=vA*(vA*.35+.65), nl=max(dot(n,uSun),0.), sun=nl>0.?nl*shade(vW,n):0., nr=dot(n,v), nv=max(nr,.05), fr=1.-nv, f2=fr*fr, ry=2.*nr*n.y-v.y;
   vec3 f0=mix(vec3(.04),c,metal), S=uSunC*(sun*vF.z);

@@ -37,7 +37,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     ],
   });
   u('pohrebak', 'Pohřebák', 'Křísí padlé stroje', 'Drž ho za armádou. Vraky kolem sebe postaví zpátky na kola, vlastní i nepřátelské. Mají necelou polovinu síly a za chvíli se rozpadnou.', {
-    cost: 160, time: 11, hp: 420, pop: 1.5, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.1, raise: { r: 7.5, every: 2.8, n: 1 },
+    cost: 160, time: 11, hp: 420, pop: 1.5, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.1, raise: { r: 7.5, every: 3.4, n: 1 },
   });
   u('tahac', 'Tahač', 'Veze stavbu', 'Na korbě má složenou stavbu. Dojede na místo, rozloží ji a zmizí.', {
     cost: 60, time: 4, hp: 520, arm: Arm.Heavy, pop: 0, speed: 3.5, turn: 3.6, r: 0.78, vision: 7, tall: 1.4, hidden: true,
