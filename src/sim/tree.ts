@@ -32,7 +32,7 @@ add('baterie', 'Dělostřelecké postavení', 'Odemkne Dělostřeleckou baterii 
 add('zamerovac', 'Zaměřovací počítač', 'Věže dostřelí o 18 % dál.', [], m => { m.rT *= 1.18; });
 add('zelezobeton', 'Železobeton', 'Stavby a věže vydrží o 35 % víc.', [], m => { m.hpB *= 1.35; });
 add('linky', 'Montážní linky', 'Továrny vyrábějí o 40 % rychleji.', [], m => { m.prod *= 1.4; });
-add('vrtani', 'Hluboké vrty', 'Doly vynášejí o 30 % víc kovu.', [], m => { m.ore *= 1.3; });
+add('vrtani', 'Hluboké vrty', 'Doly vynášejí o 20 % víc kovu.', [], m => { m.ore *= 1.2; });
 add('sber', 'Sběrači šrotu', 'Vraky dají dvojnásobek kovu a část ceny zničeného stroje dostaneš hned.', [], m => { m.scrap *= 2; m.loot += 0.12; });
 add('letskola', 'Letecká akademie', 'Letadla mají o 18 % silnější zbraně i trup.', [], m => { m.hpA *= 1.18; m.dmgA *= 1.18; });
 add('forsaz', 'Přídavné spalování', 'Letadla létají o 22 % rychleji, takže útočí častěji.', [], m => { m.spdA *= 1.22; });
@@ -41,7 +41,7 @@ add('lodocel', 'Lodní ocel', 'Lodě a vznášedla vydrží o 25 % víc.', [], m
 /* The Swarm */
 add('chitin', 'Dvojitý chitin', 'Pozemní druhy vydrží o 18 % víc.', [], m => { m.hpV *= 1.18; });
 add('kusadla', 'Ostrá kusadla', 'Kousnutí, klepeta i rohy zraní o 24 % víc.', [], m => { m.dmg[Dmg.Bite] *= 1.24; });
-add('leptadlo', 'Hustší žíravina', 'Kyselina zraní o 18 % víc a louže vydrží dvakrát déle.', [], m => { m.dmg[Dmg.Acid] *= 1.18; m.pool *= 2; });
+add('leptadlo', 'Hustší žíravina', 'Kyselina zraní o desetinu víc a louže vydrží o 60 % déle.', [], m => { m.dmg[Dmg.Acid] *= 1.1; m.pool *= 1.6; });
 add('feromony', 'Feromony', 'Pozemní druhy běhají o 18 % rychleji.', [], m => { m.spd *= 1.18; });
 add('hojivost', 'Hojivá krev', 'Všechno, co zrovna nebojuje, se samo hojí.', [], m => { m.regen = true; });
 add('zravost', 'Žravost', 'Z vraků má Roj dvojnásobek kovu a zahojí se o ně dvakrát víc.', [], m => { m.glut *= 2; });
@@ -118,26 +118,26 @@ function path(race: number, key: string, name: string, motto: string, plus: stri
 }
 
 path(0, 'ocel', 'Ocel', 'Těžké tanky v první řadě', 'Nejodolnější armáda. Přímý střet skoro vždycky ustojí.', 'Je pomalá a drahá. Nájezdům na doly nestačí.', {
-  open: ['kovadlina'], text: 'Hned dostaneš těžký tank Kovadlina a pozemní stroje vydrží o 8 % víc.', mod: m => { m.hpV *= 1.08; },
+  open: ['kovadlina'], text: 'Hned dostaneš těžký tank Kovadlina a pozemní stroje vydrží o pětinu víc.', mod: m => { m.hpV *= 1.2; },
 }, [['prubojnik', 'salamandr', 'kobra'], ['pancir', 'tvrdokov', 'polni', 'motor', 'veterani'], ['buldok', 'golem', 'pavouk'], ['triglav', 'svarog']]);
 path(0, 'prumysl', 'Průmysl', 'Víc kovu než kdokoli jiný', 'Doly vynášejí víc a stroje sypeš po desítkách.', 'Jednotlivé stroje moc nevydrží a začátek je slabší.', {
-  open: ['bagr', 'blecha'], text: 'Doly vynášejí o 20 % víc. Odemkne Blechy a Bagr, který staví třikrát rychleji.', mod: m => { m.ore *= 1.2; },
+  open: ['bagr', 'blecha'], text: 'Doly vynášejí o 10 % víc. Odemkne Blechy a Bagr, který staví třikrát rychleji.', mod: m => { m.ore *= 1.1; },
 }, [['rosomak', 'petarda', 'namraza'], ['tavirna', 'linky', 'vrtani', 'sber'], ['ul', 'kudlanka', 'golem'], ['jaga', 'veles', 'krtek']]);
 path(0, 'nebe', 'Nebe', 'Útok shora', 'Letadla přeletí hory, vodu i zdi a udeří, kam si vybereš.', 'Dobrá protiletadlová obrana je sestřelí po desítkách.', {
-  open: ['letiste', 'vazka', 'sokol'], text: 'Odemkne Letiště, vrtulník Vážka a stíhač Sokol. Letadla vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
+  open: ['letiste', 'vazka', 'sokol'], text: 'Odemkne Letiště, vrtulník Vážka a stíhač Sokol. Letadla vydrží o čtvrtinu víc.', mod: m => { m.hpA *= 1.25; },
 }, [['krkavec', 'srsen', 'lisaj'], ['letskola', 'forsaz', 'pozorovatelny'], ['cmelak', 'sup'], ['perun', 'stribog']]);
 path(0, 'palba', 'Palba', 'Zničit soupeře dřív, než dojede', 'Dělostřelectvo a rakety dostřelí ze všech nejdál.', 'Zblízka se neubrání, potřebuje krytí.', {
-  open: ['hmozdir'], text: 'Odemkne Hmoždíř a dělostřelectvo dostřelí o 8 % dál.', mod: m => { m.rA *= 1.08; },
+  open: ['hmozdir'], text: 'Odemkne Hmoždíř. Dělostřelectvo dostřelí o 12 % dál a granáty zraní taky o 12 % víc.', mod: m => { m.rA *= 1.12; m.dmg[Dmg.HE] *= 1.12; },
 }, [['perlik', 'rejnok', 'ostnac'], ['baterie', 'dalka2', 'nabijece'], ['hrom', 'ul', 'sup'], ['radegast', 'morana']]);
 path(0, 'pevnost', 'Pevnost', 'Základna, o kterou si soupeř vyláme zuby', 'Věže, štíty a miny drží území samy a nestojí místo v armádě.', 'Dobývá pomalu, vyhrává trpělivostí.', {
-  open: ['opravna', 'rotak', 'plamen', 'dvojdelo', 'prurazna', 'raketova', 'zed', 'brana'], text: 'Věže můžeš hned povyšovat, stojí o čtvrtinu míň a všechny stavby vydrží o 15 % víc.', mod: m => { m.hpB *= 1.15; m.costT *= 0.75; },
+  open: ['opravna', 'rotak', 'plamen', 'dvojdelo', 'prurazna', 'raketova', 'zed', 'brana'], text: 'Věže můžeš hned povyšovat, stojí o 30 % míň a všechny stavby vydrží o pětinu víc.', mod: m => { m.hpB *= 1.2; m.costT *= 0.7; },
 }, [['stitonos', 'jezek', 'ostnac'], ['kopule', 'bleskojem', 'baterie', 'zelezobeton'], ['buldok', 'hrom', 'pavouk'], ['svarog', 'slunovrat', 'krtek']]);
 path(0, 'more', 'Moře', 'Kdo má vodu, má i pobřeží', 'Lodě jsou silné, daleko střílejí a na suchu je nikdo nedožene.', 'Hluboko do vnitrozemí nedosáhnou.', {
   open: ['lodenice', 'stika', 'rejnok'], text: 'Odemkne Loděnici, hlídkový člun Štika a vznášedlo Rejnok. Co jezdí po vodě, vydrží o 15 % víc.', mod: m => { m.hpN *= 1.15; },
 }, [['jeseter', 'uhor'], ['lodocel', 'dalka2', 'nabijece'], ['sumec', 'hrom'], ['vodnik', 'radegast']], true);
 
 path(1, 'krunyr', 'Krunýř', 'Těžcí brouci v první řadě', 'Nejodolnější druhy Roje. Co se dostane až k nepříteli, to ho rozdrtí.', 'Musí na dosah. Letadla a děla je střílejí cestou.', {
-  open: ['rohac'], text: 'Hned se ti líhnou Roháči a pozemní druhy vydrží o 8 % víc.', mod: m => { m.hpV *= 1.08; },
+  open: ['rohac'], text: 'Hned se ti líhnou Roháči a pozemní druhy vydrží o 16 % víc.', mod: m => { m.hpV *= 1.16; },
 }, [['stir', 'stonozka', 'hrobarik'], ['chitin', 'kusadla', 'hojivost', 'feromony'], ['nosorozik', 'skarab'], ['san', 'kralovna']]);
 path(1, 'hejno', 'Hejno', 'Zavalit je počtem', 'Nejlevnější armáda ze všech. Mrtvé nahradíš dřív, než je soupeř spočítá.', 'Plameny, blesky a granáty ho kosí po desítkách.', {
   open: ['larva'], text: 'Odemkne Larvy, které se líhnou po šesti, a všechno se líhne o 15 % rychleji.', mod: m => { m.prod *= 1.15; },
@@ -146,42 +146,42 @@ path(1, 'kridla', 'Křídla', 'Útok ze vzduchu', 'Letci obletí hory, vodu i zd
   open: ['kridelna', 'vosa', 'komar'], text: 'Odemkne Křídelnu, Vosy a Komáry. Létající druhy vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
 }, [['svetluska', 'ovad'], ['krovky', 'povetru', 'plodnost'], ['mura', 'trubec'], ['martinac', 'kralovna']]);
 path(1, 'jed', 'Jed', 'Leptat z dálky', 'Kyselina prožere pancíř i zdi a louže drží soupeře od těla.', 'Střelci moc nevydrží a potřebují krytí.', {
-  open: ['prskavec'], text: 'Odemkne Prskavce a kyselina zraní o 10 % víc.', mod: m => { m.dmg[Dmg.Acid] *= 1.1; },
+  open: ['prskavec'], text: 'Odemkne Prskavce a louže kyseliny leptají o pětinu déle.', mod: m => { m.pool *= 1.2; },
 }, [['stir', 'sklipkan', 'klistek'], ['leptadlo', 'ostny', 'sirna'], ['skarab', 'mura'], ['martinac', 'san', 'rojnice']]);
 path(1, 'podzemi', 'Podzemí', 'Vyrazit tam, kde je nikdo nečeká', 'Podhrabou se pod útesy a čekají schovaní v zemi. Soupeř si není jistý ničím.', 'V otevřené bitvě na velké armády nestačí.', {
-  open: ['krtonozka', 'pavucinec'], text: 'Odemkne Krtonožku, která projde skálou, a Pavučinec. Vosk sahá o pětinu dál.', mod: m => { m.reach *= 1.2; },
+  open: ['krtonozka', 'pavucinec'], text: 'Odemkne Krtonožku, která projde skálou, a Pavučinec. Vosk sahá o pětinu dál a pozemní druhy vydrží o 6 % víc.', mod: m => { m.reach *= 1.2; m.hpV *= 1.06; },
 }, [['klistek', 'sklipkan', 'stonozka'], ['nory', 'zlatyvosk', 'koreny'], ['nosorozik', 'skarab'], ['san', 'rojnice']]);
 
 path(2, 'zare', 'Záře', 'Paprsek, který sílí', 'Čím déle svítí na jeden cíl, tím víc pálí. Tanky, věže i kolosové se před ním taví.', 'Na hejna levných strojů je pomalá.', {
-  open: ['topaz'], text: 'Hned dostaneš Topaz a všechny paprsky pálí o 8 % víc.', mod: m => { m.dmg[Dmg.Laser] *= 1.08; },
+  open: ['topaz'], text: 'Hned dostaneš Topaz a všechny paprsky pálí o 16 % víc.', mod: m => { m.dmg[Dmg.Laser] *= 1.16; },
 }, [['rubin', 'safir', 'malachit'], ['cistota', 'cocka', 'proudeni'], ['diamant', 'kvazar', 'obsidian'], ['hvezda', 'monolit', 'zatmeni']]);
 path(2, 'ozvena', 'Ozvěna', 'Kdo padne, ten se rozdělí', 'Armáda se drobí, ale nemizí. Z každé ztráty zůstane něco, co bojuje dál.', 'Úlomky jsou slabé a plošné zbraně je zametou.', {
-  open: ['druza'], text: 'Odemkne Drúzu, která se po zničení rozpadne na tři Střípky. Stroje rostou o 10 % rychleji.', mod: m => { m.prod *= 1.1; },
+  open: ['druza'], text: 'Odemkne Drúzu, která se po zničení rozpadne na tři Střípky. Stroje rostou o pětinu rychleji.', mod: m => { m.prod *= 1.2; },
 }, [['granat', 'onyx', 'malachit'], ['tristeni', 'zrani', 'rezonance', 'hrany'], ['obsidian', 'diamant'], ['zula', 'hvezda']]);
 path(2, 'skok', 'Skok', 'Být tam dřív, než si všimnou', 'Přeskočí obranu, udeří do zad a zmizí, než přijede pomoc.', 'V dlouhém čelním boji prohrává.', {
-  open: ['opal'], text: 'Odemkne Opál, který se přenese přímo k cíli. Pozemní stroje jsou o 6 % rychlejší.', mod: m => { m.spd *= 1.06; },
+  open: ['opal'], text: 'Odemkne Opál, který se přenese přímo k cíli. Pozemní stroje jsou o 6 % rychlejší a všechny štíty udrží o 18 % víc.', mod: m => { m.spd *= 1.06; m.guard *= 1.18; },
 }, [['onyx', 'safir', 'rubin'], ['krok', 'druhyskok', 'pamet', 'silnestity'], ['kvazar', 'diamant'], ['monolit', 'zula']]);
 path(2, 'nebesa', 'Nebesa', 'Hvězdy nad bojištěm', 'Letci se štíty přežijí první salvu a na oblohu se dostane jen málokdo.', 'Každá ztráta bolí, jsou drazí.', {
-  open: ['zenit', 'kometa'], text: 'Odemkne Zenit a Kometu. Létající stroje vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
+  open: ['zenit', 'kometa'], text: 'Odemkne Zenit a Kometu. Létající stroje vydrží o 5 % víc.', mod: m => { m.hpA *= 1.05; },
 }, [['aurora', 'bolid'], ['jiskreni', 'slunecnivitr', 'proudeni'], ['souhvezdi', 'kvazar'], ['hvezda', 'monolit']]);
 path(2, 'bazalt', 'Bazalt', 'Kámen, který se nedá prolomit', 'Stavby se štíty, které Achát dobíjí rychleji, než je soupeř stíhá prostřílet.', 'Na útok zbývá málo.', {
-  open: ['achat', 'cedic'], text: 'Odemkne Achát, který dobíjí štíty kolem sebe, a čedičovou zeď. Věže stojí o čtvrtinu míň a stavby vydrží o 15 % víc.', mod: m => { m.hpB *= 1.15; m.costT *= 0.75; },
+  open: ['achat', 'cedic'], text: 'Odemkne Achát, který dobíjí štíty kolem sebe, a čedičovou zeď. Věže stojí o pětinu míň a stavby vydrží o 10 % víc.', mod: m => { m.hpB *= 1.1; m.costT *= 0.8; },
 }, [['malachit', 'granat', 'safir'], ['silnepole', 'cocka', 'ohnisko', 'tvrdykamen'], ['obsidian', 'diamant'], ['zula', 'zatmeni', 'monolit']]);
 
 path(3, 'hrbitov', 'Hřbitov', 'Kdo padl, ten vstane', 'Každá bitva mu armádu přidává. Soupeř ho musí porazit dvakrát.', 'Bez vraků pod nohama je slabý, začátek musí ustát.', {
   open: ['kostlivec'], text: 'Hned dostaneš Kostlivce, který po zničení sám vstane. Vzkříšené stroje mají o čtvrtinu víc síly a vydrží o třetinu déle.', mod: m => { m.wake *= 1.25; m.stay *= 1.33; },
 }, [['strasak', 'harpuna', 'pila'], ['bdeni', 'silamrtvych', 'zvonice', 'pametnici'], ['umiracek', 'drtikol'], ['kostej', 'soudnyden']]);
 path(3, 'koroze', 'Koroze', 'Počkat, až se rozpadnou', 'Rez užírá procenta síly, takže nejvíc bolí ty největší. Tanky, věže i kolosy.', 'Na hejna levných strojů a na štíty ze světla nestačí.', {
-  open: ['rezavec'], text: 'Odemkne Rezavce a rez užírá všechno o čtvrtinu rychleji.', mod: m => { m.rot *= 1.25; },
+  open: ['rezavec'], text: 'Odemkne Rezavce a rez užírá všechno o třetinu rychleji.', mod: m => { m.rot *= 1.33; },
 }, [['dymak', 'harpuna', 'pila'], ['hladovarez', 'katapult', 'dlouhehlavne'], ['mrakota', 'drtikol'], ['moloch', 'kostej']]);
 path(3, 'kocovnici', 'Kočovníci', 'Základna na kolech', 'Udeří, sbalí stavby a zmizí. Nikdy nevíš, odkud přijede příště.', 'V dlouhé přestřelce s těžkými tanky prohrává.', {
-  open: ['retezak'], text: 'Odemkne Řetězáka. Tahače jezdí o třetinu rychleji a pozemní stroje o desetinu.', mod: m => { m.haul *= 1.33; m.spd *= 1.1; },
+  open: ['retezak'], text: 'Odemkne Řetězáka. Tahače jezdí o třetinu rychleji. Pozemní stroje jsou o desetinu rychlejší a vydrží o 5 % víc.', mod: m => { m.haul *= 1.33; m.spd *= 1.1; m.hpV *= 1.05; },
 }, [['harpuna', 'dymak', 'pila'], ['baleni', 'nafta', 'smeny'], ['vlecnak', 'drtikol'], ['holandan', 'moloch', 'soudnyden']]);
 path(3, 'prizraky', 'Přízraky', 'Co nejde zastřelit', 'Kulky a rakety jimi z velké části proletí a z padlých vylétají duše.', 'Oheň, blesky a paprsky je rozežene.', {
-  open: ['krypta', 'bludicka'], text: 'Odemkne Kryptu a Bludičky. Přízraky a letadla vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
+  open: ['krypta', 'bludicka'], text: 'Odemkne Kryptu a Bludičky. Přízraky a letadla vydrží o 15 % víc.', mod: m => { m.hpA *= 1.15; },
 }, [['lucerna', 'vrakoplan'], ['mlha', 'pruvan', 'smeny'], ['mrakota', 'umiracek'], ['holandan', 'kostej']]);
 path(3, 'srotiste', 'Šrotiště', 'Všechno se dá znovu použít', 'Nejvíc kovu z každého vraku a stroje, které jím rostou.', 'Rozjíždí se pomalu a potřebuje, aby se bojovalo.', {
-  open: ['slatanina'], text: 'Odemkne Slátaninu, která roste s každým vrakem. Z vraků máš o 30 % víc kovu a z žil o 5 %.', mod: m => { m.glut *= 1.3; m.ore *= 1.05; },
+  open: ['slatanina'], text: 'Odemkne Slátaninu, která roste s každým vrakem. Z vraků máš o čtvrtinu víc kovu a z žil o 5 %.', mod: m => { m.glut *= 1.25; m.ore *= 1.05; },
 }, [['pila', 'dymak', 'strasak'], ['vykup', 'valce', 'zaplaty', 'hreby'], ['drtikol', 'vlecnak'], ['moloch', 'kostej']]);
 
 export const PATHS: readonly Path[] = paths;

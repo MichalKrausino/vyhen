@@ -92,6 +92,7 @@ Rozhodl v dotaznících: hlavní směr + v půlce bitvy druhý do poloviny strom
 - Jednotky rasy v `sim/<rasa>.ts` (funkce volaná v defs.ts před škálováním), perky a směry v `sim/tree.ts`.
 - Modely `render/<rasa>.ts` + `<rasa>2.ts` (stavby), registrace `BUILD.klic`, rekvizity `PROPS.x`; vzhled v shaderu podle `Fl` (Horn, Wax, Gem, Junk) a bitů rasy `rc` (instance team = barva + rasa*64); efekty `render/alive.ts`; `WeaponDef.skin` určuje podobu i zvuk střely.
 - UI: `ui/races.ts` (`racePick`, `foePick`, `FACE` = kdo je na obrázku), `S.race` moje rasa, `Setup.foe` rasa soupeře (−1 náhodná), ve dvou `bag.r`. Ikony směrů a perků `ui/tree.ts` PATH_IC, PERK_IC; mapové ikony `render/icons.ts` KEYI; pořadí ve výrobě `hud.ts` ORDER.
+- Vyvážení ras se měří celým kolem: `sh tools/kolo.sh jmeno seed` (každý s každým, 25 bitev na dvojici, asi 20 minut) a `python3 tools/kolo.py jmeno…` (součet po rasách, dvojicích a směrech). Jedno kolo má u rasy odchylku ±6 %, u směru ±13 %, takže směr se hodnotí až ze součtu dvou až tří kol. `node test/skody.mjs . 1 3 jed 5 71000` ukáže, který stroj kolik zničil za vložený kov (tak se našly příliš silné louže a příliš slabá Drúza), `node test/stopa.mjs . 2 0 ozvena ocel 61000 1` vypráví jednu bitvu minutu po minutě.
 - Vyvažování: `test/smes.mjs faze=1|2|3` (stejně drahé smíšené armády), `test/eko.mjs` (růst příjmu bez rušení), `test/rasy.mjs a=1 b=0` (celé bitvy AI), obrázky `test/roj.mjs`, obrazovky `test/rasa.mjs`.
 
 ## Stav fáze 1 (hotovo 25. 12. 23:30)

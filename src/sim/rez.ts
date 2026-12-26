@@ -26,18 +26,18 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     weapons: [nails(4.4, 0.55, 5.1, { burst: 2, gap: 0.08, turn: 7, m: [-0.05, 0.44, 0], len: 0.3 })],
   });
   u('plechac', 'Plecháč', 'Tank ze šrotu', 'Snýtovaný z toho, co se zrovna našlo. Moc nevydrží, ale z jeho vraku udělá Pohřebák nový stroj.', {
-    cost: 94, time: 7.4, hp: 352, arm: Arm.Heavy, speed: 2.4, turn: 3, r: 0.64, vision: 8.5, tall: 0.95,
-    weapons: [W({ proj: Proj.Shell, dmg: 35, type: Dmg.Shell, range: 6.7, reload: 1.75, turn: 2.8, m: [-0.05, 0.62, 0], len: 0.85, rust: 2 })],
+    cost: 94, time: 7.4, hp: 370, arm: Arm.Heavy, speed: 2.4, turn: 3, r: 0.64, vision: 8.5, tall: 0.95,
+    weapons: [W({ proj: Proj.Shell, dmg: 37, type: Dmg.Shell, range: 6.7, reload: 1.75, turn: 2.8, m: [-0.05, 0.62, 0], len: 0.85, rust: 2 })],
   });
   u('hrebik', 'Hřebík', 'Proti letadlům', 'Prská k obloze hrsti hřebíků, po kterých letadla rezaví za letu. Po zemi střílí jen slabě.', {
     cost: 92, time: 7, hp: 250, speed: 2.8, turn: 3.6, r: 0.58, vision: 10, tall: 1.0,
     weapons: [
-      W({ proj: Proj.Flak, dmg: 14, type: Dmg.HE, range: 9.4, reload: 0.5, splash: 1.4, tgt: Tgt.Air, turn: 5, m: [-0.2, 0.7, 0], len: 0.7, sep: 0.18, rust: 1.5, skin: 'hreb' }),
+      W({ proj: Proj.Flak, dmg: 13.3, type: Dmg.HE, range: 9.4, reload: 0.5, splash: 1.4, tgt: Tgt.Air, turn: 5, m: [-0.2, 0.7, 0], len: 0.7, sep: 0.18, rust: 1.2, skin: 'hreb' }),
       nails(4.6, 0.5, 5.8, { tgt: Tgt.Ground, m: [-0.2, 0.7, 0], len: 0.7, sep: 0.18 }),
     ],
   });
   u('pohrebak', 'Pohřebák', 'Křísí padlé stroje', 'Drž ho za armádou. Vraky kolem sebe postaví zpátky na kola, vlastní i nepřátelské. Mají necelou polovinu síly a za chvíli se rozpadnou.', {
-    cost: 160, time: 11, hp: 420, pop: 1.5, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.1, raise: { r: 7.5, every: 3.4, n: 1 },
+    cost: 160, time: 11, hp: 420, pop: 1.5, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.1, raise: { r: 7.5, every: 3.25, n: 1 },
   });
   u('tahac', 'Tahač', 'Veze stavbu', 'Na korbě má složenou stavbu. Dojede na místo, rozloží ji a zmizí.', {
     cost: 60, time: 4, hp: 520, arm: Arm.Heavy, pop: 0, speed: 3.5, turn: 3.6, r: 0.78, vision: 7, tall: 1.4, hidden: true,
@@ -47,7 +47,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
   /* ───────────── What the directions bring at once ───────────── */
 
   u('kostlivec', 'Kostlivec', 'Vstane i sám', 'Holá kostra stroje. Když padne, za pár vteřin se poskládá a jde dál. Napodruhé už zůstane ležet.', {
-    tier: 2, cost: 260, time: 13, hp: 980, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.7, again: { after: 4, share: 0.6 },
+    tier: 2, cost: 260, time: 13, hp: 1005, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.7, again: { after: 4, share: 0.6 },
     weapons: [W({ proj: Proj.Shell, dmg: 48, type: Dmg.Shell, range: 6.6, reload: 1.5, burst: 2, gap: 0.16, turn: 3, m: [0.1, 1.15, 0], len: 0.7, sep: 0.3, rust: 2 })],
   });
   u('rezavec', 'Rezavec', 'Rozežere pancíř', 'Stříká žíravou rez. Co zasáhne, to se rozpadá ještě dlouho potom a každý další zásah bolí víc.', {

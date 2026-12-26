@@ -41,16 +41,16 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [ray(4.8, 7.6, 2.2, { turn: 2.6, m: [0, 0.95, 0], len: 0.55 })],
   });
   u('druza', 'Drúza', 'Rozpadne se na střípky', 'Shluk krystalů, který neumře najednou: když padne, rozletí se na tři Střípky a ty bojují dál.', {
-    tier: 2, cost: 300, time: 14, hp: 1060, shell: 300, arm: Arm.Heavy, pop: 2.5, speed: 2.4, turn: 3, r: 0.82, vision: 8, tall: 1.1, split: { key: 'stripek', n: 3 },
-    weapons: [bolt(25, 1.6, 5.4, { burst: 3, gap: 0.12, splash: 0.6, sep: 0.3, m: [0.2, 0.7, 0] })],
+    tier: 2, cost: 300, time: 14, hp: 1120, shell: 300, arm: Arm.Heavy, pop: 2.5, speed: 2.4, turn: 3, r: 0.82, vision: 8, tall: 1.1, split: { key: 'stripek', n: 3 },
+    weapons: [bolt(31, 1.6, 6.2, { burst: 3, gap: 0.12, splash: 0.6, sep: 0.3, m: [0.2, 0.7, 0] })],
   });
   u('stripek', 'Střípek', 'Zbytek Drúzy', 'Úlomek, který nechce umřít.', {
     cost: 42, time: 4, hp: 170, shell: 60, pop: 0, speed: 3.6, turn: 6, r: 0.34, vision: 7, tall: 0.5, hidden: true,
-    weapons: [bolt(14, 0.6, 4.2, { m: [0.05, 0.3, 0], len: 0.2 })],
+    weapons: [bolt(16.5, 0.6, 4.2, { m: [0.05, 0.3, 0], len: 0.2 })],
   });
   u('opal', 'Opál', 'Přeskočí k cíli', 'Zmizí a objeví se rovnou u nepřítele. Když mu dojde štít, skočí zase pryč.', {
-    tier: 2, cost: 250, time: 13, hp: 460, shell: 420, pop: 2, speed: 3.3, turn: 5, r: 0.58, vision: 9, tall: 1.2, blink: { r: 6, cd: 6 },
-    weapons: [blade(68, 0.9, 2.6, { splash: 0.9 })],
+    tier: 2, cost: 240, time: 13, hp: 500, shell: 420, pop: 2, speed: 3.3, turn: 5, r: 0.58, vision: 9, tall: 1.2, blink: { r: 6, cd: 6 },
+    weapons: [blade(76, 0.9, 2.6, { splash: 0.9 })],
   });
   u('kometa', 'Kometa', 'Lehký letec', 'Obratná a nebojí se letadel ani dolů. Štít jí odpustí první zásahy.', {
     cost: 120, time: 10, hp: 160, shell: 130, arm: Arm.Air, speed: 6.4, turn: 4.6, r: 0.44, nav: Nav.Air, alt: 2.8, vision: 11, tall: 0.6,
@@ -64,7 +64,7 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [W({ proj: Proj.Arty, dmg: 138, type: Dmg.HE, range: 13, min: 3.4, reload: 3.4, speed: 12, splash: 2.3, turn: 2, m: [0, 0.9, 0], len: 0.5, spread: 0.5, still: true, skin: 'granat' })],
   });
   u('onyx', 'Onyx', 'Neviditelná čepel', 'Černý kámen pohltí světlo, takže ho uvidíš, až když stojí u tebe. Rozřízne dělostřelectvo i věž.', {
-    tier: 2, cost: 330, time: 15, hp: 520, shell: 380, pop: 2, speed: 3.5, turn: 5, r: 0.56, vision: 9, tall: 1.2, stealth: 3,
+    tier: 2, cost: 300, time: 15, hp: 620, shell: 380, pop: 2, speed: 3.5, turn: 5, r: 0.56, vision: 9, tall: 1.2, stealth: 3,
     weapons: [blade(172, 1.3, 1.5)],
   });
   u('malachit', 'Malachit', 'Dobíjí štíty', 'Přelévá světlo do štítů okolo, i uprostřed boje, a pomalu zaceluje praskliny. Sám nestřílí.', {

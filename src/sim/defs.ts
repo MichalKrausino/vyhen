@@ -237,8 +237,8 @@ unit('cvrcek', 'Cvrček', 'Průzkumník', 'Nejrychlejší na zemi. Zjistí, co s
   weapons: [W({ proj: Proj.Bullet, dmg: 5, type: Dmg.Bullet, range: 5.6, reload: 0.7, burst: 3, gap: 0.08, tgt: Tgt.Both, turn: 7, m: [-0.1, 0.46, 0], len: 0.4 })],
 });
 unit('kladivo', 'Kladivo', 'Bojový tank', 'Páteř armády. Slušný pancíř, spolehlivé dělo, dobrý proti tankům i stavbám.', {
-  cost: 110, time: 8, hp: 480, arm: Arm.Heavy, speed: 2.35, turn: 2.8, r: 0.62, vision: 8.5, tall: 0.8,
-  weapons: [W({ proj: Proj.Shell, dmg: 44, type: Dmg.Shell, range: 7, reload: 1.7, turn: 2.6, m: [-0.08, 0.5, 0], len: 0.95 })],
+  cost: 110, time: 8, hp: 505, arm: Arm.Heavy, speed: 2.35, turn: 2.8, r: 0.62, vision: 8.5, tall: 0.8,
+  weapons: [W({ proj: Proj.Shell, dmg: 47, type: Dmg.Shell, range: 7, reload: 1.7, turn: 2.6, m: [-0.08, 0.5, 0], len: 0.95 })],
 });
 unit('dikobraz', 'Dikobraz', 'Protiletadlový flak', 'Rychlopalné hlavně roztrhají letadla. Proti pozemním cílům střílí jen slabě.', {
   cost: 95, time: 7, hp: 270, speed: 2.8, turn: 3.6, r: 0.58, vision: 10, tall: 0.9,
@@ -249,15 +249,15 @@ unit('dikobraz', 'Dikobraz', 'Protiletadlový flak', 'Rychlopalné hlavně roztr
 });
 unit('hmozdir', 'Hmoždíř', 'Lehké dělostřelectvo', 'Střílí přes překážky a drtí věže z bezpečné dálky. Zblízka je bezbranný.', {
   cost: 135, time: 10, hp: 200, speed: 2.1, turn: 2.6, r: 0.6, vision: 8, tall: 0.8,
-  weapons: [W({ proj: Proj.Arty, dmg: 70, type: Dmg.HE, range: 12.5, min: 3, reload: 3.9, speed: 11, splash: 1.5, turn: 1.6, m: [-0.2, 0.46, 0], len: 0.7, spread: 0.5, still: true })],
+  weapons: [W({ proj: Proj.Arty, dmg: 76, type: Dmg.HE, range: 12.5, min: 3, reload: 3.9, speed: 11, splash: 1.5, turn: 1.6, m: [-0.2, 0.46, 0], len: 0.7, spread: 0.5, still: true })],
 });
 unit('rejnok', 'Rejnok', 'Raketové vznášedlo', 'Přejede vodu i strusku, takže přijde, odkud ho nikdo nečeká.', {
   cost: 115, time: 8, hp: 340, speed: 3.6, turn: 3.2, r: 0.62, nav: Nav.Hover, vision: 9, tall: 0.7,
   weapons: [W({ proj: Proj.Missile, dmg: 38, type: Dmg.Missile, range: 7.8, reload: 2.7, burst: 2, gap: 0.2, speed: 13, splash: 0.5, turn: 3, m: [-0.1, 0.5, 0], len: 0.35, sep: 0.2 })],
 });
 unit('blecha', 'Blecha', 'Roj', 'Jedna objednávka, tři stroje. Sama nic neznamená, po stovkách zahltí každou obranu.', {
-  cost: 24, time: 5, hp: 95, speed: 4.0, turn: 7, r: 0.3, vision: 7, tall: 0.42, litter: 3,
-  weapons: [W({ proj: Proj.Bullet, dmg: 4.5, type: Dmg.Bullet, range: 4.9, reload: 0.45, burst: 2, gap: 0.07, tgt: Tgt.Both, turn: 9, m: [0, 0.3, 0], len: 0.26 })],
+  cost: 26.7, time: 5, hp: 88, speed: 4.0, turn: 7, r: 0.3, vision: 7, tall: 0.42, litter: 3,
+  weapons: [W({ proj: Proj.Bullet, dmg: 4, type: Dmg.Bullet, range: 4.9, reload: 0.45, burst: 2, gap: 0.07, tgt: Tgt.Both, turn: 9, m: [0, 0.3, 0], len: 0.26 })],
 });
 unit('petarda', 'Petarda', 'Valivá nálož', 'Rozjede se k cíli a vybuchne. Prorazí zeď i věž, ale rychlá palba ji odpálí předčasně.', {
   cost: 85, time: 7, hp: 260, speed: 4.1, turn: 5, r: 0.46, vision: 7.5, tall: 0.6,
@@ -265,9 +265,9 @@ unit('petarda', 'Petarda', 'Valivá nálož', 'Rozjede se k cíli a vybuchne. Pr
 });
 
 unit('kovadlina', 'Kovadlina', 'Těžký tank', 'Pomalá pevnost se dvěma děly. V první řadě snese palbu za celou četu.', {
-  tier: 2, cost: 330, time: 15, hp: 1900, arm: Arm.Heavy, pop: 3, speed: 1.65, turn: 1.8, r: 0.96, vision: 8.5, tall: 1.1,
+  tier: 2, cost: 330, time: 15, hp: 2000, arm: Arm.Heavy, pop: 3, speed: 1.65, turn: 1.8, r: 0.96, vision: 8.5, tall: 1.1,
   weapons: [
-    W({ proj: Proj.Shell, dmg: 76, type: Dmg.Shell, range: 7.8, reload: 2.2, burst: 2, gap: 0.18, turn: 1.8, m: [-0.1, 0.7, 0], len: 1.2, sep: 0.17 }),
+    W({ proj: Proj.Shell, dmg: 80, type: Dmg.Shell, range: 7.8, reload: 2.2, burst: 2, gap: 0.18, turn: 1.8, m: [-0.1, 0.7, 0], len: 1.2, sep: 0.17 }),
     W({ proj: Proj.Bullet, dmg: 6, type: Dmg.Bullet, range: 5.5, reload: 0.4, tgt: Tgt.Both, turn: 6, m: [0.32, 0.72, 0.36], len: 0.35 }),
   ],
 });
@@ -277,7 +277,7 @@ unit('salamandr', 'Salamandr', 'Plamenomet', 'Vypálí roje lehkých strojů i z
 });
 unit('perlik', 'Perlík', 'Dělostřelectvo', 'Dostřelí přes půl údolí. Potřebuje, aby mu někdo jiný ukazoval cíle.', {
   tier: 2, cost: 370, time: 17, hp: 450, arm: Arm.Heavy, pop: 3, speed: 1.5, turn: 1.8, r: 0.96, vision: 8, tall: 1.1,
-  weapons: [W({ proj: Proj.Arty, dmg: 210, type: Dmg.HE, range: 19, min: 5, reload: 5.6, speed: 14, splash: 2.2, turn: 1.0, m: [-0.35, 0.72, 0], len: 1.5, spread: 0.8, still: true })],
+  weapons: [W({ proj: Proj.Arty, dmg: 226, type: Dmg.HE, range: 19, min: 5, reload: 5.6, speed: 14, splash: 2.2, turn: 1.0, m: [-0.35, 0.72, 0], len: 1.5, spread: 0.8, still: true })],
 });
 unit('prubojnik', 'Průbojník', 'Stíhač tanků', 'Elektromagnetické dělo prorazí i kolosa a trefí všechno v přímce. Proti rojům je pomalý.', {
   tier: 2, cost: 360, time: 16, hp: 600, arm: Arm.Heavy, pop: 3, speed: 1.9, turn: 2.0, r: 0.9, vision: 9, tall: 0.8,
@@ -288,8 +288,8 @@ unit('ostnac', 'Ostnáč', 'Raketová obrana', 'Rakety s dlouhým dosahem sestř
   weapons: [W({ proj: Proj.Missile, dmg: 95, type: Dmg.Missile, range: 14, reload: 2.4, burst: 2, gap: 0.3, speed: 17, splash: 0.8, tgt: Tgt.Air, turn: 3, m: [-0.25, 0.7, 0], len: 0.4, sep: 0.26 })],
 });
 unit('rosomak', 'Rosomák', 'Kolový autokanón', 'Rychlé osmikolo. Obejde frontu, sestřelí vrtulník a zmizí dřív, než dojedou tanky.', {
-  tier: 2, cost: 225, time: 11, hp: 700, pop: 2, speed: 3.6, turn: 3.2, r: 0.74, vision: 10, tall: 0.95,
-  weapons: [W({ proj: Proj.Bullet, dmg: 20, type: Dmg.Shell, range: 8, reload: 0.9, burst: 4, gap: 0.09, tgt: Tgt.Both, turn: 4, m: [-0.2, 0.72, 0], len: 0.85 })],
+  tier: 2, cost: 225, time: 11, hp: 640, pop: 2, speed: 3.6, turn: 3.2, r: 0.74, vision: 10, tall: 0.95,
+  weapons: [W({ proj: Proj.Bullet, dmg: 17, type: Dmg.Shell, range: 8, reload: 0.9, burst: 4, gap: 0.09, tgt: Tgt.Both, turn: 4, m: [-0.2, 0.72, 0], len: 0.85 })],
 });
 unit('kobra', 'Kobra', 'Laserový tank', 'Drží paprsek na jednom cíli a čím déle, tím víc pálí. Kolosa rozřízne, s rojem si neporadí.', {
   tier: 2, cost: 390, time: 17, hp: 950, arm: Arm.Heavy, pop: 3, speed: 2.1, turn: 2.2, r: 0.88, vision: 9.5, tall: 1.0,
@@ -304,7 +304,7 @@ unit('jezek', 'Ježek', 'Minér', 'Kudy jede, tam klade neviditelné miny. Zamin
 });
 
 unit('golem', 'Golem', 'Útočný mech', 'Kráčející stroj s kanony a raketami. Poradí si se vším, i se vzduchem.', {
-  tier: 3, cost: 950, time: 30, hp: 5200, arm: Arm.Heavy, pop: 6, speed: 1.8, turn: 2.2, r: 0.98, nav: Nav.Legs, vision: 10, tall: 2.3,
+  tier: 3, cost: 950, time: 30, hp: 5500, arm: Arm.Heavy, pop: 6, speed: 1.8, turn: 2.2, r: 0.98, nav: Nav.Legs, vision: 10, tall: 2.3,
   weapons: [
     W({ proj: Proj.Shell, dmg: 44, type: Dmg.Shell, range: 8.5, reload: 0.62, burst: 2, gap: 0.16, turn: 2.6, m: [0, 1.45, 0], len: 0.95, sep: 0.62, up: -0.1 }),
     W({ proj: Proj.Missile, dmg: 46, type: Dmg.Missile, range: 10, reload: 4, burst: 4, gap: 0.14, speed: 14, splash: 0.8, tgt: Tgt.Both, turn: 2.6, m: [0, 1.45, 0], len: 0.1, sep: 0.45, up: 0.6 }),
@@ -319,15 +319,15 @@ unit('hrom', 'Hrom', 'Salvový raketomet', 'Dvanáct raket najednou pokryje celo
   weapons: [W({ proj: Proj.Arty, dmg: 86, type: Dmg.HE, range: 25, min: 8, reload: 11, burst: 12, gap: 0.12, speed: 15, splash: 1.7, turn: 1.2, m: [-0.35, 0.8, 0], len: 0.7, sep: 0.3, spread: 2.4, still: true })],
 });
 unit('kudlanka', 'Kudlanka', 'Šermířský mech', 'Přeskočí útes a rozseká dělostřelectvo dřív, než se otočí. Na dálku je bezbranná.', {
-  tier: 3, cost: 620, time: 22, hp: 2700, arm: Arm.Heavy, pop: 4, speed: 4.2, turn: 4.5, r: 0.85, nav: Nav.Legs, vision: 9, tall: 1.8,
-  weapons: [W({ proj: Proj.Shell, dmg: 165, type: Dmg.Crush, range: 1.3, reload: 0.45, speed: 60, splash: 0.9, turn: 6, arc: 1.2, m: [0.35, 0.95, 0], len: 0.6, sep: 0.35 })],
+  tier: 3, cost: 620, time: 22, hp: 2450, arm: Arm.Heavy, pop: 4, speed: 4.2, turn: 4.5, r: 0.85, nav: Nav.Legs, vision: 9, tall: 1.8,
+  weapons: [W({ proj: Proj.Shell, dmg: 150, type: Dmg.Crush, range: 1.3, reload: 0.45, speed: 60, splash: 0.9, turn: 6, arc: 1.2, m: [0.35, 0.95, 0], len: 0.6, sep: 0.35 })],
 });
 unit('ul', 'Úl', 'Nosič dronů', 'Vypouští malé drony, které si k cíli najdou cestu i přes hřeben. Na zem i do vzduchu.', {
   tier: 3, cost: 820, time: 27, hp: 1150, arm: Arm.Heavy, pop: 5, speed: 1.8, turn: 2.0, r: 0.98, vision: 10, tall: 1.4,
   weapons: [W({ proj: Proj.Missile, dmg: 44, type: Dmg.HE, range: 15, reload: 4.2, burst: 8, gap: 0.12, speed: 8.5, splash: 0.9, tgt: Tgt.Both, turn: 3, m: [-0.35, 0.95, 0], len: 0.1, sep: 0.36, up: 0.35, skin: 'dron' })],
 });
 unit('buldok', 'Buldok', 'Supertank', 'Dvě obří děla, rakety a pancíř na dva Golemy. V klidu si poškození sám zacelí.', {
-  tier: 3, cost: 1250, time: 36, hp: 8600, arm: Arm.Heavy, pop: 8, speed: 1.35, turn: 1.3, r: 1.3, vision: 9.5, tall: 1.5, mend: 0.012,
+  tier: 3, cost: 1250, time: 36, hp: 9000, arm: Arm.Heavy, pop: 8, speed: 1.35, turn: 1.3, r: 1.3, vision: 9.5, tall: 1.5, mend: 0.012,
   weapons: [
     W({ proj: Proj.Shell, dmg: 118, type: Dmg.Shell, range: 8.8, reload: 1.9, burst: 2, gap: 0.14, turn: 1.5, m: [-0.15, 1.0, 0], len: 1.7, sep: 0.26, splash: 0.6 }),
     W({ proj: Proj.Missile, dmg: 42, type: Dmg.Missile, range: 9.5, reload: 3.4, burst: 4, gap: 0.12, speed: 15, splash: 0.7, tgt: Tgt.Both, turn: 1.5, m: [-0.15, 1.0, 0], len: 0.1, sep: 0.78, up: 0.32 }),
@@ -337,26 +337,26 @@ unit('buldok', 'Buldok', 'Supertank', 'Dvě obří děla, rakety a pancíř na d
 /* ───────────── Units: air ───────────── */
 
 unit('vazka', 'Vážka', 'Lehký vrtulník', 'Levná a rychlá. Vidí daleko a dorazí poškozené stroje na ústupu.', {
-  cost: 95, time: 7, hp: 190, arm: Arm.Air, speed: 5.2, turn: 5, r: 0.5, nav: Nav.Air, alt: 2.6, vision: 12, tall: 0.6,
-  weapons: [W({ proj: Proj.Bullet, dmg: 6, type: Dmg.Bullet, range: 5.8, reload: 0.6, burst: 3, gap: 0.08, tgt: Tgt.Both, turn: 4, arc: 1.4, m: [0.25, -0.05, 0], len: 0.35, sep: 0.16 })],
+  cost: 95, time: 7, hp: 205, arm: Arm.Air, speed: 5.2, turn: 5, r: 0.5, nav: Nav.Air, alt: 2.6, vision: 12, tall: 0.6,
+  weapons: [W({ proj: Proj.Bullet, dmg: 6.5, type: Dmg.Bullet, range: 5.8, reload: 0.6, burst: 3, gap: 0.08, tgt: Tgt.Both, turn: 4, arc: 1.4, m: [0.25, -0.05, 0], len: 0.35, sep: 0.16 })],
 });
 unit('sokol', 'Sokol', 'Stíhač', 'Vládce vzduchu. Na pozemní cíle neútočí.', {
   cost: 145, time: 10, hp: 340, arm: Arm.Air, speed: 8.2, turn: 2.9, r: 0.55, nav: Nav.Air, alt: 3.4, plane: true, vision: 11, tall: 0.5,
   weapons: [W({ proj: Proj.Missile, dmg: 58, type: Dmg.Missile, range: 7.5, reload: 1.5, burst: 2, gap: 0.12, speed: 20, tgt: Tgt.Air, turn: 0, arc: 0.7, m: [0, -0.05, 0], len: 0.3, sep: 0.34 })],
 });
 unit('krkavec', 'Krkavec', 'Bombardér', 'Přeletí nad cílem a vysype bomby. Protiletadlová palba ho rychle srazí.', {
-  cost: 230, time: 13, hp: 430, arm: Arm.Air, pop: 2, speed: 6.4, turn: 2.0, r: 0.7, nav: Nav.Air, alt: 3.2, plane: true, vision: 9, tall: 0.6,
+  cost: 230, time: 13, hp: 470, arm: Arm.Air, pop: 2, speed: 6.4, turn: 2.0, r: 0.7, nav: Nav.Air, alt: 3.2, plane: true, vision: 9, tall: 0.6,
   weapons: [W({ proj: Proj.Bomb, dmg: 96, type: Dmg.HE, range: 1.6, reload: 3.2, burst: 4, gap: 0.12, speed: 8, splash: 1.7, turn: 0, arc: PI, m: [0, -0.15, 0], len: 0, sep: 0.1 })],
 });
 unit('srsen', 'Sršeň', 'Bitevní letoun', 'Visí nad bojištěm a systematicky ničí tanky.', {
-  tier: 2, cost: 400, time: 18, hp: 980, arm: Arm.Air, pop: 3, speed: 3.9, turn: 3, r: 0.85, nav: Nav.Air, alt: 2.8, vision: 10, tall: 0.8,
+  tier: 2, cost: 400, time: 18, hp: 1050, arm: Arm.Air, pop: 3, speed: 3.9, turn: 3, r: 0.85, nav: Nav.Air, alt: 2.8, vision: 10, tall: 0.8,
   weapons: [
     W({ proj: Proj.Missile, dmg: 58, type: Dmg.Missile, range: 7.6, reload: 2.4, burst: 2, gap: 0.2, speed: 14, splash: 0.6, turn: 3, arc: 1.2, m: [0.1, -0.05, 0], len: 0.3, sep: 0.55 }),
     W({ proj: Proj.Bullet, dmg: 9, type: Dmg.Bullet, range: 6.5, reload: 0.25, tgt: Tgt.Both, turn: 5, arc: 1.8, m: [0.5, -0.15, 0], len: 0.35 }),
   ],
 });
 unit('sup', 'Sup', 'Těžký bombardér', 'Jeden průlet smaže čtvrť. Bez doprovodu stíhačů se nevrátí.', {
-  tier: 3, cost: 950, time: 30, hp: 2500, arm: Arm.Air, pop: 6, speed: 4.8, turn: 1.3, r: 1.15, nav: Nav.Air, alt: 3.8, plane: true, vision: 10, tall: 0.8,
+  tier: 3, cost: 950, time: 30, hp: 2700, arm: Arm.Air, pop: 6, speed: 4.8, turn: 1.3, r: 1.15, nav: Nav.Air, alt: 3.8, plane: true, vision: 10, tall: 0.8,
   weapons: [
     W({ proj: Proj.Bomb, dmg: 170, type: Dmg.HE, range: 1.8, reload: 5, burst: 10, gap: 0.1, speed: 8, splash: 2.1, turn: 0, arc: PI, m: [0, -0.2, 0], len: 0, sep: 0.25 }),
     W({ proj: Proj.Bullet, dmg: 9, type: Dmg.Bullet, range: 6, reload: 0.3, tgt: Tgt.Air, turn: 6, m: [-0.6, 0.25, 0], len: 0.3, sep: 0.05 }),
@@ -367,7 +367,7 @@ unit('lisaj', 'Lišaj', 'Elektromagnetický bombardér', 'Jeho pumy nic nezboř�
   weapons: [W({ proj: Proj.Bomb, dmg: 34, type: Dmg.Arc, range: 1.7, reload: 5, burst: 3, gap: 0.16, speed: 8, splash: 2.4, turn: 0, arc: PI, m: [0, -0.15, 0], len: 0, sep: 0.1, emp: 4.5 })],
 });
 unit('cmelak', 'Čmelák', 'Létající pevnost', 'Pomalý, tlustý a ježatý hlavněmi. Drží se nad armádou a střílí na všechny strany.', {
-  tier: 3, cost: 1080, time: 32, hp: 3700, arm: Arm.Air, pop: 7, speed: 2.9, turn: 1.8, r: 1.25, nav: Nav.Air, alt: 3.2, vision: 11, tall: 1.2,
+  tier: 3, cost: 1080, time: 32, hp: 3950, arm: Arm.Air, pop: 7, speed: 2.9, turn: 1.8, r: 1.25, nav: Nav.Air, alt: 3.2, vision: 11, tall: 1.2,
   weapons: [
     W({ proj: Proj.Arty, dmg: 105, type: Dmg.HE, range: 11, reload: 2.4, burst: 2, gap: 0.2, speed: 15, splash: 1.5, spread: 0.6, turn: 1.8, m: [0.35, -0.42, 0], len: 0.95, sep: 0.13, up: -0.05 }),
     W({ proj: Proj.Bullet, dmg: 12, type: Dmg.Bullet, range: 7.5, reload: 0.14, tgt: Tgt.Both, turn: 5, m: [-0.35, 0.36, -0.52], len: 0.45 }),

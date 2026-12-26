@@ -671,9 +671,10 @@ export class World {
     if (t.def.mist < 1 && type !== Dmg.Laser && type !== Dmg.Flame && type !== Dmg.Arc && type !== Dmg.Acid) d *= t.def.mist;
     if (t.rust > 0 && t.gd <= 0) d *= 1.15;
     if (t.gd > 0) {
-      // Light takes the blow first; a diamond throws part of it back.
+      // Light takes the blow first and scatters bullets; a diamond throws part of it back.
       if (t.def.mirror && src && !src.dead && src.team !== t.team) this.hurt(src, raw * t.def.mirror, type, null, t.owner);
       if (t.dead) return;
+      if (type === Dmg.Bullet) d *= 0.83;
       const q = Math.min(t.gd, d);
       t.gd -= q;
       t.hp -= d - q;

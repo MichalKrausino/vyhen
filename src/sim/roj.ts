@@ -58,10 +58,10 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   });
   u('prskavec', 'Prskavec', 'Kyselý minomet', 'Vystřeluje žíravinu obloukem přes překážky. Louže po dopadu ještě chvíli leptá všechno, co v ní stojí.', {
     cost: 132, time: 10, hp: 215, speed: 2.2, turn: 2.8, r: 0.6, vision: 8, tall: 0.8, maw: 10,
-    weapons: [W({ proj: Proj.Arty, dmg: 37, type: Dmg.Acid, range: 11.8, min: 2.8, reload: 3.7, speed: 10, splash: 1.6, turn: 1.8, m: [-0.3, 0.5, 0], len: 0.4, spread: 0.5, still: true, burn: 8, skin: 'jed' })],
+    weapons: [W({ proj: Proj.Arty, dmg: 31, type: Dmg.Acid, range: 11.8, min: 2.8, reload: 3.7, speed: 10, splash: 1.6, turn: 1.8, m: [-0.3, 0.5, 0], len: 0.4, spread: 0.5, still: true, burn: 8, skin: 'jed' })],
   });
   u('krtonozka', 'Krtonožka', 'Hrabe pod zemí', 'Projde skálou i pod útesem a dokud nekouše, vidí ji jen ten, kdo stojí těsně u ní.', {
-    tier: 2, cost: 250, time: 12, hp: 850, arm: Arm.Heavy, pop: 2, speed: 2.8, turn: 3.2, r: 0.76, nav: Nav.Drill, vision: 7.5, tall: 0.75, stealth: 3.2, maw: 18,
+    tier: 2, cost: 250, time: 12, hp: 930, arm: Arm.Heavy, pop: 2, speed: 2.8, turn: 3.2, r: 0.76, nav: Nav.Drill, vision: 7.5, tall: 0.75, stealth: 3.2, maw: 18,
     weapons: [bite(54, 0.7, 1.05, { splash: 0.6, m: [0.5, 0.3, 0], len: 0.3 })],
   });
 
@@ -69,15 +69,15 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
 
   u('stir', 'Štír', 'Ostnem na tanky', 'Osten na ocase vystřelí daleko a prorazí i kolosa. Než ho znovu natáhne, chvíli to trvá.', {
     tier: 2, cost: 350, time: 16, hp: 820, arm: Arm.Heavy, pop: 3, speed: 2.0, turn: 2.4, r: 0.92, vision: 9.5, tall: 1.35, maw: 16,
-    weapons: [W({ proj: Proj.Rail, dmg: 310, type: Dmg.Rail, range: 11, reload: 4.4, turn: 1.6, m: [-0.35, 1.2, 0], len: 0.7, still: true, skin: 'bodec' })],
+    weapons: [W({ proj: Proj.Rail, dmg: 288, type: Dmg.Rail, range: 11, reload: 4.4, turn: 1.6, m: [-0.35, 1.2, 0], len: 0.7, still: true, skin: 'bodec' })],
   });
   u('klistek', 'Klíště', 'Živá nálož', 'Nasáté kyselinou se rozběhne k cíli a praskne. Nejlíp funguje proti věžím a shlukům.', {
     tier: 2, cost: 60, time: 9, hp: 185, pop: 0.8, speed: 4.2, turn: 6, r: 0.38, vision: 7.5, tall: 0.5, litter: 3,
-    weapons: [W({ proj: Proj.Shell, dmg: 195, type: Dmg.Acid, range: 1.0, reload: 1, splash: 2.2, turn: 9, m: [0, 0.3, 0], len: 0, kami: true, burn: 22, skin: 'jed' })],
+    weapons: [W({ proj: Proj.Shell, dmg: 165, type: Dmg.Acid, range: 1.0, reload: 1, splash: 2.2, turn: 9, m: [0, 0.3, 0], len: 0, kami: true, burn: 22, skin: 'jed' })],
   });
   u('stonozka', 'Stonožka', 'Rychlý článkovec', 'Přeleze útes, proběhne mezi stroji a kouše na všechny strany. Dělostřelectvo se jí neubrání.', {
-    tier: 2, cost: 270, time: 13, hp: 1180, arm: Arm.Heavy, pop: 2, speed: 3.9, turn: 4.4, r: 0.6, nav: Nav.Legs, vision: 8, tall: 0.65, maw: 18,
-    weapons: [bite(47, 0.5, 1.1, { splash: 1.3, m: [0.4, 0.3, 0] })],
+    tier: 2, cost: 270, time: 13, hp: 1290, arm: Arm.Heavy, pop: 2, speed: 3.9, turn: 4.4, r: 0.6, nav: Nav.Legs, vision: 8, tall: 0.65, maw: 18,
+    weapons: [bite(52, 0.5, 1.1, { splash: 1.3, m: [0.4, 0.3, 0] })],
   });
   u('sklipkan', 'Sklípkan', 'Pavučiny', 'Hází lepkavé sítě. Co se chytí, jede i střílí napůl. Vyleze na útes a nikdy nepřichází sám.', {
     tier: 2, cost: 280, time: 13, hp: 800, arm: Arm.Heavy, pop: 2, speed: 2.9, turn: 3.6, r: 0.82, nav: Nav.Legs, vision: 9.5, tall: 1.0, maw: 14,
@@ -92,7 +92,7 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   });
   u('svetluska', 'Světluška', 'Žhavý paprsek', 'Visí nad bojištěm a drží světlo na jednom cíli. Čím déle, tím víc pálí.', {
     tier: 2, cost: 400, time: 17, hp: 980, arm: Arm.Air, pop: 3, speed: 3.8, turn: 3.4, r: 0.74, nav: Nav.Air, alt: 2.9, vision: 11, tall: 0.8,
-    weapons: [W({ proj: Proj.Beam, dmg: 5.2, type: Dmg.Laser, range: 7.4, reload: 0.1, ramp: 2.8, tgt: Tgt.Both, turn: 3.4, arc: 1.5, m: [-0.4, -0.05, 0], len: 0.25, skin: 'svetlo' })],
+    weapons: [W({ proj: Proj.Beam, dmg: 4.8, type: Dmg.Laser, range: 7.4, reload: 0.1, ramp: 2.8, tgt: Tgt.Both, turn: 3.4, arc: 1.5, m: [-0.4, -0.05, 0], len: 0.25, skin: 'svetlo' })],
   });
   u('ovad', 'Ovád', 'Lovec tanků', 'Zabodne dlouhý osten shora, kde je pancíř nejslabší. Na letadla nestačí.', {
     tier: 2, cost: 330, time: 15, hp: 820, arm: Arm.Air, pop: 2, speed: 5.2, turn: 4, r: 0.66, nav: Nav.Air, alt: 2.8, vision: 10, tall: 0.7,
@@ -102,8 +102,8 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   /* ───────────── Heavy ones ───────────── */
 
   u('nosorozik', 'Nosorožík', 'Živé beranidlo', 'Největší brouk, který ještě projde údolím. Rohem převrací tanky i věže a krunýř se mu sám hojí.', {
-    tier: 3, cost: 1180, time: 34, hp: 8300, arm: Arm.Heavy, pop: 8, speed: 1.95, turn: 1.8, r: 1.3, vision: 9, tall: 1.6, mend: 0.012, maw: 60,
-    weapons: [bite(400, 1.6, 1.5, { splash: 1.7, m: [1.2, 0.7, 0], len: 0.6 })],
+    tier: 3, cost: 1180, time: 34, hp: 9200, arm: Arm.Heavy, pop: 8, speed: 1.95, turn: 1.8, r: 1.3, vision: 9, tall: 1.6, mend: 0.012, maw: 60,
+    weapons: [bite(440, 1.6, 1.5, { splash: 1.7, m: [1.2, 0.7, 0], len: 0.6 })],
   });
   u('skarab', 'Skarab', 'Koule strusky', 'Uválí ze strusky žhavou kouli a hodí ji daleko před sebe. Rozbije zeď, věž i celou řadu tanků.', {
     tier: 3, cost: 900, time: 29, hp: 3300, arm: Arm.Heavy, pop: 5, speed: 1.9, turn: 2, r: 1.05, vision: 9, tall: 1.4, maw: 30,

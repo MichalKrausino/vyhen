@@ -1,13 +1,13 @@
-// Race against race, played by the computer. node test/rasy.mjs a=1 b=0 games=20 diff=3 min=45 log=1
+// Race against race, played by the computer. node test/rasy.mjs a=1 b=0 games=20 diff=3 min=45 log=1; da= and db= keep only some directions: da=krunyr,hejno
 import { World } from '../dist/js/sim/world.js';
 import { DEFS } from '../dist/js/sim/defs.js';
 import { PATHS, RACES } from '../dist/js/sim/tree.js';
 const arg = (k, d) => { const a = process.argv.find(a => a.startsWith(k + '=')); return a ? a.split('=')[1] : d; };
 const a = +arg('a', 1), b = +arg('b', 0), games = +arg('games', 20), diff = +arg('diff', 3), min = +arg('min', 45), log = +arg('log', 0), size = +arg('size', 144), seed0 = +arg('seed', 1), sides = +arg('n', 2);
 const win = [0, 0, 0], len = [], by = {}, made = [{}, {}], mark = {}; let ms = 0, ticks = 0;
-const wild = arg('paths', '1') === '1', of = r => PATHS.filter(p => p.race === r && !p.sea);
+const wild = arg('paths', '1') === '1', of = (r, k) => PATHS.filter(p => p.race === r && !p.sea && (!k || k.split(',').includes(p.key))), da = arg('da', ''), db = arg('db', '');
 for (let g = 0; g < games; g++) {
-  const seed = seed0 + g * 31, flip = g % 2, pa = of(a)[g % of(a).length], pb = of(b)[(g + Math.floor(g / of(a).length)) % of(b).length], R = flip ? [b, a] : [a, b], P = flip ? [pb, pa] : [pa, pb];
+  const seed = seed0 + g * 31, flip = g % 2, A1 = of(a, da), B1 = of(b, db), pa = A1[g % A1.length], pb = B1[(g + (A1.length > 1 ? Math.floor(g / A1.length) : 0)) % B1.length], R = flip ? [b, a] : [a, b], P = flip ? [pb, pa] : [pa, pb];
   const w = new World({ map: { size, slots: sides, seed, biome: +arg('biome', g % 8), liquid: .4, relief: .5, ore: 1, shape: +arg('shape', g % 6) }, mode: 'bitva', metal: 900, cap: 450, fog: true, diff, events: true,
     slots: Array.from({ length: sides }, (_, i) => ({ kind: 'ai', team: i % 2, name: RACES[R[i % 2]].name, color: i, diff, style: 0, spawn: i, race: R[i % 2], first: wild ? P[i % 2].id : undefined })) });
   const t0 = performance.now(), A = flip ? 1 : 0;
