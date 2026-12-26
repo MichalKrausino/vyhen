@@ -88,6 +88,8 @@ const KEYI: Record<string, number> = {
   zihadlo: 23, zihadlo2: 23, plivnik: 24, plivnik2: 24, bodlak: 25, bodlak2: 25, trni: 29, sirna: 33, pavucinec: 32, rojnice: 30,
   jiskra: 2, ametyst: 0, beryl: 3, topaz: 1, druza: 1, stripek: 2, opal: 9, kometa: 11, granat: 4, onyx: 9, malachit: 6, safir: 7, rubin: 1, aurora: 10, bolid: 12, diamant: 1, obsidian: 4, souhvezdi: 12, hvezdicka: 11, kvazar: 12,
   zridlo: 16, geoda: 17, obelisk: 39, krystalizator: 19, krystalizator2: 19, zenit: 20, zenit2: 20, rezonator: 22, kruh: 31, strep: 23, strep2: 23, hranol: 24, hranol2: 24, zablesk: 25, zablesk2: 25, cedic: 29, achat: 26, cocka: 33, zatmeni: 30,
+  hyena: 5, krysa: 2, plechac: 0, hrebik: 3, pohrebak: 6, tahac: 5, srot: 39, kostlivec: 9, rezavec: 7, retezak: 2, bludicka: 10, slatanina: 1, harpuna: 34, dymak: 4, strasak: 6, pila: 1, lucerna: 10, dusicka: 11, vrakoplan: 12, umiracek: 6, drtikol: 1, mrakota: 12, vlecnak: 1,
+  vrakoviste: 16, drtic: 17, drtic2: 17, garaz: 19, garaz2: 19, krypta: 20, krypta2: 20, pitevna: 22, kostnice: 31, hrebikomet: 23, hrebikomet2: 23, hlaven: 24, hlaven2: 24, strepomet: 25, strepomet2: 25, barikada: 29, zaplatovna: 27, zvonice: 32, katapult: 33, soudnyden: 30,
   zed: 29, ocelzed: 29, brana: 29, opravna: 27, radar: 28, bleskojem: 32, balvan: 33, kopule: 26, destnik: 30, morana: 30, slunovrat: 30, krtek: 30,
 };
 export const iconOf = (d: Def): number => (d.giant ? 15 : KEYI[d.key] ?? (d.nav === Nav.Air ? 10 : 0));

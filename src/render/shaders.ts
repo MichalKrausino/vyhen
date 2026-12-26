@@ -403,7 +403,7 @@ void main(){
   if(rc==1){ if(heat>0.){ float w=smoothstep(.2,.75,g2.a*.6+g.b*.5+heat*.35-.15)*min(1.,heat*1.6); e=mix(e,e*vec3(.82,.92,.5)+vec3(.05,.062,.01)*(S*.3+uSkyC),w*.55)+vec3(.42,.5,.1)*w*(.01+.7*f2*fr); } heat=0.; }
   else if(rc==2){ if(heat>0.) e=mix(e,(vec3(.22,.34,.5)+tc*tc*.8)*(.6+1.1*heat),min(1.,heat*heat*1.05))+(tc*tc*1.6+.2)*heat*f2; heat=0.; }
   // Rust is not forged: it gathers in cold green light.
-  else if(rc==3){ if(heat>0.&&tm!=10){ float q=g2.a*.62+g.b*.5-.12, w=smoothstep(-.03,.07,heat-q), b=smoothstep(.13,.0,abs(heat-q))*step(.02,heat); e=mix(e,e*.55+vec3(.01,.07,.032)*(.5+S*.3)+vec3(.03,.3,.12)*f2,w*.9)+vec3(.1,.85,.32)*b*(.3+.45*fr); heat=0.; } }
+  else if(rc==3){ if(heat>0.&&tm!=10){ float q=g2.a*.62+g.b*.5-.12, w=smoothstep(-.03,.07,heat-q), b=smoothstep(.13,.0,abs(heat-q))*step(.02,heat); e=mix(e,e*.2+vec3(.004,.032,.015)*(.6+S*.2)+vec3(.03,.42,.17)*f2*fr,w*.94)+vec3(.1,.9,.34)*b*(.34+.4*fr); heat=0.; } }
   if(tm==10&&heat<=1.2) heat*=.35+.9*smoothstep(.42,.72,g.a*.5+g2.b*.55);
   if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
   if(dmg>=.45&&rc!=0){ if(rc<3) e+=(rc==1?vec3(.32,.62,.05):tc*tc*2.4+.1)*hole*dmg*(.22+.1*sin(uTime*2.3+vO.y*6.))*(tm==10?0.:1.); }

@@ -4,6 +4,7 @@ import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, Nav, Site } from '../sim/defs.js';
 import { CARDS } from '../sim/doctrine.js';
 import { CLOUD_R, NUKE_R, QUAKE_R, STILL_R, SUN_R } from '../sim/supers.js';
+import { DOOM_R } from '../sim/undead.js';
 import { PATHS, PERKS, RACES } from '../sim/tree.js';
 import { C, Ent, OT, wallLine } from '../sim/world.js';
 import { S } from '../ui/settings.js';
@@ -16,14 +17,19 @@ export type Mode =
   | { k: 'rozkaz'; o: OrderKind }
   | { k: 'ramecek' }
   | { k: 'signal' }
-  | { k: 'stavba'; def: Def; x: number; y: number; set: boolean; x0: number; y0: number; line: boolean; why: number }
+  /** `id`: a finished building that moves house, or a truck that already carries it; 0 for something new. */
+  | { k: 'stavba'; def: Def; x: number; y: number; set: boolean; x0: number; y0: number; line: boolean; why: number; id: number }
   | { k: 'sila'; card: number; x: number; y: number; set: boolean }
   | { k: 'zbran'; id: number; x: number; y: number; set: boolean }
   | { k: 'paprsek'; id: number; t: number };
 export interface Mark { x: number; y: number; t: number; k: number }
 
 const NIC: Mode = { k: 'nic' };
-export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R, rojnice: CLOUD_R, zatmeni: STILL_R };
+export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R, rojnice: CLOUD_R, zatmeni: STILL_R, soud: DOOM_R };
+/** Goes along with an army although it may have no gun. */
+const serves = (d: Def): boolean => d.weapons.length > 0 || !!(d.heal || d.shield || d.raise || d.awe);
+/** Somebody with buildings among his orders. */
+const builds = (e: Ent): boolean => e.def.bp > 0 || e.load >= 0;
 
 export class Control {
   readonly sel = new Set<number>();
@@ -73,6 +79,7 @@ export class Control {
       else m.why = this.check(m.def, m.x, m.y);
     }
     if (m.k === 'zbran') { const e = this.w.byId[m.id]; if (!e || e.charge < 1) this.mode = NIC; }
+    if (m.k === 'stavba' && m.id) { const e = this.w.byId[m.id]; if (!e || e.dead || (!e.def.b && e.load < 0)) this.mode = NIC; }
     this.marks = this.marks.filter(q => this.w.tick - q.t < 12);
   }
   /** Machines the gesture under way would take. */
@@ -152,7 +159,7 @@ export class Control {
 
   /** Fighters first, then builders, then buildings of one kind. */
   private best(all: Ent[]): Ent[] {
-    let a = all.filter(e => !e.def.b && (e.def.weapons.length > 0 || e.def.heal || e.def.shield));
+    let a = all.filter(e => !e.def.b && serves(e.def));
     if (!a.length) a = all.filter(e => !e.def.b);
     if (!a.length) { a = all.filter(e => e.def.b && !e.def.wall); const k = a[0]?.def; a = a.filter(e => e.def === k); }
     return a;
@@ -193,14 +200,25 @@ export class Control {
     this.choose(this.w.ents.filter(o => this.mine(o) && o.def === e.def && (all || this.seen(o))));
   }
   army(): number {
-    const a = this.w.ents.filter(e => this.mine(e) && !e.def.b && e.exit <= 0 && (e.def.weapons.length > 0 || e.def.heal || e.def.shield));
+    const a = this.w.ents.filter(e => this.mine(e) && !e.def.b && e.exit <= 0 && serves(e.def));
     this.choose(a);
     return a.length;
   }
   /** Buildings of this race appear wherever the player points, nobody has to come. */
-  get alone(): boolean { return RACES[this.s.p.race].way === 'sama'; }
+  get alone(): boolean { return RACES[this.s.p.race].way !== 'stavi'; }
+  /** Its buildings come on trucks and can move house. */
+  get wheels(): boolean { return RACES[this.s.p.race].way === 'veze'; }
   idleBuilders(): Ent[] { return this.w.ents.filter(e => this.mine(e) && e.def.bp > 0 && !e.def.b && !e.orders.length && e.exit <= 0); }
+  /** Those who live on wrecks and have no gun. */
+  scavs(): Ent[] { const k = RACES[this.s.p.race].cast.scav; return k ? this.w.ents.filter(e => this.mine(e) && e.def.key === k && e.exit <= 0) : []; }
   nextIdle(): void {
+    if (this.wheels) {
+      const a = this.scavs();
+      if (!a.length) { this.say('Nemáš žádnou Hyenu. Vyrobí ji Vrakoviště.'); this.beep('chyba'); return; }
+      this.choose(a);
+      this.say('Pošli je na bojiště. Vraky v okolí si pak najdou samy.');
+      return;
+    }
     if (this.alone) { this.say('Stavitele nepotřebuješ. Vyber stavbu a ukaž místo ve světle.'); return; }
     let a = this.idleBuilders();
     if (!a.length) a = this.w.ents.filter(e => this.mine(e) && e.def.bp > 0 && !e.def.b);
@@ -326,9 +344,15 @@ export class Control {
     const why = this.locked(d);
     if (why) { this.say(why); this.beep('chyba'); return; }
     if (!this.alone && !this.w.ents.some(e => this.mine(e) && e.def.bp > 0 && !e.def.b)) { this.say(RACES[this.s.p.race].say.noWorker); this.beep('chyba'); return; }
-    this.mode = { k: 'stavba', def: d, x: 0, y: 0, set: false, x0: 0, y0: 0, line: false, why: 0 };
+    this.mode = { k: 'stavba', def: d, x: 0, y: 0, set: false, x0: 0, y0: 0, line: false, why: 0, id: 0 };
     this.beep('klik');
     if (now) { this.moveBuild(now.x, now.y); this.mode.set = true; }
+  }
+  /** Ask where a building shall move, or where a truck shall put down its load. */
+  startMove(e: Ent): void {
+    if (!this.mine(e) || (e.def.b ? !this.wheels || e.def.hq || e.def.wall || e.build < 1 : e.load < 0)) return;
+    this.mode = { k: 'stavba', def: e.def.b ? e.def : DEFS[e.load], x: 0, y: 0, set: false, x0: 0, y0: 0, line: false, why: 0, id: e.id };
+    this.beep('klik');
   }
   /** Snap the preview to the grid, or to the nearest free ore or vent. */
   moveBuild(gx: number, gy: number): void {
@@ -352,13 +376,14 @@ export class Control {
   }
   /** Is somebody already on the way to build here? */
   private planned(x: number, y: number): boolean {
-    for (const e of this.w.ents) if (this.mine(e) && e.def.bp > 0) for (const o of e.orders) if (o.t === OT.Build && Math.abs(o.x - x) < 1 && Math.abs(o.y - y) < 1) return true;
+    for (const e of this.w.ents) if (this.mine(e) && builds(e)) for (const o of e.orders) if (o.t === OT.Build && Math.abs(o.x - x) < 1 && Math.abs(o.y - y) < 1) return true;
     return false;
   }
   private check(d: Def, x: number, y: number): number {
-    const why = this.w.canPlace(d, x, y, this.s.me);
-    if (why) return why;
-    for (const e of this.w.ents) if (this.mine(e) && e.def.bp > 0) for (const o of e.orders) if (o.t === OT.Build) {
+    const id = this.mode.k === 'stavba' ? this.mode.id : 0, why = this.w.canPlace(d, x, y, this.s.me, id);
+    // A truck drives into the dark and looks when it gets there.
+    if (why && !(why === 4 && this.wheels)) return why;
+    for (const e of this.w.ents) if (this.mine(e) && builds(e) && e.id !== id) for (const o of e.orders) if (o.t === OT.Build) {
       const q = DEFS[o.k], g = d.wall || q.wall ? 0 : Math.min(1, d.w > 1 && q.w > 1 ? 1 : 0);
       if (x < o.x + q.w + g && x + d.w + g > o.x && y < o.y + q.h + g && y + d.h + g > o.y) return 3;
     }
@@ -398,6 +423,13 @@ export class Control {
     }
     m.why = this.check(d, m.x, m.y);
     if (m.why) { this.say(this.whyText(m)); this.beep('chyba'); return false; }
+    if (m.id) {
+      const e = this.w.byId[m.id];
+      if (this.mine(e)) this.s.send(e.def.b ? [C.Pack, m.x, m.y, e.id] : [C.Build, 0, d.id, m.x, m.y, e.id]);
+      this.beep('stavba');
+      this.mode = NIC;
+      return true;
+    }
     const c = this.alone ? [] : this.crew(d, m.x + d.w / 2, m.y + d.h / 2);
     if (!c.length && !this.alone) { this.say('Žádný volný stavitel to neumí postavit.'); return false; }
     const busy = c.some(e => e.orders.some(o => o.t === OT.Build));
@@ -470,12 +502,13 @@ export class Control {
   /** Buildings the selected builders still have to put up. */
   plans(): { def: Def; x: number; y: number }[] {
     const o: { def: Def; x: number; y: number }[] = [];
-    for (const e of this.w.ents) if (this.mine(e) && e.def.bp > 0) for (const q of e.orders) if (q.t === OT.Build && o.length < 60 && !o.some(p => p.x === q.x && p.y === q.y)) {
+    for (const e of this.w.ents) if (this.mine(e) && builds(e)) for (const q of e.orders) if (q.t === OT.Build && o.length < 60 && !o.some(p => p.x === q.x && p.y === q.y)) {
       const c = Math.floor(q.y + 0.5) * this.w.map.w + Math.floor(q.x + 0.5);
       if (!this.w.nav.occ[c]) o.push({ def: DEFS[q.k], x: q.x, y: q.y });
     }
     return o;
   }
+  /** Where the selected folding buildings are going. */
   rallies(): { x: number; y: number }[] { return this.own().filter(e => e.rx >= 0).map(e => ({ x: e.rx, y: e.ry })); }
   tapMode(): 'postup' | 'presun' { return this.units().some(e => e.def.weapons.length > 0) ? S.tap : 'presun'; }
 }

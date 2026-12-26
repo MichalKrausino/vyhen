@@ -84,7 +84,7 @@ class App implements Shell {
   }
   /** Once after a big update, for those who have played before. */
   private news(): void {
-    const k = 'vyhen.novinky', now = '5', before = store.get('vyhen.nastaveni') !== null;
+    const k = 'vyhen.novinky', now = '6', before = store.get('vyhen.nastaveni') !== null;
     if (store.get(k) === now) return;
     store.set(k, now);
     if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }));
