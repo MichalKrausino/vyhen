@@ -3,7 +3,7 @@
 
 /** Material: sRGB colour, team paint amount, roughness, metalness, glow, pattern flag. */
 export interface Mat { c: number; team: number; r: number; m: number; e: number; f: number }
-export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick, Horn, Wax, Gem, Junk }
+export const enum Fl { None, Track, Hazard, Fire, Window, Blink, Glass, Stone, Brick, Horn, Wax, Gem, Junk, Basalt }
 const mat = (c: number, r: number, m: number, team = 0, e = 0, f = 0): Mat => ({ c, team, r, m, e, f });
 
 export const M = {
@@ -61,6 +61,14 @@ export const M = {
   jed: mat(0xb8f032, 0.3, 0, 0, 0.7),
   oko: mat(0xd6ff4a, 0.2, 0, 0, 0.95),
   blana: mat(0xdcd2bc, 0.35, 0.02, 0.24, 0, Fl.Horn),
+  /* The Crystals: basalt with light in its cracks, gold, stones in the colour of their owner, clear ones, the light itself, black glass */
+  cedic: mat(0x454853, 0.6, 0.02, 0, 0, Fl.Basalt),
+  cedicS: mat(0x6e7280, 0.5, 0.02, 0, 0, Fl.Basalt),
+  zlato: mat(0xd8a04a, 0.26, 1, 0, 0.016),
+  kamen: mat(0xd4d6e0, 0.1, 0, 1, 0, Fl.Gem),
+  kamenS: mat(0xf0f2fc, 0.1, 0, 0.4, 0.12, Fl.Gem),
+  jadro: mat(0xffffff, 0.1, 0, 0.74, 1, Fl.Gem),
+  onyx: mat(0x202028, 0.08, 0, 0.16, 0, Fl.Gem),
 } as const;
 
 export interface Geo { v: ArrayBuffer; n: number; idx: Uint32Array }
@@ -400,6 +408,42 @@ export class Mesh {
     }
     this.aabb(x, y + h * 0.5, z, r * 0.7, h * 0.42, r * 0.7 * th);
     return this;
+  }
+
+  /**
+   * Cut stone or hewn block: rings of n corners given as height, radius and turn (in steps), joined by flat faces from the first to the last.
+   * Radius 0 closes it to a point. Rings half a step apart give the triangles of a brilliant. A profile that runs back down inside makes a bowl.
+   */
+  cut(q: readonly (readonly [number, number, number?])[], n = 6, o: { thin?: number; turn?: number; open?: boolean; x?: number; z?: number } = {}): this {
+    const big = Math.max(...q.map(v => v[1])), hi = Math.max(...q.map(v => v[0])), lo = Math.min(...q.map(v => v[0])), th = o.thin ?? 1, X = o.x ?? 0, Z = o.z ?? 0;
+    if (this.tiny(big * 2, hi - lo)) return this;
+    if (this.lod === 2 && n > 5) n = Math.max(5, Math.ceil(n * 0.6));
+    const ring = q.map(([y, r, t]) => Array.from({ length: r > 0 ? n : 1 }, (_, i) => { const a = ((i + (t ?? 0) + (o.turn ?? 0)) / n) * Math.PI * 2; return this.xf([X + Math.cos(a) * r, y, Z + Math.sin(a) * r * th]); }));
+    for (let k = 0; k + 1 < q.length; k++) {
+      const A = ring[k], B = ring[k + 1], half = Math.abs(((q[k + 1][2] ?? 0) - (q[k][2] ?? 0)) % 1) > 0.2;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        if (A.length === 1 && B.length === 1) continue;
+        if (A.length === 1) this.face([A[0], B[i], B[j]]);
+        else if (B.length === 1) this.face([A[i], B[0], A[j]]);
+        else if (!half) this.face([A[i], B[i], B[j], A[j]]);
+        else if ((q[k + 1][2] ?? 0) > (q[k][2] ?? 0)) { this.face([A[i], B[i], A[j]]); this.face([B[i], B[j], A[j]]); }
+        else { this.face([A[i], B[i], B[j]]); this.face([A[i], B[j], A[j]]); }
+      }
+    }
+    if (!o.open) {
+      if (ring[0].length > 1) this.face(ring[0]);
+      if (ring[q.length - 1].length > 1) this.face([...ring[q.length - 1]].reverse());
+    }
+    this.aabb(X, (hi + lo) / 2, Z, big * 0.74, (hi - lo) * 0.46, big * 0.74 * th);
+    return this;
+  }
+
+  /** Flat plate given by its outline in the plane of the ground (x, z). */
+  plate(q: readonly (readonly [number, number])[], y0: number, y1: number, b = 0.03, inset = 1): this {
+    let a = 0;
+    for (let i = 0; i < q.length; i++) { const p = q[(i + 1) % q.length]; a += q[i][0] * p[1] - p[0] * q[i][1]; }
+    return this.push().roll(Math.PI / 2).prism(a > 0 ? q : [...q].reverse(), -y1, -y0, b, inset).pop();
   }
 
   /** Ring lying flat. */

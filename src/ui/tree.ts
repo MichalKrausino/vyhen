@@ -8,11 +8,12 @@ import type { Portraits } from './portraits.js';
 import { overlay } from './over.js';
 import { reach, versus } from './texts.js';
 
-export const PATH_IC: Readonly<Record<string, IconName>> = { ocel: 'tank', prumysl: 'dilna', nebe: 'letadlo', palba: 'cil', pevnost: 'vez', more: 'lod', krunyr: 'brouk', hejno: 'hejno', kridla: 'kridla', jed: 'kapka', podzemi: 'nora' };
+export const PATH_IC: Readonly<Record<string, IconName>> = { ocel: 'tank', prumysl: 'dilna', nebe: 'letadlo', palba: 'cil', pevnost: 'vez', more: 'lod', krunyr: 'brouk', hejno: 'hejno', kridla: 'kridla', jed: 'kapka', podzemi: 'nora', zare: 'paprsek', ozvena: 'stepy', skok: 'skok', nebesa: 'hvezdy', bazalt: 'kameny' };
 const PERK_IC: Readonly<Record<string, IconName>> = {
   pancir: 'drzet', tvrdokov: 'raketa', nabijece: 'rychle', motor: 'postupuj', veterani: 'hvezda', dalka2: 'cil', zamerovac: 'oko', zelezobeton: 'zdivo', linky: 'dilna', vrtani: 'kov', sber: 'rozebrat',
   letskola: 'hvezda', forsaz: 'zar', lodocel: 'drzet',
   chitin: 'drzet', kusadla: 'kusadla', leptadlo: 'kapka', feromony: 'postupuj', hojivost: 'srdce', zravost: 'kusadla', zlatyvosk: 'plastev', koreny: 'kov', plodnost: 'vejce', instinkt: 'hvezda', krovky: 'brouk', povetru: 'kridla', ostny: 'cil', nory: 'nora',
+  cistota: 'paprsek', hrany: 'krystal', ohnisko: 'cil', proudeni: 'opakovat', silnestity: 'drzet', tristeni: 'stepy', zrani: 'kov', rezonance: 'dilna', krok: 'postupuj', druhyskok: 'skok', pamet: 'hvezda', jiskreni: 'hvezdy', slunecnivitr: 'rychle', silnepole: 'krystal', tvrdykamen: 'kameny',
 };
 
 /** Whose picture stands for a perk: the machine it opens, or its strongest building. */

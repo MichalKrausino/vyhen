@@ -6,6 +6,8 @@ export const enum PK {
   Body, Turret, Barrel, SpinY, SpinX, SpinZ, Leg1, Leg2, Pump, Claw, Tilt,
   /** Half of the legs of a small creature, stepping in turn with the other half; a beating wing; something that breathes; a link of a long body; a tail that strikes. */
   Gait, Flap, Pulse, Seg, Whip,
+  /** Hovers up and down; grows with the age of a mine. */
+  Bob, Grow,
 }
 export interface Part {
   k: PK;
@@ -59,6 +61,10 @@ export class Kit {
   flap(x: number, y: number, z: number, swing: number, rate: number, f: Fn, parent = -1): number { return this.add(PK.Flap, parent, x, y, z, -1, swing, f, rate); }
   /** Swells and shrinks by the share `amp`. */
   pulse(x: number, y: number, z: number, amp: number, f: Fn, parent = -1): number { return this.add(PK.Pulse, parent, x, y, z, -1, amp, f); }
+  /** Floats: `amp` up and down, `rate` in beats of the clock. */
+  bob(x: number, y: number, z: number, amp: number, rate: number, f: Fn, parent = -1): number { return this.add(PK.Bob, parent, x, y, z, -1, amp, f, rate); }
+  /** Grows with the age of a mine from the share `from` to its full size. */
+  grow(x: number, y: number, z: number, from: number, f: Fn): number { return this.add(PK.Grow, -1, x, y, z, -1, from, f); }
   /** Link of a chain that follows the head at this distance. */
   seg(dist: number, f: Fn): number { return this.add(PK.Seg, -1, 0, 0, 0, -1, dist, f); }
   /** Tail or neck that lashes out when weapon i fires. */

@@ -91,6 +91,8 @@ export interface AiState {
   crates: number[];
   /** Not before this tick another try to put up a dock: an order nobody can reach must not hold up everything else. */
   dockT: number;
+  /** When the last beacon was put down; where machines shall appear while the army is away. */
+  nodeT: number; ax: number; ay: number;
   /** The last building found no room on our own ground. */
   tight: boolean;
 }
@@ -112,13 +114,15 @@ export function newAi(w: World, p: Player, diff: number, style: number): AiState
   return {
     diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
     mode: 0, t: 0, tx: 0, ty: 0, need: [3600, 2300, 5200, 3600][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
-    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0, tight: false,
+    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0, nodeT: 0, ax: 0, ay: 0, tight: false,
   };
 }
 
 const armed = (e: Ent): boolean => e.def.weapons.length > 0;
 const flies = (e: Ent): boolean => e.def.nav === Nav.Air && !e.def.b;
-const might = (e: Ent): number => (armed(e) ? e.def.cost * (e.def.b ? 1.7 : 1) * (0.35 + (0.65 * e.hp) / e.hpm) : 0);
+const might = (e: Ent): number => (armed(e) ? e.def.cost * (e.def.b ? 1.7 : 1) * (0.35 + (0.65 * (e.hp + e.gd)) / (e.hpm + e.gdm)) : 0);
+/** What it takes to get rid of one: the shield comes back between fights, and pieces fight on. */
+const grit = (d: Def): number => d.hp + d.shell * 1.25 + (d.split ? KEY[d.split.key].hp * d.split.n * 0.8 : 0);
 
 export function aiTick(w: World, p: Player): void {
   const s = p.ai!, t = w.tick + p.id * 7;
@@ -218,7 +222,7 @@ function remember(w: World, p: Player, s: AiState): void {
 /* ───────────── Economy and construction ───────────── */
 
 function build(w: World, p: Player, s: AiState): void {
-  const mine: Ent[] = [], free: Ent[] = [], R = RACES[p.race], c = R.cast, alone = R.way === 'roste';
+  const mine: Ent[] = [], free: Ent[] = [], R = RACES[p.race], c = R.cast, alone = R.way !== 'stavi', self = R.way === 'sama';
   let open = 0, builders = 0;
   const plan = new Uint16Array(DEFS.length);
   for (const e of w.ents) {
@@ -236,9 +240,9 @@ function build(w: World, p: Player, s: AiState): void {
 
   /* Builders */
   const wantB = alone ? Math.min(5, 3 + Math.floor(inc / 45)) : Math.min(8, 3 + Math.floor(inc / 22) + (st === 2 ? 1 : 0));
-  if (hq && builders + hq.q.length < wantB && hq.q.length < 2) w.apply(p.id, [C.Produce, KEY[R.worker].id, 1, hq.id]);
-  if (!free.length) return;
-  if (open > (alone ? 2.5 : 1.5) + inc / 24) return;
+  if (hq && !self && builders + hq.q.length < wantB && hq.q.length < 2) w.apply(p.id, [C.Produce, KEY[R.worker].id, 1, hq.id]);
+  if (!free.length && !self) return;
+  if (open > (self ? 3.5 : alone ? 2.5 : 1.5) + inc / 24) return;
 
   const land = sum(c.land), air = sum(c.air), sea = sum(c.sea), t2 = p.stage >= 2;
   const lab = p.has(c.office), mines = sum(c.mine), ore = c.mine[0];
@@ -252,6 +256,7 @@ function build(w: World, p: Player, s: AiState): void {
   const go = (k: string, x: number, y: number): boolean => {
     const d = KEY[k];
     if (!w.allowed(p, d) || p.metal < Math.min(d.cost * 0.4, 700)) return false;
+    if (self) { if (w.canPlace(d, x, y, p.id)) return false; w.apply(p.id, [C.Build, 0, d.id, x, y]); return true; }
     let best: Ent | null = null, bd = 1e9;
     for (const e of free) {
       const q = dist(e.x, e.y, x, y) - e.def.bp * 4;
@@ -289,6 +294,11 @@ function build(w: World, p: Player, s: AiState): void {
     }
     if (near(c.plant, s.bx, s.by, 5, 15)) return;
   }
+  /* Buildings without light do nothing: bring it back before anything else. */
+  if (R.fade && w.tick - s.nodeT > 12 * TPS) {
+    const e = mine.find(m => m.dark && !mine.some(o => o.build < 1 && o.def.reach > 0 && dist(o.x, o.y, m.x, m.y) < o.def.reach));
+    if (e && lamp(w, p, s, KEY[c.node], e.x, e.y, go)) return;
+  }
   /* No room left on our own ground: push its edge further. */
   if (s.tight && num(c.node) < 3 + T / 75) { s.tight = false; if (frontier(w, p, s, KEY[c.node], mine, go)) return; }
 
@@ -299,7 +309,7 @@ function build(w: World, p: Player, s: AiState): void {
     for (let i = 0; i < w.map.ores.length; i++) {
       if (w.oreUse[i]) continue;
       const o = w.map.ores[i];
-      if (free.length && w.ents.length && taken(w, p, KEY[ore].id, o.x - 1, o.y - 1)) continue;
+      if (!self && free.length && w.ents.length && taken(w, p, KEY[ore].id, o.x - 1, o.y - 1)) continue;
       let q = 1e9;
       for (const e of mine) q = Math.min(q, dist(e.x, e.y, o.x, o.y));
       const danger = at(s, s.thr, o.x, o.y, 0);
@@ -308,7 +318,10 @@ function build(w: World, p: Player, s: AiState): void {
     }
     if (bi >= 0 && bv < 26 + inc * 0.5 + T * 0.05) {
       const o = w.map.ores[bi];
-      if (go(ore, o.x - 1, o.y - 1)) return;
+      if (R.fade && !lit(w, p, o.x, o.y)) {
+        // First light, then the mine; one that is still growing counts.
+        if (!mine.some(m => m.build < 1 && m.def.reach > 0 && dist(m.x, m.y, o.x, o.y) < m.def.reach - 1) && w.tick - s.nodeT > 6 * TPS && lamp(w, p, s, KEY[c.node], o.x, o.y, go)) return;
+      } else if (go(ore, o.x - 1, o.y - 1)) return;
     }
   }
 
@@ -367,6 +380,30 @@ function build(w: World, p: Player, s: AiState): void {
   if (p.inc > K.rich || K.keep || !c.melt) return;
   if (t2 && p.metal > 500 && spare + coming > 60 && inc > 34 && num(c.melt) < 8) { if (near(c.melt, s.bx, s.by, 6, 19)) return; }
   if (t2 && p.metal > 900 && num(c.melt) < 8 && spare + coming < 60 && near(c.plant, s.bx, s.by, 6, 19)) return;
+}
+
+/** Is all of a mine there on our own ground? */
+const lit = (w: World, p: Player, x: number, y: number): boolean => {
+  const g = p.turf;
+  if (!g) return true;
+  for (let j = -1; j < 1; j++) for (let i = -1; i < 1; i++) if (!g[Math.floor(y + j) * w.map.w + Math.floor(x + i)]) return false;
+  return true;
+};
+/** A beacon that lights this place and as much ore around as possible, on the side away from the enemy. */
+function lamp(w: World, p: Player, s: AiState, d: Def, x: number, y: number, go: (k: string, x: number, y: number) => boolean): boolean {
+  const R = d.reach * p.m.reach - 1.6;
+  let bx = 0, by = 0, bv = -1e9;
+  for (let i = 0; i < 40; i++) {
+    const a = w.rng.next() * 6.283, r = 1.5 + w.rng.next() * (R - 1.8), X = Math.round(x + cos(a) * r), Y = Math.round(y + sin(a) * r);
+    if (w.canPlace(d, X, Y, p.id)) continue;
+    let n = 0;
+    for (let k = 0; k < w.map.ores.length; k++) { const o = w.map.ores[k]; if (dist(o.x, o.y, X + 0.5, Y + 0.5) < R && !lit(w, p, o.x, o.y)) n++; }
+    const v = n * 6 + dist(X, Y, s.ex, s.ey) * 0.25 - r * 0.2 + w.rng.next();
+    if (v > bv) { bv = v; bx = X; by = Y; }
+  }
+  if (bv === -1e9 || !go(d.key, bx, by)) return false;
+  s.nodeT = w.tick;
+  return true;
 }
 
 /** A place at the edge of our own ground, as far as possible from what already spreads it. */
@@ -472,7 +509,9 @@ function produce(w: World, p: Player, s: AiState): void {
   const big = p.cnt[KEY[c.hall].id] > 0 && p.metal > 3500, room = p.cap - p.pop - (big ? 24 : 0), pick = p.metal > 5000 && p.pop > p.cap * 0.7;
   for (const e of f) {
     if (e.q.length >= 2 || (e.morph >= 0 && e.def.up.length > 0)) continue;
-    if (e.rx < 0 || dist(e.rx, e.ry, s.fx, s.fy) > 3) w.apply(p.id, [C.Rally, Math.round(s.fx * 8), Math.round(s.fy * 8), e.id]);
+    // While the army is away, machines of light may appear right behind it.
+    const gx = s.ax || s.fx, gy = s.ax ? s.ay : s.fy;
+    if (e.rx < 0 || dist(e.rx, e.ry, gx, gy) > 3) w.apply(p.id, [C.Rally, Math.round(gx * 8), Math.round(gy * 8), e.id]);
     if (e.def.key === c.hall) {
       if (p.metal > 900 && !e.q.length) {
         const a = e.def.builds.filter(k => w.allowed(p, KEY[k]) && (k !== 'vodnik' || !w.slag));
@@ -502,7 +541,7 @@ function produce(w: World, p: Player, s: AiState): void {
         let o = 0;
         for (let a = 0; a < 5; a++) if (a !== Arm.Build) o += frac[a] * q[a];
         o += q[Arm.Build] * 0.12;
-        v = Math.sqrt((o / d.cost) * 5) * Math.sqrt((d.hp / d.cost) * 0.3);
+        v = Math.sqrt((o / d.cost) * 5) * Math.sqrt((grit(d) / d.cost) * 0.3);
         if (gun.min > 0) v *= arty > army * K.arty ? (K.keep ? 0 : 0.05) : 1.7;
         // Air only pays off against what cannot shoot back.
         if (d.nav === Nav.Air) v *= airV > army * K.air ? 0 : s.style === 3 ? 1.5 : 1;
@@ -614,6 +653,7 @@ function command(w: World, p: Player, s: AiState): void {
       }
     }
   } else if (s.mode === 1) {
+    if (RACES[p.race].warp && skill(s).full) forward(w, p, s, cx, cy);
     /* Compare forces around the army and decide: press on or save the machines. */
     const front = land.filter(e => dist(e.x, e.y, cx, cy) < RG * 1.3);
     let a = 0, b = 0;
@@ -639,6 +679,8 @@ function command(w: World, p: Player, s: AiState): void {
     const back = land.filter(e => dist(e.x, e.y, s.fx, s.fy) < RG * 1.1).length;
     if (back > land.length * 0.6 || T - s.t > 40 * TPS) { s.mode = 0; s.t = T; }
   }
+
+  if (s.mode !== 1) s.ax = s.ay = 0;
 
   /* Careful players pull badly damaged heavy machines out. */
   if (skill(s).full) {
@@ -726,6 +768,27 @@ function command(w: World, p: Player, s: AiState): void {
   }
 }
 
+/** A beacon behind an army on its way: fresh machines appear next to it instead of walking across the map. */
+function forward(w: World, p: Player, s: AiState, cx: number, cy: number): void {
+  const d = KEY[RACES[p.race].beacon];
+  let b: Ent | null = null, bd = 17;
+  for (const e of w.ents) if (e.owner === p.id && e.def.reach && !e.def.hq) { const g = dist(e.x, e.y, cx, cy); if (g < bd) { bd = g; b = e; } }
+  if (b) {
+    if (b.build >= 1 && at(s, s.thr, b.x, b.y, 0) < 900) { const a = atan2(s.ty - b.y, s.tx - b.x); s.ax = clamp(b.x + cos(a) * 3, 3, w.map.w - 3); s.ay = clamp(b.y + sin(a) * 3, 3, w.map.h - 3); }
+    return;
+  }
+  s.ax = s.ay = 0;
+  if (w.tick - s.nodeT < 25 * TPS || p.metal < d.cost * 2 || dist(cx, cy, s.bx, s.by) < 26) return;
+  const back = atan2(cy - s.ty, cx - s.tx);
+  for (let i = 0; i < 24; i++) {
+    const a = back + (w.rng.next() - 0.5) * 2.4, r = 4 + w.rng.next() * 7, x = Math.round(cx + cos(a) * r), y = Math.round(cy + sin(a) * r);
+    if (w.canPlace(d, x, y, p.id)) continue;
+    w.apply(p.id, [C.Build, 0, d.id, x, y]);
+    s.nodeT = w.tick;
+    return;
+  }
+}
+
 const known = (w: World, p: Player, x: number, y: number): boolean => {
   for (const e of w.around(x, y, 7)) if (e.team !== p.team && e.def.b && !e.def.wall && e.known & (1 << p.team)) return true;
   // Never been there yet: keep going.
@@ -752,26 +815,28 @@ function target(w: World, p: Player, s: AiState, cx: number, cy: number): [numbe
 /** What each manner likes: strategist, conqueror, builder, flyer. */
 const TASTE: Readonly<Record<string, readonly number[]>> = {
   krunyr: [1, 1.5, 1.2, 0.5], hejno: [1, 1.5, 0.8, 0.7], kridla: [1, 1.1, 0.6, 6], jed: [1, 0.8, 1.4, 0.6], podzemi: [0.8, 0.8, 1.4, 0.4],
+  zare: [1, 1.1, 1.2, 0.6], ozvena: [1, 1.4, 0.8, 0.5], skok: [1, 1.4, 0.6, 0.8], nebesa: [1, 1.1, 0.6, 6], bazalt: [0.8, 0.3, 1.8, 0.5],
   ocel: [1, 1.6, 1, 0.5], prumysl: [1.1, 0.9, 1.4, 0.7], nebe: [1, 1.1, 0.6, 6], palba: [1, 0.7, 1.3, 0.6], pevnost: [0.8, 0.3, 1.8, 0.5], more: [0.7, 0.5, 0.5, 0.3],
 };
 const BONUS: Readonly<Record<string, number>> = {
   pancir: 1, tvrdokov: 1, nabijece: 1, polni: 0.8, dalka2: 0.9, baterie: 0.9, zamerovac: 0.6, zelezobeton: 0.7, linky: 1.1, vrtani: 1.2, tavirna: 0.8, sber: 0.8,
   motor: 0.9, veterani: 1, letskola: 1.1, forsaz: 0.8, pozorovatelny: 0.6, lodocel: 1, kopule: 1, bleskojem: 0.9, morana: 0.9, slunovrat: 0.9, krtek: 0.7,
   chitin: 1, kusadla: 1, leptadlo: 1, feromony: 1, hojivost: 0.8, zravost: 0.9, zlatyvosk: 0.8, koreny: 1.2, plodnost: 1.1, instinkt: 1, krovky: 1.1, povetru: 0.8, ostny: 0.7, nory: 0.6, sirna: 0.9, pavucinec: 0.8, rojnice: 0.9, hrobarik: 1,
+  cistota: 1.1, hrany: 1, ohnisko: 0.7, proudeni: 1.1, silnestity: 1.1, tristeni: 1, zrani: 1.1, rezonance: 1, krok: 0.8, druhyskok: 0.9, pamet: 1, jiskreni: 1.1, slunecnivitr: 0.8, silnepole: 0.8, tvrdykamen: 0.7, cocka: 0.9, zatmeni: 1, malachit: 1,
 };
 /** Worth of a machine for its price against what this enemy fields. */
 function fits(s: AiState, d: Def): number {
   const q = DPS[d.id];
   let tot = 0, o = 0;
   for (let a = 0; a < 5; a++) if (a !== Arm.Build) { tot += s.comp[a]; o += s.comp[a] * q[a]; }
-  return Math.sqrt((Math.max(o / tot, 1) + q[Arm.Build] * 0.12) / d.cost * 5) * Math.sqrt((d.hp / d.cost) * 0.3);
+  return Math.sqrt((Math.max(o / tot, 1) + q[Arm.Build] * 0.12) / d.cost * 5) * Math.sqrt((grit(d) / d.cost) * 0.3);
 }
 /** Does this direction bring aircraft at once? */
 const flying = (a: Path): boolean => a.root.open.some(k => KEY[k].nav === Nav.Air);
 const taste = (s: AiState, a: Path): number => (TASTE[a.key]?.[s.style] ?? 1) * (flying(a) && airy(s) > 0.3 ? 1.2 : 1);
 
 /** A strategist takes on the manners of the direction he has chosen. */
-const settle = (s: AiState, id: number): void => { if (s.style === 0) s.style = flying(PATHS[id]) ? 3 : PATHS[id].key === 'pevnost' ? 2 : 0; };
+const settle = (s: AiState, id: number): void => { if (s.style === 0) s.style = flying(PATHS[id]) ? 3 : PATHS[id].key === 'pevnost' || PATHS[id].key === 'bazalt' ? 2 : 0; };
 
 function develop(w: World, p: Player, s: AiState): void {
   const K = skill(s), T = w.tick / TPS;
@@ -879,8 +944,9 @@ function special(w: World, p: Player, s: AiState): void {
       }
       if (best) w.apply(p.id, [C.Super, e.id, Math.round(best.x * 8), Math.round(best.y * 8)]);
     } else if (e.charge >= 1) {
-      const q = cluster(e.def.sup === 'morana' ? 9 : 7, false, 1.4);
-      if (q[2] > 1400) w.apply(p.id, [C.Super, e.id, Math.round(q[0] * 8), Math.round(q[1] * 8)]);
+      // Stopped time only pays off where somebody is there to use it.
+      const still = e.def.sup === 'zatmeni', q = still ? cluster(8, true, 0.6) : cluster(e.def.sup === 'morana' ? 9 : 7, false, 1.4);
+      if (q[2] > (still ? 2600 : 1400) && (!still || s.mode === 1 || s.def > 0)) w.apply(p.id, [C.Super, e.id, Math.round(q[0] * 8), Math.round(q[1] * 8)]);
     }
   }
 }

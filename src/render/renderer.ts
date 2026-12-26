@@ -203,13 +203,13 @@ export class Renderer {
     const gl = this.gl, N = 512, p = this.use('detail');
     this.det = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.det);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, N, N, 7);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 10, gl.RGBA8, N, N, 8);
     const f = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     gl.viewport(0, 0, N, N);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.det, 0, i);
       gl.uniform1i(p.u.uL, i);
       this.quad();

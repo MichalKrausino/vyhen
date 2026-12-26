@@ -108,7 +108,9 @@ export class Hud {
     this.bBox = btn('sb touch vyb', () => { const on = c.mode.k !== 'ramecek'; c.mode = on ? { k: 'ramecek' } : { k: 'nic' }; app.click(); if (on) c.say('Přejeď prstem přes stroje, nebo je zakroužkuj. Klepnutím na zem je pošleš.'); }, icon('vyber'), h('span', '', 'Vybrat'));
     this.bBox.dataset.t = 'vyber';
     this.undoB = btn('undo', () => { c.again(); app.click(); this.refresh(); }, icon('vratit'), h('span', '', 'Předchozí výběr'), this.undoN);
-    this.left.append(this.bBox, this.bArmy, this.bIdle);
+    this.left.append(this.bBox, this.bArmy);
+    // Nobody builds for the Crystals, so there is nobody to look for.
+    if (this.R.worker) this.left.append(this.bIdle);
     if (!s.src.solo) {
       this.bPing = btn('sb', () => { c.mode = c.mode.k === 'signal' ? { k: 'nic' } : { k: 'signal' }; app.click(); }, icon('cil'), h('span', '', 'Ukázat'));
       this.left.append(this.bPing);
@@ -285,7 +287,7 @@ export class Hud {
         }
         case EK.Lab: if (e.a === T) this.news('dobre', 'Laboratoř je naše. Vývoj běží o 35 % rychleji.', at, 'lab'); else if (e.b === T) this.news('zle', 'Přišli jsme o laboratoř.', at, 'lab'); else if (this.sc.lit(T, e.x, e.y)) this.news('pozor', 'Nepřítel obsadil laboratoř.', at, 'lab'); break;
         case EK.Weather: { const t = WEATHER[e.a]?.[e.b]; if (t) this.news(e.b === 2 ? 'info' : 'pozor', t, e.a === HK.Storm || e.a === HK.Meteors ? undefined : at, 'pocasi'); break; }
-        case EK.Vein: this.news('dobre', 'Otevřela se nová rudná žíla. Postav na ní důl.', at, 'zila'); break;
+        case EK.Vein: this.news('dobre', 'Otevřela se nová rudná žíla.', at, 'zila'); break;
         case EK.Heat: this.news('pozor', e.a ? 'Žár sílí. Stavby praskají o ' + e.a + ' % snáz.' : 'Planeta se rozžhavila. Stavby odteď každou minutou slábnou, je čas to dotáhnout.', undefined, 'zar'); break;
         case EK.Level: if (mine) this.news('dobre', 'Povýšení. Vyber si posilu.', undefined, 'lvl'); break;
         case EK.Wave: this.news('pozor', 'Vlna ' + e.a + ': ' + WAVES[e.b].name, w.map.gates[w.horde?.gates[0] ?? 0] ? undefined : undefined, 'vlna'); break;
@@ -296,6 +298,7 @@ export class Hud {
         }
         case EK.SunOn: if (w.players[e.o].team !== T) this.news('zle', 'Soupeř zapálil Slunovrat. Uhni z paprsku.', at); break;
         case EK.Cloud: { const foe = w.players[e.o].team !== T; this.news(foe ? 'zle' : 'info', foe ? 'Z Rojnice se snáší mračno. Odejdi z jeho stínu.' : 'Mračno se snáší na cíl.', at, 'mrak' + w.tick); break; }
+        case EK.Still: { const foe = w.players[e.o].team !== T; this.news(foe ? 'zle' : 'info', foe ? 'Zatmění. Co zůstane v kruhu, na dvanáct vteřin ztuhne.' : 'Zatmění začíná. Vteřina a v kruhu se nic nepohne.', at, 'tma' + w.tick); break; }
         case EK.Quake: if (w.players[e.o].team !== T) this.news('zle', 'Země se třese. Krtek je pod tebou.', at); break;
         case EK.Intercept: this.news('dobre', 'Deštník sestřelil Moranu.', { x: e.x2, y: e.y2 }); break;
         case EK.Death: if (mine && !e.x2 && (d.giant || d.hq)) this.news('zle', (d.giant ? 'Padl tvůj kolos ' : 'Přišel jsi o ') + d.name + '.', at); else if (d.giant && w.players[e.o].team !== T) this.news('dobre', 'Nepřátelský kolos ' + d.name + ' padl.', at); break;
@@ -338,7 +341,7 @@ export class Hud {
       this.rightS = st;
       this.right.replaceChildren();
       for (const q of act) { const k = CARDS[q.id], b = btn('pw', () => c.startPower(q.id), h('span', 'ring', icon(CARD_IC[k.key])), h('span', '', CARD_SHORT[k.key])); b.title = k.desc; b.dataset.c = String(q.i); this.right.append(b); }
-      for (const e of sup) { const b = btn('pw sup', () => { if (c.sel.size && !c.sel.has(e.id)) c.sel.clear(); c.startSuper(e.id); }, h('span', 'ring', icon(e.def.key === 'morana' ? 'raketa' : e.def.key === 'krtek' ? 'dilna' : e.def.key === 'rojnice' ? 'hejno' : 'cil')), h('span', '', e.def.name)); b.title = e.def.desc; b.dataset.e = String(e.id); this.right.append(b); }
+      for (const e of sup) { const b = btn('pw sup', () => { if (c.sel.size && !c.sel.has(e.id)) c.sel.clear(); c.startSuper(e.id); }, h('span', 'ring', icon(e.def.key === 'morana' ? 'raketa' : e.def.key === 'krtek' ? 'dilna' : e.def.key === 'rojnice' ? 'hejno' : e.def.key === 'zatmeni' ? 'zatmeni' : 'cil')), h('span', '', e.def.name)); b.title = e.def.desc; b.dataset.e = String(e.id); this.right.append(b); }
     }
     for (const b of this.right.children as unknown as HTMLElement[]) {
       let f = 1, on = false;
@@ -584,11 +587,11 @@ export class Hud {
     if (keys.size > 1 && (nextRow(p, 0) > 0 || nextRow(p, 1) > 0 || p.draw.length || p.main < 0)) this.strip.append(this.more(p.main < 0 && !p.draw.length ? 'Další ' + this.say.kinds.toLowerCase() + ' přinese směr vývoje.' : 'Další ' + this.say.kinds.toLowerCase() + ' přinese vývoj.'));
   }
 
-  private head(pic: Def, title: string, sub: string, onPic?: () => void): { el: HTMLElement; title: HTMLElement; sub: HTMLElement; fill: HTMLElement } {
-    const cv = h('canvas'), t = h('b', 'h-t', title), u = h('span', 'h-s', sub), f = h('span', 'fill'), el = h('div', 'head', onPic ? btn('h-pic', onPic, cv) : h('span', 'h-pic', cv), h('div', 'h-txt', t, u, h('span', 'meter', f)));
+  private head(pic: Def, title: string, sub: string, onPic?: () => void): { el: HTMLElement; title: HTMLElement; sub: HTMLElement; fill: HTMLElement; /** Shield of light, only for those who have one. */ guard: (a: readonly Ent[]) => void } {
+    const g = pic.race === 2 && pic.shell > 0 ? h('span', 'fill') : null, cv = h('canvas'), t = h('b', 'h-t', title), u = h('span', 'h-s', sub), f = h('span', 'fill'), el = h('div', 'head', onPic ? btn('h-pic', onPic, cv) : h('span', 'h-pic', cv), h('div', 'h-txt', t, u, h('span', 'meter', f), g && h('span', 'meter gd', g)));
     this.P.draw(cv, pic, this.s.p.color);
     if (onPic) (el.firstElementChild as HTMLElement).setAttribute('aria-label', 'Ukázat na mapě');
-    return { el, title: t, sub: u, fill: f };
+    return { el, title: t, sub: u, fill: f, guard: a => { if (!g) return; let v = 0, m = 0; for (const e of a) { v += e.gd; m += e.gdm; } g.style.transform = `scaleX(${(m ? v / m : 0).toFixed(3)})`; } };
   }
   private act(ic: IconName, label: string, f: () => void, cls = '', key = ''): HTMLButtonElement {
     const b = btn('act ' + cls, f, icon(ic), h('span', '', label), key && h('kbd', '', key));
@@ -615,6 +618,7 @@ export class Hud {
       put(hd.sub, a.length === 1 ? (a[0].rank ? this.say.ranks[a[0].rank - 1] : this.doing(a[0])) : kinds.size === 1 ? top.name : kinds.size + ' druhy'.replace('druhy', kinds.size > 4 ? 'druhů' : 'druhy'));
       hd.fill.style.transform = `scaleX(${(hp / mx).toFixed(3)})`;
       hd.el.dataset.hp = hp / mx > 0.6 ? 'ok' : hp / mx > 0.3 ? 'mid' : 'low';
+      hd.guard(a);
     });
     this.dock.dataset.k = 'stroje';
     this.bar.append(hd.el);
@@ -657,7 +661,7 @@ export class Hud {
   /** Set by the app: did the last input come from a finger? */
   touch = false;
   private doing(e: Ent): string {
-    if (e.exit > 0) return 'Vyjíždí';
+    if (e.exit > 0) return this.R.warp ? 'Zhmotňuje se' : 'Vyjíždí';
     if (e.emp > 0) return 'Vyřazen pulsem';
     if (e.hold) return 'Drží pozici';
     const o = e.orders[0];
@@ -686,17 +690,19 @@ export class Hud {
       let hp = 0, mx = 0;
       for (const q of l) { hp += q.hp; mx += q.hpm; }
       let f = hp / mx, t = d.role;
-      if (e.build < 1) { f = e.build; t = 'Staví se, ' + Math.floor(e.build * 100) + '\u00a0%'; }
+      if (e.dark) t = 'Bez světla nepracuje. Přidej blíž Obelisk.';
+      else if (e.build < 1) { f = e.build; t = (this.R.way === 'stavi' ? 'Staví se, ' : 'Roste, ') + Math.floor(e.build * 100) + '\u00a0%'; }
       else if (e.morph >= 0) { f = e.morph; t = 'Přestavba na ' + short(DEFS[e.morphTo]) + ', ' + Math.floor(e.morph * 100) + '\u00a0%'; }
       else if (d.sup && d.sup !== 'destnik') t = e.beam > 0 ? 'Paprsek hoří' : e.charge >= 1 ? 'Nabito' : 'Nabíjí, ' + Math.floor(e.charge * 100) + '\u00a0%';
       else if (d.sup === 'destnik') t = e.charge >= 1 ? 'Střela připravena' : 'Nabíjí, ' + Math.floor(e.charge * 100) + '\u00a0%';
       else if (d.shield) t = e.shOff > 0 ? 'Štít padl, obnovuje se' : 'Štít ' + num(e.sh) + '/' + num(e.shm);
       else if (d.power < 0 && p.eff < 0.97) t = 'Málo proudu, běží na ' + Math.round(p.eff * 100) + '\u00a0%';
-      else if (d.income) t = '+' + num1(d.income * p.rate * (d.site === 1 ? p.m.ore : 1) * (d.power < 0 ? p.eff : 1)) + ' kovu za sekundu';
+      else if (d.income) { const g = w.ripe(e); t = '+' + num1(l.reduce((v, q) => v + w.yields(q), 0)) + ' kovu za sekundu' + (d.ripen && n === 1 ? (g < 1 ? ', dorostlá ze ' + Math.floor(g * 100) + '\u00a0%' : ', dorostlá') : ''); }
       else if (d.power > 0) t = '+' + num(d.power * p.m.power) + ' elektřiny';
       put(hd.sub, t);
       hd.fill.style.transform = `scaleX(${Math.min(1, f).toFixed(3)})`;
       hd.el.dataset.hp = e.build < 1 || e.morph >= 0 ? 'hot' : f > 0.6 ? 'ok' : f > 0.3 ? 'mid' : 'low';
+      hd.guard(l);
     });
     const acts = h('div', 'acts');
     if (e.build < 1 || (e.morph >= 0 && d.up.includes(DEFS[e.morphTo].key))) {
@@ -760,7 +766,7 @@ export class Hud {
   private barForeign(e: Ent): void {
     const p = this.s.w.players[e.owner], hd = this.head(e.def, e.def.name, (e.team === this.s.team ? 'Spojenec ' : 'Nepřítel ') + p.name);
     this.P.draw(hd.el.querySelector('canvas')!, e.def, p.color);
-    this.live.push(() => { hd.fill.style.transform = `scaleX(${(e.hp / e.hpm).toFixed(3)})`; hd.el.dataset.hp = e.hp / e.hpm > 0.6 ? 'ok' : e.hp / e.hpm > 0.3 ? 'mid' : 'low'; });
+    this.live.push(() => { hd.guard([e]); hd.fill.style.transform = `scaleX(${(e.hp / e.hpm).toFixed(3)})`; hd.el.dataset.hp = e.hp / e.hpm > 0.6 ? 'ok' : e.hp / e.hpm > 0.3 ? 'mid' : 'low'; });
     const v = versus(e.def);
     this.bar.append(hd.el, h('p', 'note', v.good.length ? 'Silný proti ' + v.good.join(' a ') + '.' : e.def.desc), h('div', 'acts', this.closer()));
   }
@@ -810,7 +816,7 @@ export class Hud {
       if (d.pop > 1) g.append(row('Zabere v armádě', String(d.pop)));
       for (const [a, b] of extras(d)) g.append(row(a, b));
       if (d.power) g.append(row('Elektřina', (d.power > 0 ? '+' : '−') + num(Math.abs(d.power))));
-      if (d.income) g.append(row('Příjem', '+' + d.income + ' kovu/s'));
+      if (d.income) g.append(row('Příjem', '+' + num1(d.income) + ' kovu/s'));
       if (!d.b) g.append(row('Pohyb', moves(d)));
       this.tip.append(g);
       if (v.good.length) this.tip.append(h('p', 't-ok', 'Silný proti ' + v.good.join(', ') + '.'));

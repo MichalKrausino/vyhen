@@ -139,11 +139,17 @@ export class Sound {
           break;
         }
         case EK.Flame: { const q = w.byId[e.id]; if (q?.def.race === 1) { this.play('rozprsk', x, z, 0.7, 0.72, 0.22); break; } const ice = q?.def.weapons.some(u => u.cold); this.play('plamen', x, z, ice ? 0.55 : 0.8, ice ? 1.8 : 1, 0.3); break; }
-        case EK.Beam: { const d = DEFS[e.a].weapons[e.b]; if (d.ramp) this.play('paprsek', x, z, 0.34, 0.75 + 0.6 * (w.byId[e.id]?.wp[e.b]?.heat ?? 0), 0.15); else this.play('paprsek', x, z, 0.8, 1, 0.07); break; }
+        case EK.Beam: { const d = DEFS[e.a].weapons[e.b]; if (DEFS[e.a].race === 2) { this.play('zpev', x, z, 0.5 + Math.min(0.7, d.dmg / 30), (d.skin === 'mraz' ? 1.35 : 0.78 - Math.min(0.2, d.dmg / 90)) + 0.5 * (w.byId[e.id]?.wp[e.b]?.heat ?? 0), 0.12); guns += 0.2; break; } if (d.ramp) this.play('paprsek', x, z, 0.34, 0.75 + 0.6 * (w.byId[e.id]?.wp[e.b]?.heat ?? 0), 0.15); else this.play('paprsek', x, z, 0.8, 1, 0.07); break; }
         case EK.Arc: guns += 2; if (DEFS[e.a].weapons[e.b].skin === 'sit') { this.play('sit', x, z, 0.9, 1, 0.1); break; } this.play('blesk', x, z, DEFS[e.a].giant ? 1.2 : 0.8, DEFS[e.a].giant ? 0.75 : 1, 0.08); break;
-        case EK.Rail: guns += 2; if (DEFS[e.a].weapons[e.b].skin === 'bodec') { this.play('bodec', x, z, 1.5, 0.55, 0.07); this.play('kous', x, z, 0.8, 0.7, 0.07); break; } this.play('prurazna', x, z, 1, 1, 0.06); break;
+        case EK.Rail: guns += 2; if (DEFS[e.a].race === 2) { this.play('kopi', x, z, DEFS[e.a].tier > 2 ? 1.3 : 0.9, DEFS[e.a].tier > 2 ? 0.75 : 1, 0.06); break; } if (DEFS[e.a].weapons[e.b].skin === 'bodec') { this.play('bodec', x, z, 1.5, 0.55, 0.07); this.play('kous', x, z, 0.8, 0.7, 0.07); break; } this.play('prurazna', x, z, 1, 1, 0.06); break;
         case EK.Deform: if (e.b === 2) this.play('zem', x, z, 0.5, 1.5, 0.7); break;
-        case EK.Boom: { const s = e.id ? DEFS[e.id].weapons[e.x2]?.skin : ''; if (s === 'jed' || s === 'prach' || s === 'sit') { this.play(s === 'sit' ? 'sit' : 'rozprsk', x, z, 0.5 + Math.min(1, e.a * 0.2), e.a > 2.4 ? 0.7 : e.a > 1.4 ? 0.88 : 1.15, 0.06); break; } if (s === 'bodec') { if (e.a > 0) this.play('krunyr', x, z, 0.35, 1.5, 0.08); break; } }
+        case EK.Boom: { const s = e.id ? DEFS[e.id].weapons[e.x2]?.skin : '';
+          if (e.id && DEFS[e.id].race === 2) {
+            if (s === 'skala') this.play('kamen', x, z, 1.3, 0.8, 0.08);
+            else if (s === 'tma') { this.play('temno', x, z, 1, 1, 0.1); setTimeout(() => this.play('strepeni', x, z, 0.9, 0.62, 0.08), 300); }
+            else this.play('strepeni', x, z, s === 'granat' ? 0.9 : 0.34 + Math.min(0.4, e.a * 0.3), s === 'granat' ? 0.85 : 1.5, 0.055);
+            break;
+          } if (s === 'jed' || s === 'prach' || s === 'sit') { this.play(s === 'sit' ? 'sit' : 'rozprsk', x, z, 0.5 + Math.min(1, e.a * 0.2), e.a > 2.4 ? 0.7 : e.a > 1.4 ? 0.88 : 1.15, 0.06); break; } if (s === 'bodec') { if (e.a > 0) this.play('krunyr', x, z, 0.35, 1.5, 0.08); break; } }
           if (e.id && DEFS[e.id].weapons[e.x2]?.emp) this.play('blesk', x, z, 1, 0.62, 0.1); else if (e.b === 1) this.play('vybuch2', x, z, 0.9, 1, 0.08); else if (e.a > 3) this.play('vybuch2', x, z, 1, 0.9, 0.08); else this.play('vybuch1', x, z, e.a > 0 ? 0.35 + e.a * 0.16 : 0.22, e.a > 1.4 ? 0.9 : 1.25, 0.06); break;
         case EK.Death: {
           const d = DEFS[e.a];
@@ -155,16 +161,26 @@ export class Sound {
             if (d.giant) { this.play('rev', x, z, 1.5, 0.8); this.ui('vybuch3', 0.2, 0.6); }
             break;
           }
+          if (d.race === 2) {
+            const big = d.giant || d.w >= 4;
+            this.play('strepeni', x, z, big ? 1.7 : d.b ? 1.1 : 0.5 + d.r * 0.5, big ? 0.55 : d.b ? 0.75 : d.tier > 2 ? 0.7 : 1.05 - d.r * 0.15, 0.05);
+            if (d.b || d.arm === Arm.Heavy) this.play('kamen', x, z, big ? 1.4 : 0.6, big ? 0.7 : 1.1, 0.08);
+            if (d.giant) { this.play('vybuch3', x, z, 1.2, 0.8); this.ui('strepeni', 0.6, 0.5); }
+            break;
+          }
           if (d.wall) this.play('zdrc', x, z, 0.7, 0.8);
           else if (d.giant) { this.play('vybuch3', x, z, 1.6, 0.85); this.ui('vybuch3', 0.35, 0.7); }
           else if (d.b) this.play(d.w >= 3 ? 'vybuch3' : 'vybuch2', x, z, 0.9, d.w >= 4 ? 0.9 : 1.1, 0.12);
           else this.play(d.tier > 1 || d.arm === Arm.Heavy ? 'vybuch2' : 'vybuch1', x, z, d.tier > 1 ? 0.75 : 0.55, d.tier > 2 ? 0.9 : 1.15, 0.08);
           break;
         }
-        case EK.Place: if (mine) if (DEFS[e.a].race === 1) this.play('vylihnuti', x, z, 1, 0.75); else this.play('stavba', x, z, 0.8, 0.8); break;
+        case EK.Crack: this.play('prasknuti', x, z, DEFS[e.a].giant || DEFS[e.a].w > 2 ? 1.3 : 0.7, DEFS[e.a].giant || DEFS[e.a].w > 2 ? 0.65 : 1.05, 0.06); break;
+        case EK.Blink: this.play('skok', x, z, 0.9, 1, 0.07); break;
+        case EK.Still: this.ui('zatmeni', mine ? 0.7 : 0.9, 1, 1); break;
+        case EK.Place: if (mine) if (DEFS[e.a].race === 1) this.play('vylihnuti', x, z, 1, 0.75); else if (DEFS[e.a].race === 2) { if (DEFS[e.a].wall) this.play('kamen', x, z, 0.4, 1.4, 0.12); else this.play('zjeveni', x, z, 0.8, 0.8); } else this.play('stavba', x, z, 0.8, 0.8); break;
         case EK.Built: if (mine) { if (DEFS[e.a].wall) this.play('stavba', x, z, 0.5, 1.2, 0.15); else this.ui('hotovo', 0.75, 1, 0.5); } break;
         case EK.Morph: case EK.Tech: if (mine) this.ui('hotovo', 0.9, 0.84, 0.5); break;
-        case EK.Made: if (mine) { if (DEFS[e.a].race === 1) { if (DEFS[e.a].giant) { this.ui('rev', 0.8, 1); this.ui('krok', 1, 0.8); } else { this.play('vylihnuti', x, z, 0.8, DEFS[e.a].tier > 1 ? 0.8 : 1.05, 0.12); if (DEFS[e.a].alt) this.play('bzukot', x, z, 0.5, 1.2, 0.6); } } else if (DEFS[e.a].giant) { this.ui('vlna', 0.9, 0.8); this.ui('krok', 1.2, 0.8); } else this.play('stroj', x, z, 0.7, DEFS[e.a].alt ? 1.7 : DEFS[e.a].tier > 1 ? 0.8 : 1.1, 0.2); } break;
+        case EK.Made: if (mine) { if (DEFS[e.a].race === 2) { if (DEFS[e.a].giant) { this.ui('zjeveni', 1, 0.5); this.ui('jadro', 0.7, 0.8); } else this.play('zjeveni', x, z, 0.75, DEFS[e.a].tier > 2 ? 0.7 : DEFS[e.a].tier > 1 ? 0.9 : 1.15, 0.12); } else if (DEFS[e.a].race === 1) { if (DEFS[e.a].giant) { this.ui('rev', 0.8, 1); this.ui('krok', 1, 0.8); } else { this.play('vylihnuti', x, z, 0.8, DEFS[e.a].tier > 1 ? 0.8 : 1.05, 0.12); if (DEFS[e.a].alt) this.play('bzukot', x, z, 0.5, 1.2, 0.6); } } else if (DEFS[e.a].giant) { this.ui('vlna', 0.9, 0.8); this.ui('krok', 1.2, 0.8); } else this.play('stroj', x, z, 0.7, DEFS[e.a].alt ? 1.7 : DEFS[e.a].tier > 1 ? 0.8 : 1.1, 0.2); } break;
         case EK.Under: if (mine) { this.ui('poplach', 0.9, 1, 7); this.fight = Math.min(0.9, this.fight + 0.25); } break;
         case EK.ShieldHit: this.play('stit', x, z, 0.8, 1, 0.05); break;
         case EK.ShieldDown: this.play('stitdolu', x, z, 1); break;
@@ -183,7 +199,7 @@ export class Sound {
         case EK.Vein: this.play('zem', x, z, 1, 1.2); break;
         case EK.Heat: this.ui('vlna', 0.8, 0.7); break;
         case EK.Wave: this.ui('vlna', 1, e.b === KOLOS ? 0.7 : 1); break;
-        case EK.Weld: this.play('svar', x, z, 0.8, 1, 0.11); break;
+        case EK.Weld: if (e.a === 2) this.play('zpev', x, z, 0.3, 1.9, 0.3); else this.play('svar', x, z, 0.8, 1, 0.11); break;
         case EK.Salvage: this.play('svar', x, z, 0.8, 0.7, 0.13); break;
         case EK.Crush: this.play('zdrc', x, z, 0.8); break;
         case EK.Eat: if (e.b) this.play('kous', x, z, 0.4, 0.85, 0.12); else this.play('zdrc', x, z, 0.8, 0.6, 0.3); break;
@@ -198,6 +214,11 @@ export class Sound {
   /** Weapons that are parts of a body. True when it made a sound. */
   private beast(d: WeaponDef, x: number, z: number): boolean {
     switch (d.skin) {
+      case 'strep': this.play('cink', x, z, d.proj === Proj.Bullet ? 0.45 : 0.4 + Math.min(0.7, d.dmg / 130), d.dmg > 80 ? 0.62 : d.dmg > 40 ? 0.85 : d.dmg > 20 ? 1.05 : 1.45, 0.05); return true;
+      case 'granat': this.play('cink', x, z, 1, 0.5, 0.07); this.play('kopi', x, z, 0.4, 0.8, 0.09); return true;
+      case 'tma': this.play('temno', x, z, 0.9, 1.25, 0.1); return true;
+      case 'cepel': this.play('cepel', x, z, 0.55 + Math.min(0.7, d.dmg / 220), d.dmg > 120 ? 0.8 : 1.05, 0.05); return true;
+      case 'pest': case 'skala': this.play('kamen', x, z, 1.2, d.skin === 'pest' ? 0.85 : 1.1, 0.07); return true;
       case 'kus': this.play('kous', x, z, 0.5 + Math.min(0.9, d.dmg / 160), d.dmg > 200 ? 0.62 : d.dmg > 60 ? 0.8 : d.dmg > 20 ? 1 : 1.3, 0.045); return true;
       case 'bodec': this.play('bodec', x, z, d.proj === Proj.Missile ? 1 : 0.8, d.dmg > 100 ? 0.7 : 1.1, 0.045); return true;
       case 'jed': case 'prach': this.play('plivnuti', x, z, 0.6 + Math.min(0.9, d.dmg / 220), d.dmg > 200 ? 0.62 : d.dmg > 60 ? 0.8 : 1.12, 0.06); return true;

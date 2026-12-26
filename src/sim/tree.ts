@@ -54,6 +54,23 @@ add('povetru', 'Po větru', 'Létající druhy letí o 22 % rychleji, takže út
 add('ostny', 'Dlouhé ostny', 'Věže a minomety dostřelí o 14 % dál.', [], m => { m.rT *= 1.14; m.rA *= 1.14; });
 add('nory', 'Nory', 'Kdo z pozemních druhů stojí, zahrabe se. Soupeř ho uvidí, až když na něj skoro šlápne.', [], m => { m.hide = true; });
 
+/* The Crystals */
+add('cistota', 'Čisté světlo', 'Paprsky a čepele pálí o 18 % víc.', [], m => { m.dmg[Dmg.Laser] *= 1.18; });
+add('hrany', 'Ostré hrany', 'Střepy, krystaly i světelná kopí zraní o 18 % víc.', [], m => { for (const k of guns) m.dmg[k] *= 1.18; });
+add('ohnisko', 'Ohnisko', 'Věže a dělostřelectvo dosáhnou o 16 % dál.', [], m => { m.rT *= 1.16; m.rA *= 1.16; });
+add('proudeni', 'Proudění', 'Štíty se začnou dobíjet už po třech vteřinách a plní se o polovinu rychleji.', [], m => { m.lag *= 0.6; m.flow *= 1.5; });
+add('silnestity', 'Silné štíty', 'Štíty strojů udrží o 30 % víc.', [], m => { m.guard *= 1.3; });
+add('tristeni', 'Tříštění', 'Z každé Drúzy zbude o Střípek víc a Střípky vydrží o polovinu víc.', [], m => { m.chips += 1; });
+add('zrani', 'Rychlé zrání', 'Geody dorostou za polovinu času a dávají o 12 % víc.', [], m => { m.ripe *= 2; m.ore *= 1.12; });
+add('rezonance', 'Rezonance', 'Krystalizátory a Zenity pracují o 40 % rychleji.', [], m => { m.prod *= 1.4; });
+add('krok', 'Bez tření', 'Pozemní stroje se vznášejí o 18 % rychleji.', [], m => { m.spd *= 1.18; });
+add('druhyskok', 'Všichni skáčou', 'Opál skáče dvakrát častěji a přeskočit k cíli se naučí i Ametyst a Beryl.', [], m => { m.hop = true; m.pause *= 0.5; });
+add('pamet', 'Paměť krystalu', 'Nové stroje si pamatují staré bitvy: víc zraní a víc vydrží.', [], m => { m.vets = true; });
+add('jiskreni', 'Hvězdný prach', 'Létající stroje mají o 18 % silnější zbraně i trup.', [], m => { m.hpA *= 1.18; m.dmgA *= 1.18; });
+add('slunecnivitr', 'Sluneční vítr', 'Létající stroje letí o 22 % rychleji, takže útočí častěji.', [], m => { m.spdA *= 1.22; });
+add('silnepole', 'Silné pole', 'Světlo obelisků sahá o čtvrtinu dál a štíty staveb udrží o polovinu víc.', [], m => { m.reach *= 1.25; m.guardB *= 1.5; });
+add('tvrdykamen', 'Tvrdý kámen', 'Stavby a věže vydrží o 35 % víc.', [], m => { m.hpB *= 1.35; });
+
 export const PERKS: readonly Perk[] = perks;
 export const PERK: Readonly<Record<string, Perk>> = Object.fromEntries(perks.map(p => [p.key, p]));
 
@@ -119,6 +136,22 @@ path(1, 'podzemi', 'Podzemí', 'Vyrazit tam, kde je nikdo nečeká', 'Podhrabou 
   open: ['krtonozka', 'pavucinec'], text: 'Odemkne Krtonožku, která projde skálou, a Pavučinec. Vosk sahá o pětinu dál.', mod: m => { m.reach *= 1.2; },
 }, [['klistek', 'sklipkan', 'stonozka'], ['nory', 'zlatyvosk', 'koreny'], ['nosorozik', 'skarab'], ['san', 'rojnice']]);
 
+path(2, 'zare', 'Záře', 'Paprsek, který sílí', 'Čím déle svítí na jeden cíl, tím víc pálí. Tanky, věže i kolosové se před ním taví.', 'Na hejna levných strojů je pomalá.', {
+  open: ['topaz'], text: 'Hned dostaneš Topaz a všechny paprsky pálí o 8 % víc.', mod: m => { m.dmg[Dmg.Laser] *= 1.08; },
+}, [['rubin', 'safir', 'malachit'], ['cistota', 'cocka', 'proudeni'], ['diamant', 'kvazar', 'obsidian'], ['hvezda', 'monolit', 'zatmeni']]);
+path(2, 'ozvena', 'Ozvěna', 'Kdo padne, ten se rozdělí', 'Armáda se drobí, ale nemizí. Z každé ztráty zůstane něco, co bojuje dál.', 'Úlomky jsou slabé a plošné zbraně je zametou.', {
+  open: ['druza'], text: 'Odemkne Drúzu, která se po zničení rozpadne na tři Střípky. Stroje rostou o 10 % rychleji.', mod: m => { m.prod *= 1.1; },
+}, [['granat', 'onyx', 'malachit'], ['tristeni', 'zrani', 'rezonance', 'hrany'], ['obsidian', 'diamant'], ['zula', 'hvezda']]);
+path(2, 'skok', 'Skok', 'Být tam dřív, než si všimnou', 'Přeskočí obranu, udeří do zad a zmizí, než přijede pomoc.', 'V dlouhém čelním boji prohrává.', {
+  open: ['opal'], text: 'Odemkne Opál, který se přenese přímo k cíli. Pozemní stroje jsou o 6 % rychlejší.', mod: m => { m.spd *= 1.06; },
+}, [['onyx', 'safir', 'rubin'], ['krok', 'druhyskok', 'pamet', 'silnestity'], ['kvazar', 'diamant'], ['monolit', 'zula']]);
+path(2, 'nebesa', 'Nebesa', 'Hvězdy nad bojištěm', 'Letci se štíty přežijí první salvu a na oblohu se dostane jen málokdo.', 'Každá ztráta bolí, jsou drazí.', {
+  open: ['zenit', 'kometa'], text: 'Odemkne Zenit a Kometu. Létající stroje vydrží o 10 % víc.', mod: m => { m.hpA *= 1.1; },
+}, [['aurora', 'bolid'], ['jiskreni', 'slunecnivitr', 'proudeni'], ['souhvezdi', 'kvazar'], ['hvezda', 'monolit']]);
+path(2, 'bazalt', 'Bazalt', 'Kámen, který se nedá prolomit', 'Stavby se štíty, které Achát dobíjí rychleji, než je soupeř stíhá prostřílet.', 'Na útok zbývá málo.', {
+  open: ['achat', 'cedic'], text: 'Odemkne Achát, který dobíjí štíty kolem sebe, a čedičovou zeď. Věže stojí o čtvrtinu míň a stavby vydrží o 15 % víc.', mod: m => { m.hpB *= 1.15; m.costT *= 0.75; },
+}, [['malachit', 'granat', 'safir'], ['silnepole', 'cocka', 'ohnisko', 'tvrdykamen'], ['obsidian', 'diamant'], ['zula', 'zatmeni', 'monolit']]);
+
 export const PATHS: readonly Path[] = paths;
 export const PATH: Readonly<Record<string, Path>> = Object.fromEntries(paths.map(p => [p.key, p]));
 
@@ -153,13 +186,21 @@ export interface Race {
   motto: string;
   /** What is different about it, in three short points. */
   points: readonly string[];
-  hq: string; worker: string; mine: string; factory: string;
+  hq: string; /** Empty when nobody builds: the player only shows where. */ worker: string; mine: string; factory: string;
+  /** Machines everybody starts with. */
+  crew: readonly string[];
   /** Needs electricity. */
   power: boolean;
-  /** How buildings come up: builders weld them together, or a worker only plants them and they grow by themselves. */
-  way: 'stavi' | 'roste';
+  /** How buildings come up: builders weld them together, a worker only plants them and they grow by themselves, or they appear wherever the player points. */
+  way: 'stavi' | 'roste' | 'sama';
   /** Buildings stand only on ground covered by `Def.reach`; mines are the exception. */
   turf: boolean;
+  /** Buildings go dark when they lose that ground, mines too. */
+  fade: boolean;
+  /** The one building that can stand anywhere the player sees. */
+  beacon: string;
+  /** New machines appear at the beacon nearest to the gathering point. */
+  warp: boolean;
   cast: Cast;
   /** Opened by the level of the base, from the first one on. */
   base: readonly (readonly string[])[];
@@ -177,7 +218,7 @@ export const RACES: readonly Race[] = [
   {
     id: 0, key: 'hut', name: 'Huť', motto: 'Lidé oceli a ohně',
     points: ['Tanky, děla a silné věže na každou situaci.', 'Stavitelé staví ručně, a když jich přijde víc, jde to rychleji.', 'Všechno pohání elektřina. Bez ní výroba i štíty stojí.'],
-    hq: 'velitelstvi', worker: 'mravenec', mine: 'dul', factory: 'dilna', power: true, way: 'stavi', turf: false,
+    hq: 'velitelstvi', worker: 'mravenec', mine: 'dul', factory: 'dilna', crew: ['mravenec', 'mravenec', 'mravenec'], power: true, way: 'stavi', turf: false, fade: false, beacon: '', warp: false,
     cast: {
       mine: ['dul', 'dul2', 'dul3'], land: ['dilna', 'strojirna', 'zbrojovka'], air: ['letiste', 'letecka'], sea: ['lodenice', 'pristav'],
       plant: 'parni', geo: 'geo', fusion: 'fuze', melt: 'tavirna', office: 'kancelar', hall: 'kolosarna', node: '',
@@ -206,7 +247,7 @@ export const RACES: readonly Race[] = [
   {
     id: 1, key: 'roj', name: 'Roj', motto: 'Živé stroje z rohoviny a vosku',
     points: ['Líhne se po několika kusech, je levný, rychlý a kouše zblízka.', 'Stavby jen zasadíš a rostou samy, ale jen na vosku kolem základny.', 'Žádná elektřina. Vraky žere a hojí se jimi.'],
-    hq: 'hnizdo', worker: 'delnice', mine: 'sosak', factory: 'lihen', power: false, way: 'roste', turf: true,
+    hq: 'hnizdo', worker: 'delnice', mine: 'sosak', factory: 'lihen', crew: ['delnice', 'delnice', 'delnice'], power: false, way: 'roste', turf: true, fade: false, beacon: '', warp: false,
     cast: {
       mine: ['sosak', 'sosak2', 'sosak3'], land: ['lihen', 'lihen2', 'lihen3'], air: ['kridelna', 'kridelna2'], sea: [],
       plant: '', geo: '', fusion: '', melt: '', office: 'komnata', hall: 'kolebka', node: 'voskovka',
@@ -230,6 +271,34 @@ export const RACES: readonly Race[] = [
     say: {
       mines: 'sosáky', born: 'Z Kolébky se vylíhl kolos', worker: 'Dělnice', noWorker: 'Nemáš žádnou dělnici. Vylíhne se v Hnízdě.',
       kinds: 'Druhy', unit: ['tvor', 'tvorové', 'tvorů'], make: 'Bojovníky líhne Líheň. Zasaď ji v záložce Výroba.', ranks: ['Zkušený', 'Veterán', 'Elita'], turf: 'Tady není vosk. Rozšíří ho Voskovka.',
+    },
+  },
+  {
+    id: 2, key: 'krystaly', name: 'Krystaly', motto: 'Minerály, které myslí',
+    points: ['Všechno má štít ze světla, který se mezi souboji sám dobije. Strojů je málo a jsou drahé.', 'Žádní stavitelé. Ukážeš místo ve světle obelisku a stavba tam vykrystalizuje.', 'Nové stroje se zhmotní u obelisku nejblíž srazu. Geody dávají tím víc kovu, čím jsou starší.'],
+    hq: 'zridlo', worker: '', mine: 'geoda', factory: 'krystalizator', crew: ['jiskra', 'jiskra', 'ametyst'], power: false, way: 'sama', turf: true, fade: true, beacon: 'obelisk', warp: true,
+    cast: {
+      mine: ['geoda'], land: ['krystalizator', 'krystalizator2'], air: ['zenit', 'zenit2'], sea: [],
+      plant: '', geo: '', fusion: '', melt: '', office: 'rezonator', hall: 'kruh', node: 'obelisk',
+      mg: ['strep', 'strep2'], gun: ['hranol', 'hranol2'], flak: ['zablesk', 'zablesk2'], shield: '', mend: 'achat', radar: '', arty: 'cocka', arc: '', anti: '', walls: ['cedic'],
+      supers: ['zatmeni'], scout: ['jiskra'],
+    },
+    base: [
+      ['jiskra', 'ametyst', 'beryl', 'geoda', 'obelisk', 'krystalizator', 'strep', 'hranol', 'zablesk'],
+      ['rezonator', 'cedic'],
+      [],
+      [],
+      [],
+    ],
+    grow: {
+      krystalizator: { to: 'krystalizator2', at: 3 }, zenit: { to: 'zenit2', at: 3 }, strep: { to: 'strep2', at: 3 }, hranol: { to: 'hranol2', at: 3 }, zablesk: { to: 'zablesk2', at: 3 },
+    },
+    start: ['zare', 'ozvena', 'nebesa'],
+    drop: [['ametyst', 'ametyst', 'beryl'], ['topaz', 'ametyst', 'ametyst'], ['diamant', 'ametyst']],
+    loot: [['topaz', 'druza', 'opal', 'safir', 'onyx', 'granat'], ['diamant', 'obsidian', 'topaz', 'rubin', 'druza'], ['diamant', 'obsidian']],
+    say: {
+      mines: 'geody', born: 'Z Kamenného kruhu vystoupil kolos', worker: '', noWorker: '',
+      kinds: 'Stroje', unit: ['krystal', 'krystaly', 'krystalů'], make: 'Bojové stroje pěstuje Krystalizátor. Postav ho v záložce Výroba.', ranks: ['Zkušený', 'Veterán', 'Elita'], turf: 'Sem světlo nedosáhne. Přidej blíž Obelisk.',
     },
   },
 ];

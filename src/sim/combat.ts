@@ -94,7 +94,7 @@ export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: num
 export function weapons(w: World): void {
   for (const e of w.ents) {
     const ws = e.wp;
-    if (!ws.length || e.dead || e.build < 1 || e.emp > 0 || e.exit > 0) continue;
+    if (!ws.length || e.dead || e.build < 1 || e.emp > 0 || e.exit > 0 || e.dark) continue;
     const p = w.players[e.owner];
     for (let i = 0; i < ws.length; i++) one(w, e, p, i, ws[i], e.def.weapons[i]);
   }
@@ -165,6 +165,7 @@ export function outage(w: World, x: number, y: number, r: number, sec: number, t
     if (o.dead || o.team === team || w.tick < o.numb || w.edge(o, x, y) > r) continue;
     o.emp = Math.max(o.emp, Math.round(sec * (o.def.giant ? 0.3 : 1) * TPS));
     o.numb = w.tick + o.emp + 5 * TPS;
+    o.gd = 0;
   }
 }
 
@@ -272,7 +273,7 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
       w.emit(EK.Beam, x, y, z, e.def.id, i, e.id, e.owner, bx, by, bz);
       if (m2) { hitDome(w, m2, dmg * 1.4, x, y, z); break; }
       if (d.splash) area(w, bx, by, d.splash, dmg, d.type, e.team, e.owner, e, !!t && isAir(t));
-      else if (t) w.hurt(t, dmg, d.type, e, e.owner);
+      else if (t) { if (d.cold) t.cold = Math.max(t.cold, Math.round(d.cold * TPS)); w.hurt(t, dmg, d.type, e, e.owner); }
       if (d.burn && s.bl % 5 === 0 && !(t && isAir(t))) addFire(w, bx, by, 0.9, d.burn, 2.5, e.owner, e.team);
       break;
     }
@@ -418,11 +419,27 @@ function impact(w: World, s: Shot, t: Ent | undefined): void {
   else if (t) w.hurt(t, s.dmg, s.type, src, s.owner);
   const d = DEFS[s.def].weapons[s.wi];
   if (d?.emp) outage(w, s.x, s.y, s.splash, d.emp, s.team);
+  if (d?.pull) drag(w, s.x, s.y, s.splash + 1.4, d.pull, s.team);
   // Webs and dust cling to whatever stands in them.
   if (d?.cold) for (const o of w.around(s.x, s.y, s.splash + 3)) if (o.team !== s.team && !o.dead && isAir(o) === s.air && w.edge(o, s.x, s.y) <= s.splash) o.cold = Math.max(o.cold, Math.round(d.cold * TPS));
   if (s.burn > 0 && !s.air) {
     const acid = s.type === Dmg.Acid;
     addFire(w, s.x, s.y, s.k === Proj.Slag || acid ? s.splash * 0.8 : 1.6, s.burn, (s.k === Proj.Slag ? 6 : 4) * (acid ? w.players[s.owner].m.pool : 1), s.owner, s.team, acid ? (d?.skin === 'prach' ? 2 : 1) : 0);
+  }
+}
+
+/** The ground falls into itself for a moment and drags machines together. */
+function drag(w: World, x: number, y: number, r: number, by: number, team: number): void {
+  w.emit(EK.Pull, x, y, w.nav.height(x, y), r);
+  for (const o of w.around(x, y, r + 1.5)) {
+    if (o.team === team || o.dead || o.def.b || o.def.giant || isAir(o) || o.exit > 0) continue;
+    const dx = x - o.x, dy = y - o.y, g = Math.sqrt(dx * dx + dy * dy);
+    if (g > r + o.def.r || g < 0.3) continue;
+    const k = Math.min(by, g - 0.2) / g, nx = o.x + dx * k, ny = o.y + dy * k;
+    if (!w.nav.free(nx, ny, o.def.nav, o.team)) continue;
+    o.x = nx; o.y = ny;
+    o.z = w.baseZ(o);
+    o.wt = -99;
   }
 }
 
@@ -443,8 +460,20 @@ export function fires(w: World): void {
 export function auras(w: World): void {
   for (const e of w.ents) {
     if (e.dead || e.build < 1 || e.emp > 0) continue;
-    const p = w.players[e.owner], h = e.def.heal;
-    if (h) {
+    const p = w.players[e.owner], h = e.def.heal, j = e.def.juice;
+    // Shields of light fill up by themselves some time after the last hit.
+    if (e.gd < e.gdm && !e.dark && w.tick - e.hit > 5 * TPS * p.m.lag) e.gd = Math.min(e.gdm, e.gd + e.gdm * 0.085 * p.m.flow * (5 / TPS));
+    if (j && !e.dark) {
+      const c: Ent[] = [];
+      for (const o of w.around(e.x, e.y, j.r + 2)) if (o.team === e.team && o !== e && o.gd < o.gdm - 0.5 && o.build >= 1 && w.edge(o, e.x, e.y) <= j.r) c.push(o);
+      c.sort((a, b) => a.gd / a.gdm - b.gd / b.gdm || a.id - b.id);
+      for (let i = 0; i < Math.min(j.n, c.length); i++) {
+        const o = c[i];
+        o.gd = Math.min(o.gdm, o.gd + (j.rate * p.m.flow * 5) / TPS);
+        if ((w.tick + i * 5) % 10 === 0) w.emit(EK.Weld, e.x, e.y, e.z + e.def.tall * 0.8, 2, 0, e.id, e.owner, o.x, o.y, o.z + o.def.tall * 0.5);
+      }
+    }
+    if (h && !e.dark) {
       const c: Ent[] = [];
       for (const o of w.around(e.x, e.y, h.r + 2)) {
         if (o.team !== e.team || o === e || o.hp >= o.hpm - 0.5 || o.build < 1 || w.edge(o, e.x, e.y) > h.r) continue;
@@ -470,7 +499,7 @@ export function auras(w: World): void {
     }
     if (e.def.brood) brood(w, e, e.def.brood);
     // Wax heals whoever rests on it.
-    if (p.turf && !e.def.b && e.hp < e.hpm && w.tick - e.hit > 3 * TPS && w.home(e)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.011 * p.m.wax * (5 / TPS));
+    if (e.def.race === 1 && p.turf && !e.def.b && e.hp < e.hpm && w.tick - e.hit > 3 * TPS && w.home(e)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.011 * p.m.wax * (5 / TPS));
     if (e.def.mend && e.hp < e.hpm && w.tick - e.hit > 6 * TPS) e.hp = Math.min(e.hpm, e.hp + (e.hpm * e.def.mend * 5) / TPS);
     if (!e.def.b && e.hp < e.hpm && w.tick - e.hit > 7 * TPS && (e.rank >= 3 || p.m.regen)) e.hp = Math.min(e.hpm, e.hp + e.hpm * 0.012 * (5 / TPS) * (e.rank >= 3 && p.m.regen ? 2 : 1));
   }

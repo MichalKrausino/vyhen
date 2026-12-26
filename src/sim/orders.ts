@@ -12,12 +12,33 @@ const MASK = DEFS.map(d => d.weapons.reduce((m, w) => m | w.tgt, 0));
 const EYES: WeaponDef = {
   proj: Proj.Bullet, dmg: 1, type: Dmg.Bullet, range: 9, min: 0, reload: 1, burst: 1, gap: 0, speed: 1, splash: 0, tgt: Tgt.Both,
   turn: 1, arc: 3.2, m: [0, 0, 0], len: 0, sep: 0, up: 0, spread: 0, chain: 0, burn: 0, volt: false, still: false,
-  cold: 0, emp: 0, ramp: 0, kami: false, sea: false, skin: '',
+  cold: 0, emp: 0, ramp: 0, kami: false, sea: false, pull: 0, skin: '',
 };
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air;
 /** Buildings of some races only have to be planted, nobody works on them. */
-const grows = (e: Ent): boolean => e.build < 1 && RACES[e.def.race].way === 'roste';
+const grows = (e: Ent): boolean => e.build < 1 && RACES[e.def.race].way !== 'stavi';
+
+/** Jumps: who can do them, how far, and whether it is time again. The clock `bt` counts since the last one. */
+const leap = (w: World, e: Ent): { r: number; cd: number } | null => e.def.blink ?? (w.players[e.owner].m.hop && e.def.race === 2 && !e.def.b && e.def.tier === 1 && e.def.pop > 1 ? HOP : null);
+const HOP = { r: 4.5, cd: 9 };
+const ready = (w: World, e: Ent, j: { cd: number }): boolean => e.bt >= j.cd * TPS * w.players[e.owner].m.pause;
+/** Vanish and appear up to r away in this direction, wherever there is room. */
+function jump(w: World, e: Ent, a: number, r: number): boolean {
+  for (let k = r; k > 1.4; k -= 0.8) {
+    const x = e.x + cos(a) * k, y = e.y + sin(a) * k;
+    if (x < 2 || y < 2 || x > w.map.w - 2 || y > w.map.h - 2 || !w.nav.free(x, y, e.def.nav, e.team)) continue;
+    const ox = e.x, oy = e.y, oz = e.z;
+    e.x = e.px = e.lx = x; e.y = e.py = e.ly = y;
+    e.z = e.pz = w.baseZ(e);
+    e.bt = 0;
+    e.wt = -99;
+    e.stuck = 0;
+    w.emit(EK.Blink, ox, oy, oz, e.def.id, 0, e.id, e.owner, x, y, e.z);
+    return true;
+  }
+  return false;
+}
 
 export function think(w: World, e: Ent): void {
   e.mv = 0;
@@ -25,6 +46,15 @@ export function think(w: World, e: Ent): void {
   e.cap = 0;
   if (e.emp > 0) { e.eng = 0; return; }
   if (e.exit > 0) return;
+  const j = leap(w, e);
+  if (j) {
+    e.bt++;
+    // The shield is gone and somebody keeps shooting: away from him.
+    if (!e.hold && e.gd <= 0 && e.hp < e.hpm * 0.5 && w.tick - e.hit < 12 && ready(w, e, j)) {
+      const f = w.byId[e.hitBy];
+      if (f && jump(w, e, atan2(e.y - f.y, e.x - f.x), j.r)) return;
+    }
+  }
   const o = e.orders[0];
   if (!o) { idle(w, e); return; }
   switch (o.t) {
@@ -156,6 +186,8 @@ function fight(w: World, e: Ent, t: Ent): void {
     return;
   }
   if (e.hold) return;
+  const j = g > r ? leap(w, e) : null;
+  if (j && g < j.r + r && (e.gd > e.gdm * 0.4 || e.gdm === 0) && ready(w, e, j) && jump(w, e, atan2(t.y - e.y, t.x - e.x), Math.min(j.r, g - r * 0.5))) return;
   if (g < d.min) {
     const a = atan2(e.y - t.y, e.x - t.x), x = e.x + cos(a) * 3, y = e.y + sin(a) * 3;
     if (isAir(e) || w.nav.free(x, y, e.def.nav, e.team)) { e.mx = x; e.my = y; e.mv = 1; }

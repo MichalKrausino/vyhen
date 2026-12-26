@@ -1,11 +1,12 @@
 // Wording shared by several screens: short names for buttons, facts about machines, card icons.
 import { Arm, DMG_TABLE, Def, KEY, Nav, Tgt } from '../sim/defs.js';
-import type { IconName } from './dom.js';
+import { IconName, num } from './dom.js';
 
 const SHORT: Record<string, string> = {
   geo: 'Geotermální', parni: 'Parní', fuze: 'Fúzní', kulomet: 'Kulomet', rotak: 'Rotační', plamen: 'Plamenná', delo: 'Dělo', dvojdelo: 'Dvojité dělo', prurazna: 'Průrazná',
   flak: 'Flak', raketova: 'Rakety', balvan: 'Baterie', kopule: 'Štít', kancelar: 'Kancelář', ocelzed: 'Ocelová zeď', dul2: 'Hlubinný důl', letecka: 'Základna', pristav: 'Přístav',
   sosak2: 'Hluboký', sosak3: 'Obří sosák', lihen2: 'Velká líheň', kridelna2: 'Velká křídelna', komnata: 'Komnata', zihadlo2: 'Velké žihadlo', bodlak2: 'Velký bodlák', sirna: 'Sirná jáma',
+  krystalizator: 'Krystalizátor', krystalizator2: 'Velký krystal.', zenit2: 'Velký Zenit', kruh: 'Kruh', strep2: 'Velký střep', hranol2: 'Velký hranol', zablesk2: 'Velký záblesk',
 };
 export const short = (d: Def): string => SHORT[d.key] ?? d.name;
 
@@ -44,17 +45,26 @@ export function versus(d: Def): { good: string[]; bad: string[] } {
 export const reach = (d: Def): number => Math.max(0, ...d.weapons.map(w => w.range));
 export const ARMOR = ['lehký', 'těžký', 'kolos', 'stavba', 'letadlo'];
 export const moves = (d: Def): string => d.nav === Nav.Air ? 'létá' : d.nav === Nav.Naval ? 'jen po vodě' : d.nav === Nav.Hover ? 'i přes vodu a strusku' : d.nav === Nav.Legs ? 'přeleze útesy' : d.nav === Nav.Drill ? 'i skrz skálu' : 'po zemi';
-const BROOD: Record<string, string> = { mina: 'miny', moucha: 'drony', blecha: 'Blechy', larva: 'Larvy', muska: 'mušky' };
+const BROOD: Record<string, string> = { mina: 'miny', moucha: 'drony', blecha: 'Blechy', larva: 'Larvy', muska: 'mušky', hvezdicka: 'hvězdy' };
+const dec = (v: number): string => String(v).replace('.', ',');
 /** What makes a machine special, in rows for its card. */
 export const extras = (d: Def): [string, string][] => {
   const o: [string, string][] = [], w = d.weapons.find(q => q.emp || q.cold);
   if (d.litter > 1) o.push(d.race ? ['Vylíhne se najednou', String(d.litter)] : ['Jedna objednávka', d.litter + ' stroje']);
   if (d.brood) o.push([d.brood.key === 'mina' ? 'Klade' : 'Sám vyrábí', BROOD[d.brood.key] + ', nejvýš ' + d.brood.max]);
+  if (d.shell) o.push(['Štít', num(d.shell) + ', dobíjí se sám']);
+  if (d.mirror) o.push(['Vrací', 'třetinu zásahu']);
+  if (d.blink) o.push(['Skočí na', d.blink.r + ' polí, jednou za ' + d.blink.cd + ' s']);
+  if (d.split) o.push(['Rozpadne se na', d.split.n + '× ' + KEY[d.split.key].name]);
+  if (d.juice) o.push(['Dobíjí štíty', d.juice.n + ' najednou']);
+  if (d.ripen) o.push(['Doroste za ' + Math.round(d.ripen.sec / 60) + ' minut', 'na ' + dec(Math.round(d.ripen.to * 10) / 10) + 'násobek']);
+  if (d.weapons.some(q => q.pull)) o.push(['Stahuje', 'stroje k sobě']);
+  if (d.weapons.some(q => q.ramp >= 1)) o.push(['Paprsek zesílí', dec(1 + Math.max(...d.weapons.map(q => q.ramp))) + '×']);
   if (d.maw) o.push(['Žere vraky', 'a hojí se jimi']);
-  if (d.reach) o.push(['Vosk kolem', d.reach + ' polí']);
+  if (d.reach) o.push([d.race === 1 ? 'Vosk kolem' : 'Světlo kolem', dec(d.reach) + ' polí']);
   if (d.stealth) o.push(['Vidět je na', d.stealth + ' pole']);
   if (d.sniff) o.push(['Odhalí miny na', d.sniff + ' polí']);
-  if (d.heal) o.push([d.race ? 'Léčí' : 'Opravuje', d.heal.n + ' najednou']);
+  if (d.heal) o.push([d.race === 1 ? 'Léčí' : d.race === 2 ? 'Zaceluje' : 'Opravuje', d.heal.n + ' najednou']);
   if (w?.emp) o.push(['Vypne cíl na', String(w.emp).replace('.', ',') + ' s']);
   if (w?.cold) o.push(['Zpomalí cíl', 'na polovinu']);
   return o;

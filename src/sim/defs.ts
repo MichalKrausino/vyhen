@@ -1,6 +1,7 @@
 // All game data: weapons, units, buildings, technologies. Numbers are per second and in map cells.
 import { PI } from '../core/math.js';
 import { roj } from './roj.js';
+import { krystaly } from './krystaly.js';
 
 export const TPS = 20;
 
@@ -68,13 +69,15 @@ export interface WeaponDef {
   kami: boolean;
   /** Works only against what is on the water. */
   sea: boolean;
-  /** Look of the projectile and its hit: '' steel and powder, 'dron', 'torpedo', 'kus' a bite, 'bodec' a spike, 'jed' acid, 'sit' a web, 'koule' a ball of slag, 'prach' dust, 'svetlo' living light. */
+  /** Drags machines on the ground this far towards the place of the blast. */
+  pull: number;
+  /** Look of the projectile and its hit: '' steel and powder, 'dron', 'torpedo', 'kus' a bite, 'bodec' a spike, 'jed' acid, 'sit' a web, 'koule' a ball of slag, 'prach' dust, 'svetlo' living light; 'strep' a splinter of crystal, 'zar' and 'mraz' rays, 'cepel' a blade of light, 'kopi' a lance, 'granat' and 'tma' crystals that shatter, 'pest' a fist, 'skala' a rock. */
   skin: string;
 }
 
 const W = (o: Partial<WeaponDef> & Pick<WeaponDef, 'proj' | 'dmg' | 'type' | 'range' | 'reload'>): WeaponDef => ({
   min: 0, burst: 1, gap: 0.12, speed: 26, splash: 0, tgt: Tgt.Ground, turn: 3, arc: PI, m: [0, 0.5, 0], len: 0.6, sep: 0,
-  up: 0.05, spread: 0, chain: 0, burn: 0, volt: false, still: false, cold: 0, emp: 0, ramp: 0, kami: false, sea: false, skin: '', ...o,
+  up: 0.05, spread: 0, chain: 0, burn: 0, volt: false, still: false, cold: 0, emp: 0, ramp: 0, kami: false, sea: false, pull: 0, skin: '', ...o,
 });
 
 export const enum Site { Any, Ore, Vent, Water }
@@ -126,7 +129,7 @@ export interface Def {
   eats: boolean;
   boom: number;
   /** Superweapon kind. */
-  sup: '' | 'morana' | 'slunovrat' | 'krtek' | 'destnik' | 'rojnice';
+  sup: '' | 'morana' | 'slunovrat' | 'krtek' | 'destnik' | 'rojnice' | 'zatmeni';
   charge: number;
   shot: number;
   /** Which menu tab the building sits in. */
@@ -150,6 +153,18 @@ export interface Def {
   reach: number;
   /** Metal per second it bites off the wrecks it walks over. */
   maw: number;
+  /** Strength of its own shield of light. */
+  shell: number;
+  /** Income grows to this multiple over this many seconds. */
+  ripen: { to: number; sec: number } | null;
+  /** Jumps this far, once in so many seconds. */
+  blink: { r: number; cd: number } | null;
+  /** What it falls apart into. */
+  split: { key: string; n: number } | null;
+  /** Share of every hit it sends back while its shield holds. */
+  mirror: number;
+  /** Fills the shields of friends. */
+  juice: { r: number; rate: number; n: number } | null;
 }
 
 const list: Def[] = [];
@@ -157,7 +172,7 @@ const BASE: Omit<Def, 'id' | 'key' | 'name' | 'role' | 'desc'> = {
   race: 0, hq: false, b: false, tier: 1, cost: 100, time: 8, hp: 100, arm: Arm.Light, pop: 1, speed: 0, turn: 3, r: 0.5, nav: Nav.Ground, alt: 0,
   plane: false, vision: 8, w: 0, h: 0, tall: 0.7, power: 0, income: 0, weapons: [], builds: [], pace: 1, up: [], bp: 0,
   shield: null, heal: null, site: Site.Any, wall: false, gate: false, eye: false, giant: false, eats: false, boom: 0,
-  sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false, reach: 0, maw: 0,
+  sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false, reach: 0, maw: 0, shell: 0, ripen: null, blink: null, split: null, mirror: 0, juice: null,
 };
 
 function unit(key: string, name: string, role: string, desc: string, o: Partial<Def>): void {
@@ -589,6 +604,7 @@ bld('krtek', 'Krtek', 'Seismická zbraň', 'Otřes pod zemí srovná útesy, zbo
 /* ───────────── Other races ───────────── */
 
 roj(unit, bld, W);
+krystaly(unit, bld, W);
 
 /*
  * Pace of the big battles. Mines give far more and factories work far faster than a classic strategy would allow,
@@ -601,10 +617,10 @@ for (const d of list) {
     const gun = d.weapons.length > 0 && !d.hq;
     d.time *= d.wall ? 0.7 : d.sup ? 1.1 : 0.62;
     // Defences have to stand up to many more guns.
-    if (gun || d.wall) d.hp = Math.round(d.hp * (d.wall ? 1.5 : 1.7));
+    if (gun || d.wall) { d.hp = Math.round(d.hp * (d.wall ? 1.5 : 1.7)); d.shell = Math.round(d.shell * 1.7); }
     if (gun) for (const w of d.weapons) w.dmg *= 1.3;
     if (d.income === 0 && d.power <= 0 && !gun && !d.wall) d.cost = r5(d.cost * (d.sup ? 1.9 : d.tier >= 3 ? 1.6 : 1.2));
-    if (d.hq) d.hp = Math.round(d.hp * 3.4);
+    if (d.hq) { d.hp = Math.round(d.hp * 3.4); d.shell = Math.round(d.shell * 3.4); }
   } else {
     d.time *= d.tier === 1 ? 0.45 : d.tier === 2 ? 0.52 : d.tier === 3 ? 0.6 : 1.1;
     d.cost = d.tier === 1 ? r5(d.cost * 0.85) : d.tier === 3 ? r5(d.cost * 1.15) : d.tier === 4 ? r5(d.cost * 2.1) : d.cost;

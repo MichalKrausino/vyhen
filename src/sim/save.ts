@@ -7,14 +7,14 @@ import { refreshTree } from './tree.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
 /** Grows whenever an older battle could not be played on. */
-export const V = 4;
+export const V = 5;
 const r5 = (v: number): number => v;
 
 /** Entity fields that hold plain numbers or booleans. */
 const EF = [
   'id', 'owner', 'team', 'x', 'y', 'z', 'dir', 'spd', 'vx', 'vy', 'hp', 'hpm', 'build', 'morph', 'morphTo', 'mv', 'mx', 'my', 'cap', 'wx', 'wy', 'wt', 'stuck', 'lx', 'ly', 'hx', 'hy', 'eng', 'face',
   'hold', 'xp', 'rank', 'emp', 'sh', 'shm', 'shOff', 'inc', 'prog', 'rep', 'rx', 'ry', 'made', 'charge', 'beam', 'bmx', 'bmy', 'btx', 'bty', 'hit', 'hitBy', 'seen', 'known', 'exit',
-  'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt', 'since',
+  'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt', 'since', 'gd', 'gdm', 'dark',
 ] as const;
 const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
@@ -90,7 +90,7 @@ export function loadWorld(s: string): World {
   d.tu.forEach((t, i) => { if (t) unbits(t, (w.players[i].turf = new Uint8Array(w.map.w * w.map.h))); });
   for (const [di, f, q, or, wp] of d.en) {
     const e = new Ent(DEFS[di]);
-    EF.forEach((k, i) => { const v = f[i]; (e as unknown as Record<string, unknown>)[k] = k === 'hold' || k === 'rep' ? v === 1 : v; });
+    EF.forEach((k, i) => { const v = f[i]; (e as unknown as Record<string, unknown>)[k] = k === 'hold' || k === 'rep' || k === 'dark' ? v === 1 : v; });
     e.px = e.x; e.py = e.y; e.pz = e.z; e.pdir = e.dir;
     e.q = q;
     e.orders = or.map(a => ({ t: a[0], x: a[1], y: a[2], gx: a[3], gy: a[4], id: a[5], k: a[6], v: a[7], a: a[8] }));

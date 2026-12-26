@@ -18,8 +18,11 @@ import './giants2.js';
 import './buildings.js';
 import './roj.js';
 import './roj2.js';
+import './krystaly.js';
+import './krystaly2.js';
 import { COLORS, lin, rgb } from './looks.js';
 import type { Renderer } from './renderer.js';
+import { C3, Shine, gleam } from './shine.js';
 
 interface Foot { x: number; y: number; z: number; sx: number; sz: number; sy: number; tx: number; tz: number; ty: number; t: number; T: number }
 interface Vis { yard: boolean; heat: number; tr: number; lx: number; lz: number; nx: number; nz: number; roll: number; feet: Foot[] | null; flash: number; hits: number[]; hi: number; sm: number; tk: number; du: number; seen: number; spin: number; ph: number; bob: number; /** Where the head of a long body has been: x, height, z. */ trail: number[] | null }
@@ -82,6 +85,7 @@ export class Scene {
   w!: World;
   fx: Fx;
   readonly alive: Alive;
+  readonly shine: Shine;
   readonly show = new Happen(this);
   private vis = new Map<number, Vis>();
   private mid = new Map<string, number[]>();
@@ -103,6 +107,7 @@ export class Scene {
   constructor(readonly r: Renderer, readonly cam: Camera) {
     this.fx = new Fx(r, cam);
     this.alive = new Alive(r, this.fx);
+    this.shine = new Shine(r, this.fx);
   }
 
   /** Mesh ids of a model, uploading it on first use. */
@@ -128,6 +133,8 @@ export class Scene {
     this.fx.later.length = this.fx.lamps.length = this.fx.rays.length = this.fx.chunks.length = 0;
     this.fx.chunkMeshes = [this.ids('chunk')[0]];
     this.alive.shards = [this.ids('skorepa')[0]];
+    this.shine.shards = [this.ids('strepina')[0]];
+    this.shine.crumbs = [this.ids('odstepek')[0]];
     const L = r.look, s = lin(L.c[1], 0.95), k = lin(L.c[3], 1);
     this.fx.dustC = [s[0], s[1], s[2]];
     this.fx.smokeC = [0.05 + k[0] * 0.6, 0.045 + k[1] * 0.6, 0.042 + k[2] * 0.6];
@@ -210,6 +217,16 @@ export class Scene {
     }
   }
 
+  private hues = new Map<number, C3>();
+  /** Light in the colour of a player; from now on pieces that fly around are his. */
+  private hue(o: number): C3 {
+    const c = this.w.players[o]?.color ?? 5;
+    let q = this.hues.get(c);
+    if (!q) this.hues.set(c, (q = gleam(COLORS[c].hex)));
+    this.shine.team = c + 128;
+    return q;
+  }
+
   look(e: Ent): Vis {
     let v = this.vis.get(e.id);
     if (!v) {
@@ -289,8 +306,9 @@ export class Scene {
     if (d.b && !v.yard && race !== 1 && race !== 2) { v.yard = true; const g = d.wall ? 0.1 : d.site === Site.Any ? 0.8 : 0.45; if (h > LIQ_Y + 0.2) r.yard(x, z, d.w / 2 + g, d.h / 2 + g); }
     if (moved > 0.001 && !d.b && !air && d.nav !== Nav.Naval && this.soft.size) this.crush(x, z, d.r);
     const on = e.build >= 1 && e.emp <= 0;
-    v.heat = Math.max(0, v.heat - dt * 0.24);
+    v.heat = Math.max(0, v.heat - dt * (race === 2 ? 0.75 : 0.24));
     v.flash = Math.max(0, v.flash - dt * 6);
+    if (e.gd > 0 && this.w.tick - e.hit < 3) v.flash = Math.max(v.flash, d.b || d.giant ? 0.4 : 0.8);
 
     if (!d.b && !air && d.nav !== Nav.Legs && d.nav !== Nav.Hover && d.nav !== Nav.Naval) {
       const q = d.r * 0.8, nav = this.w.nav, gx = (nav.height(x - q, z) - nav.height(x + q, z)) / (2 * q), gz = (nav.height(x, z - q) - nav.height(x, z + q)) / (2 * q), k = Math.min(1, dt * 9);
@@ -334,7 +352,7 @@ export class Scene {
     const cut = e.build < 1 && race !== 1 ? h + 0.05 + (d.tall * 1.12) * e.build : 1000, seed = (e.id * 0.618) % 1;
     let heat = v.heat;
     if (e.morph >= 0 || (race === 1 && e.build < 1)) heat = Math.max(heat, 0.16 + 0.1 * Math.sin(this.time * 5));
-    const flash = e.emp > 0 || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : e.cold > 0 ? -2 : v.flash;
+    const flash = e.emp > 0 || e.dark || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : e.cold > 0 ? -2 : v.flash;
     const work = on && (!WORKS.has(d.key) || e.q.length > 0 || (d.key === 'kancelar' && p.devW >= 0));
     v.spin += dt * (on ? (work ? 1 : 0.12) * (d.power < 0 ? p.eff : 1) : 0);
 
@@ -367,6 +385,8 @@ export class Scene {
         case PK.Flap: this.child(o, pm, q.x, q.y, q.z, 0, on ? -q.s * Math.sin(this.time * q.alt + v.ph) - q.s * 0.25 : 0); break;
         case PK.Pulse: { const k = 1 + q.s * Math.sin(this.time * 2.3 + v.ph + i * 1.7) * (on ? 1 : 0.2); this.child(o, pm, q.x, q.y, q.z, 1, 0); this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut, k, k); continue; }
         case PK.Whip: { const s = e.wp[q.w], t = s ? (this.w.tick + a - s.last) / TPS : 9, k = t >= 0 && t < 0.7 ? (t < 0.08 ? t / 0.08 : 1 - (t - 0.08) / 0.62) : 0; this.child(o, pm, q.x, q.y, q.z, 2, -q.s * k + Math.sin(this.time * 1.2 + v.ph) * 0.045); break; }
+        case PK.Bob: this.child(o, pm, q.x, q.y + (on && !e.dark ? Math.sin(this.time * q.alt + v.ph + i * 1.3) * q.s : -q.s * 1.6), q.z, 1, on ? Math.sin(this.time * q.alt * 0.6 + v.ph + i) * 0.09 : 0); break;
+        case PK.Grow: { const k = q.s + (1 - q.s) * this.w.ripe(e); this.child(o, pm, q.x, q.y, q.z, 1, 0); this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut, k, k); continue; }
         case PK.Seg: this.link(o, v, x, h, z, yaw, q.s, i); break;
       }
       this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut);
@@ -391,14 +411,19 @@ export class Scene {
       if (S && work && this.cam.dist < 80) for (const q of S) if (Math.random() < (d.b ? 0.55 : 0.35 + spd * 0.2)) { const k = 0.7 + Math.random() * 0.5; r.emit(0, x + q[0] * cs - q[2] * sn, h + q[1], z + q[0] * sn + q[2] * cs, 0.1, 0.75 + Math.random() * 0.4, 0, 2.2 + Math.random() * 1.6, q[3] * 0.36, q[3] * 1.6, c[0] * k * 1.7, c[1] * k * 1.7, c[2] * k * 1.7, 0.25, -0.02, 1); }
       const T = STEAM[d.key];
       if (T && on && Math.random() < 0.7) r.emit(5, x + T[0] * cs - T[2] * sn, h + T[1], z + T[0] * sn + T[2] * cs, 0.1, 1.1, 0, 2.2, T[3] * 0.4, T[3] * 1.9, 0.62, 0.62, 0.64, 0.3, 0, 1);
-      if (dmg > 0.25 && race === 1) { if (Math.random() < 0.3 + dmg * 0.5) this.alive.bleed(x, h + d.tall * 0.55, z, d.b ? d.w * 0.3 : d.r * 0.4); }
+      if (race === 2) {
+        const c = this.hue(e.owner), g = d.b ? d.w * 0.36 : d.r * 0.55;
+        if (dmg > 0.2) this.shine.leak(x, h + d.tall * (0.3 + Math.random() * 0.4), z, g, c, dmg);
+        if (e.build < 1) this.shine.glints(x, cut, z, 3, g, c, 1.6, 0.3);
+        else if (d.reach && !d.hq && on && Math.random() < 0.3) this.shine.glints(x, h + d.tall * 0.7, z, 1, 0.3, c, 0.8, 0.2);
+      } else if (dmg > 0.25 && race === 1) { if (Math.random() < 0.3 + dmg * 0.5) this.alive.bleed(x, h + d.tall * 0.55, z, d.b ? d.w * 0.3 : d.r * 0.4); }
       else if (dmg > 0.25) {
         const w2 = d.b ? d.w * 0.3 : d.r * 0.4, k = 0.5 + Math.random() * 0.5;
         if (Math.random() < 0.35 + dmg * 0.5) r.emit(0, x + (Math.random() - 0.5) * w2 * 2, h + d.tall * 0.6, z + (Math.random() - 0.5) * w2 * 2, 0, 0.9, 0, 1.6 + dmg, w2 * 0.5, w2 * 1.6, 0.05 * k, 0.045 * k, 0.042 * k, 0.4, 0, 1);
         if (dmg > 0.55) for (let i = 0; i < (d.b ? 3 : 1); i++) r.emit(1, x + (Math.random() - 0.5) * w2 * 2.4, h + d.tall * (0.4 + Math.random() * 0.3), z + (Math.random() - 0.5) * w2 * 2.4, 0, 1.0, 0, 0.5 + Math.random() * 0.3, w2 * 0.35, w2 * 0.9, 1, 1, 1, 0.5, -0.4);
       }
       if (e.build < 1 && race === 1) { if (Math.random() < 0.35) this.alive.bleed(x, h + d.tall * e.build * 0.8, z, d.w * 0.35 * e.build + 0.1); }
-      else if (e.build < 1 && Math.random() < 0.6) { const g = d.w * 0.42; fx.sparks(x + (Math.random() - 0.5) * g * 2, cut, z + (Math.random() - 0.5) * g * 2, 3, 1.4, [3, 1.4, 0.4]); }
+      else if (e.build < 1 && race !== 2 && Math.random() < 0.6) { const g = d.w * 0.42; fx.sparks(x + (Math.random() - 0.5) * g * 2, cut, z + (Math.random() - 0.5) * g * 2, 3, 1.4, [3, 1.4, 0.4]); }
       if (e.emp > 0) { const g = d.b ? d.w * 0.4 : d.r * 0.7; for (let i = 0; i < 2; i++) fx.sparks(x + (Math.random() - 0.5) * g * 2, h + d.tall * Math.random(), z + (Math.random() - 0.5) * g * 2, 2, 1.6, [0.7, 1.6, 3.2]); }
       if (d.key === 'perun' && Math.random() < 0.25) { const q = Math.random() * 6.28; fx.bolt([x + Math.cos(q) * 0.8, h - 1.4, z + Math.sin(q) * 0.8, x + Math.cos(q) * 2.6, h - 2.4 - Math.random(), z + Math.sin(q) * 2.6], 0.05, 0.12); }
       if ((d.key === 'bleskojem' && on && Math.random() < 0.1) || (d.key === 'pavouk' && Math.random() < 0.06)) { const q = Math.random() * 6.28, g = d.b ? 0.7 : 0.5, y0 = h + (d.b ? 2.4 : 1.3); fx.bolt([x, y0, z, x + Math.cos(q) * g, y0 - 0.5 + Math.random() * 0.5, z + Math.sin(q) * g], 0.03, 0.1); }
@@ -485,6 +510,7 @@ export class Scene {
       else if (q.k === PK.SpinZ) this.child(o, pm, q.x, q.y, q.z, 2, spin * q.s);
       else if (q.k === PK.Seg) this.child(o, R, -q.s * 0.98, 0, 0, 1, Math.sin(q.s * 1.4) * 0.2);
       else if (q.k === PK.Flap) this.child(o, pm, q.x, q.y, q.z, 0, -q.s * 0.35);
+      else if (q.k === PK.Bob) this.child(o, pm, q.x, q.y + Math.sin(spin * q.alt + i * 1.3) * q.s, q.z, 1, Math.sin(spin * q.alt * 0.6 + i) * 0.09);
       else this.child(o, pm, q.x, q.y, q.z, 1, 0);
       this.put(ids[i], o, team, heat, ghost, 0, 0, 0.3, 0, 1000);
     });
@@ -534,7 +560,7 @@ export class Scene {
         case EK.Shot: {
           if (!seen || !fx.near(x, z, 3)) break;
           const d = DEFS[e.a].weapons[e.b], dx = e.x2 - x, dz = e.y2 - z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-          if (this.alive.shot(d, e)) break;
+          if (DEFS[e.a].race === 2) { if (this.shine.shot(d, e, this.hue(e.o))) break; } else if (this.alive.shot(d, e)) break;
           if (d.proj === Proj.Bullet) {
             if (Math.random() < 0.75) fx.tracer(x, h, z, e.x2 + (Math.random() - 0.5) * 0.3, e.z2 + (Math.random() - 0.5) * 0.3, e.y2 + (Math.random() - 0.5) * 0.3, [3.2, 2.0, 0.8]);
             fx.muzzle(x, h, z, ux, uz, 0.24);
@@ -558,6 +584,7 @@ export class Scene {
           if (bw.ramp) {
             // The longer it burns, the wider and whiter.
             const u = w.byId[e.id], q = u?.wp[e.b]?.heat ?? 0;
+            if (DEFS[e.a].race === 2) { this.shine.ray(bw, e, Math.min(1, q), this.hue(e.o)); break; }
             const bug = bw.skin === 'svetlo';
             fx.ray(x, h, z, e.x2, e.z2, e.y2, bug ? [1.3 + q * 1.2, 2.4 + q * 0.5, 0.3 + q * 1.3] : [2.6, 0.7 + q * 1.4, 0.25 + q * 1.9], 0.045 + q * 0.085, 0.13);
             if (bug) { r.emit(2, e.x2, e.z2, e.y2, 0, 0, 0, 0.13, 0.5 + q * 0.7, 0.4 + q * 0.4, 1.5, 2.4, 0.4); if (Math.random() < 0.2 + q * 0.3) fx.sparks(e.x2, e.z2, e.y2, 2 + q * 3, 2, [1.8, 2.4, 0.5]); break; }
@@ -577,6 +604,7 @@ export class Scene {
         case EK.Arc: if (seen && e.pts) { const p: number[] = []; for (let k = 0; k < e.pts.length; k += 3) p.push(e.pts[k], e.pts[k + 2], e.pts[k + 1]); if (DEFS[e.a].weapons[e.b].skin === 'sit') { this.alive.web(p); break; } fx.bolt(p, DEFS[e.a].giant ? 0.17 : 0.09); } break;
         case EK.Rail: {
           if (!seen) break;
+          if (DEFS[e.a].race === 2) { this.shine.lance(DEFS[e.a].weapons[e.b], e, this.hue(e.o)); break; }
           if (DEFS[e.a].weapons[e.b].skin === 'bodec') {
             // A long spike flies straight through.
             fx.ray(x, h, z, e.x2, e.z2, e.y2, [2.2, 1.7, 0.9], 0.07, 0.22, 0); fx.ray(x, h, z, e.x2, e.z2, e.y2, [1.1, 2.0, 0.3], 0.03, 0.4);
@@ -594,7 +622,8 @@ export class Scene {
           if (!seen && e.a < 4) break;
           const bw = e.id ? DEFS[e.id]?.weapons[e.x2] : undefined;
           if (bw?.emp) { fx.pulse(x, h, z, e.a); break; }
-          if (bw?.skin && this.alive.hit(bw, x, h, z, e.a, e.y2 !== 0)) break;
+          if (bw?.skin && DEFS[e.id].race === 2) { if (this.shine.hit(bw, x, h, z, e.a, e.y2 !== 0, this.hue(e.o))) break; }
+          else if (bw?.skin && this.alive.hit(bw, x, h, z, e.a, e.y2 !== 0)) break;
           const s = e.b === 1 ? e.a * 0.62 : e.a > 0 ? 0.35 + e.a * 0.42 : 0.38, fire = e.b === 2;
           fx.boom(x, h, z, fire ? 1.7 : s, e.y2 === 0, fire ? 1 : 0.5);
           if (fire) { r.splat(x, z, 2.8, Math.random() * 6, 0.8, 1, 0); fx.sparks(x, h + 0.3, z, 26, 7, [3.2, 1.1, 0.2]); }
@@ -606,17 +635,31 @@ export class Scene {
           if (!seen && !d.giant) break;
           if (e.x2) { fx.dust(x, z, Math.max(0.6, d.r), 6); break; }
           const R = d.b ? Math.min(d.w, d.h) * 0.5 : d.r;
+          if (d.race === 2) { this.shine.shatter(x, h, z, d.wall ? 0.4 : Math.max(0.3, R), d.giant || d.w >= 4, d.b || d.nav !== Nav.Air, this.hue(e.o)); break; }
           if (d.race === 1) { this.alive.goo(x, h, z, d.wall ? 0.4 : Math.max(0.3, R), d.giant || d.w >= 4, d.b || d.nav !== Nav.Air); if (d.giant) fx.at(0.9, () => { this.alive.goo(x, h + 0.6, z, 3, true, true); fx.bump(x, z, 0.9); }); break; }
           if (d.wall) { fx.boom(x, h + 0.3, z, 0.6, true, 0.2); for (let k = 0; k < 4; k++) fx.chunk(x, h + 0.4, z, 0.7, 0.2); break; }
           fx.wreck(x, h, z, Math.max(0.45, R), d.giant || d.w >= 4, d.nav === Nav.Air && !d.b);
           if (d.giant) { for (let k = 0; k < 14; k++) fx.at(k * 0.12, () => fx.boom(x + (Math.random() - 0.5) * 4, h + Math.random() * 2.6, z + (Math.random() - 0.5) * 4, 0.9 + Math.random() * 1.4, true, 1)); fx.at(1.5, () => { fx.boom(x, h + 1, z, 4.2, true, 1); fx.bump(x, z, 1.1); fx.white = Math.max(fx.white, 0.3); }); }
           break;
         }
-        case EK.Made: { const q = w.byId[e.b ? e.b : e.id]; if (q) { const v = this.look(q); v.heat = 1; } break; }
+        case EK.Made: {
+          const q = w.byId[e.b ? e.b : e.id];
+          if (q) { const v = this.look(q); v.heat = 1; if (DEFS[e.a].race === 2 && seen) this.shine.born(q.x, q.z, q.y, q.def.r, e.x2, e.z2, e.y2, this.hue(e.o)); }
+          break;
+        }
+        case EK.Crack: if (seen) { const d = DEFS[e.a]; this.shine.crack(x, h, z, d.b ? d.w * 0.5 : d.r, this.hue(e.o)); } break;
+        case EK.Blink: if (seen || this.lit(team, e.x2, e.y2)) { const q = w.byId[e.id], d = DEFS[e.a]; if (q) { const v = this.look(q); v.heat = 0.8; v.lx = q.x; v.lz = q.y; } this.shine.blink(x, h, z, e.x2, e.z2, e.y2, d.r, this.hue(e.o)); } break;
+        case EK.Split: if (seen) { const d = DEFS[e.a], c = this.hue(e.o); this.shine.glints(x, h + 0.4, z, 12, d.r, c, 1.2, 1.2); } break;
+        case EK.Still: fx.bump(x, z, 0.4); break;
         case EK.Cloud: fx.bump(x, z, 0.3); break;
         case EK.Hot: { const q = w.byId[e.id]; if (q) this.look(q).heat = 0.9; fx.boom(x, h, z, 1.1, true, 1); fx.dust(x, z, 1.5, 10); break; }
-        case EK.Built: case EK.Morph: { const q = w.byId[e.id]; if (q) { const v = this.look(q); v.heat = Math.max(v.heat, e.k === EK.Morph ? 0.75 : 0.4); v.flash = 1; } if (seen) { fx.dust(x, z, DEFS[e.a].w * 0.4, 8); fx.sparks(x, h + DEFS[e.a].tall * 0.7, z, 16, 3.4, DEFS[e.a].race === 1 ? [1.6, 1.5, 0.3] : [3, 1.6, 0.5]); } break; }
-        case EK.Place: if (seen) fx.dust(x, z, DEFS[e.a].w * 0.35, 7); break;
+        case EK.Built: case EK.Morph: if (DEFS[e.a].race === 2) {
+          const q = w.byId[e.id], c = this.hue(e.o), d = DEFS[e.a];
+          if (q) { const v = this.look(q); v.heat = Math.max(v.heat, 0.5); v.flash = 1; }
+          if (seen && !d.wall) { this.shine.glints(x, h + d.tall * 0.5, z, 10 + d.w * 6, d.w * 0.5, c, 2.2, 0.5); r.emit(4, x, h + 0.14, z, 0, 0, 0, 0.6, 0.3, d.w * 1.3, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 0); fx.lamp(x, h + d.tall, z, 3 + d.w * 2, c, 0.8, 0.5); }
+          break;
+        } else { const q = w.byId[e.id]; if (q) { const v = this.look(q); v.heat = Math.max(v.heat, e.k === EK.Morph ? 0.75 : 0.4); v.flash = 1; } if (seen) { fx.dust(x, z, DEFS[e.a].w * 0.4, 8); fx.sparks(x, h + DEFS[e.a].tall * 0.7, z, 16, 3.4, DEFS[e.a].race === 1 ? [1.6, 1.5, 0.3] : [3, 1.6, 0.5]); } break; }
+        case EK.Place: if (seen && DEFS[e.a].race === 2) { const c = this.hue(e.o), d = DEFS[e.a]; if (d.wall) { fx.dust(x, z, 0.3, 2); break; } r.emit(4, x, h + 0.14, z, 0, 0, 0, 0.45, d.w * 1.5, 0.2, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 0); this.shine.glints(x, h + 0.2, z, 6 + d.w * 3, d.w * 0.4, c, 1.6, 0.3); if (d.key === 'obelisk') fx.ray(x, h, z, x, h + 26, z, [c[0], c[1], c[2]], 0.3, 0.7); fx.dust(x, z, d.w * 0.25, 3); } else if (seen) fx.dust(x, z, DEFS[e.a].w * 0.35, 7); break;
         case EK.ShieldHit: {
           const q = e.id ? w.byId[e.id] : undefined, v = q ? this.look(q) : null, k = v ? v.hits : this.zoneHits, n = v ? v.hi++ : this.zhi++;
           const o = (n % 6) * 4;
@@ -627,7 +670,7 @@ export class Scene {
           break;
         }
         case EK.ShieldDown: if (seen) { for (let k = 0; k < 40; k++) { const a = Math.random() * 6.28, b = Math.random() * 1.4, c = Math.cos(b) * e.a; r.emit(6, x + Math.cos(a) * c, h + Math.sin(b) * e.a * 0.78, z + Math.sin(a) * c, Math.cos(a) * 1.5, 0.5, Math.sin(a) * 1.5, 1.1, 0.08, 0.03, 0.7, 1.7, 3.4, 1, 3, 0); } fx.lamp(x, h + 2, z, e.a * 1.4, [0.5, 1.3, 3], 1.5, 0.4); } break;
-        case EK.Weld: if (seen) fx.weld(x, h, z, e.x2, e.z2, e.y2, e.a === 0); break;
+        case EK.Weld: if (seen && e.a === 2) this.shine.flow(x, h, z, e.x2, e.z2, e.y2, this.hue(e.o)); else if (seen) fx.weld(x, h, z, e.x2, e.z2, e.y2, e.a === 0); break;
         case EK.Salvage: if (seen) { fx.weld(e.x2, e.z2, e.y2, x, h + 0.3, z, false); } break;
         case EK.Crush: if (seen) { fx.sparks(x, h + 0.2, z, 8, 3); fx.dust(x, z, 0.6, 3); } break;
         case EK.Eat: if (seen && e.b) { if (this.cam.dist < 60) { fx.sparks(x + (Math.random() - 0.5) * 0.8, h + 0.3, z + (Math.random() - 0.5) * 0.8, 3, 1.8, [1.8, 1.2, 0.5]); r.emit(6, x, h + 0.3, z, (e.x2 - x) * 1.6, 1.2, (e.y2 - z) * 1.6, 0.6, 0.07, 0.04, 0.5, 0.42, 0.3, 0.6, 2, 0); } break; }
@@ -705,18 +748,24 @@ export class Scene {
       if (!inside(q.x, q.y, 3) || !this.lit(T, q.x, q.y)) continue;
       const d = DEFS[q.def], age = (w.tick - q.t) / TPS, left = (q.life - (w.tick - q.t)) / TPS, f = q.metal / q.max, sink = (1 - f) * 0.3 * d.tall + Math.max(0, 1 - left / 6) * d.tall, heat = Math.max(0, (age < 2.5 ? 1 - age * 0.16 : 0.6) - Math.max(0, age - 2.5) / 16), s = (q.id * 0.37) % 1;
       if (d.b) {
-        const ids = this.ids(d.race === 1 ? 'slupky' : 'scrap');
+        const ids = this.ids(d.race === 1 ? 'slupky' : d.race === 2 ? 'ulomky' : 'scrap');
         for (let i = 0; i < d.w; i++) { const an = q.id + i * 2.4, rr = d.w * 0.22 * Math.min(1, i); this.root(m, q.x + Math.cos(an) * rr, q.z - sink * 0.5, q.y + Math.sin(an) * rr, an, 0, 0, 0); this.put(ids[0] + lodP, m, 10 + d.race * 64, heat * 0.8, 0, 0, 0.7, s, 0, 1000, 0.7 + d.w * 0.28); }
-        if (d.race !== 1 && heat > 0 && Math.random() < dt * 5) r.emit(0, q.x + (Math.random() - 0.5) * d.w * 0.6, q.z + 0.5, q.y + (Math.random() - 0.5) * d.w * 0.6, 0, 1.1, 0, 3, 0.4, 1.8, 0.05, 0.045, 0.04, 0.3, 0, 1);
+        if (d.race !== 1 && d.race !== 2 && heat > 0 && Math.random() < dt * 5) r.emit(0, q.x + (Math.random() - 0.5) * d.w * 0.6, q.z + 0.5, q.y + (Math.random() - 0.5) * d.w * 0.6, 0, 1.1, 0, 3, 0.4, 1.8, 0.05, 0.045, 0.04, 0.3, 0, 1);
+        continue;
+      }
+      if (d.race === 2) {
+        // Splinters around what is left of the setting.
+        const k = Math.max(0.5, d.r * 1.35), id = this.ids('ulomky');
+        for (let i = 0; i < (d.giant ? 5 : 1); i++) { const an = q.id + i * 2.4, rr = i ? d.r * 0.8 : 0; this.root(m, q.x + Math.cos(an) * rr, q.z - sink * 0.6, q.y + Math.sin(an) * rr, an, 0, 0, 0); this.put(id[0] + this.detail(d.r), m, 10 + 128, 0, 0, -1, 0.3, s, 0, 1000, (d.giant ? 1.5 : k)); }
         continue;
       }
       const M = model(d.key), ids = this.ids(d.key), lod = this.detail(d.r), dead = 10 + d.race * 64;
       this.root(m, q.x, q.z - sink - 0.03 - (M.legs.length ? d.tall * 0.42 : d.race === 1 ? d.tall * 0.14 : 0), q.y, q.dir, Math.sin(q.id) * 0.16, Math.cos(q.id * 1.7) * 0.16, 0);
       for (let i = 0; i < M.parts.length; i++) {
         const p = M.parts[i];
-        if (p.k === PK.Body) this.put(ids[i] + lod, m, dead, heat, 0, 0, 1, s, 0, 1000);
-        else if (p.k === PK.Turret && (d.giant || i < 2)) { const o = this.mats[46]; this.child(o, m, p.x + (d.giant ? 0 : 0.12), p.y - 0.05, p.z + (d.giant ? 0 : 0.1), 1, Math.sin(q.id * 3) * 2); this.put(ids[i] + lod, o, dead, heat, 0, 0, 1, s, 0, 1000); }
-        else if (p.k === PK.Seg || p.k === PK.Pulse) { const o = this.mats[46]; if (p.k === PK.Seg) this.child(o, m, -p.s * 0.9, 0, Math.sin(p.s * 1.7 + q.id) * 0.3, 1, Math.sin(p.s * 1.3 + q.id) * 0.5); else this.child(o, m, p.x, p.y * 0.8, p.z, 1, 0); this.put(ids[i] + lod, o, dead, heat, 0, 0, 1, s, 0, 1000); }
+        if (p.k === PK.Body) this.put(ids[i] + lod, m, dead, heat, 0, -1, 1, s, 0, 1000);
+        else if (p.k === PK.Turret && (d.giant || i < 2)) { const o = this.mats[46]; this.child(o, m, p.x + (d.giant ? 0 : 0.12), p.y - 0.05, p.z + (d.giant ? 0 : 0.1), 1, Math.sin(q.id * 3) * 2); this.put(ids[i] + lod, o, dead, heat, 0, -1, 1, s, 0, 1000); }
+        else if (p.k === PK.Seg || p.k === PK.Pulse) { const o = this.mats[46]; if (p.k === PK.Seg) this.child(o, m, -p.s * 0.9, 0, Math.sin(p.s * 1.7 + q.id) * 0.3, 1, Math.sin(p.s * 1.3 + q.id) * 0.5); else this.child(o, m, p.x, p.y * 0.8, p.z, 1, 0); this.put(ids[i] + lod, o, dead, heat, 0, -1, 1, s, 0, 1000); }
       }
       if (d.race !== 1 && heat > 0.05 && Math.random() < dt * (3 + d.r * 4)) { r.emit(0, q.x + (Math.random() - 0.5) * d.r, q.z + 0.4, q.y + (Math.random() - 0.5) * d.r, 0, 1, 0, 2.6, d.r * 0.3, d.r * 1.2, 0.045, 0.04, 0.037, 0.3, 0, 1); if (heat > 0.4) r.emit(1, q.x + (Math.random() - 0.5) * d.r, q.z + 0.3, q.y + (Math.random() - 0.5) * d.r, 0, 0.9, 0, 0.6, d.r * 0.2, d.r * 0.55, 1, 1, 1, 0.5, -0.3); }
     }
@@ -725,7 +774,7 @@ export class Scene {
     this.zones(a, dt, T, inside);
     this.show.frame(a, dt, T, inside);
 
-    for (const k of fx.chunks) { this.root(m, k.x, k.y, k.z, k.a, Math.sin(k.b) * 2, Math.cos(k.b) * 2, k.b); this.put(k.mesh, m, 10, Math.max(0, k.heat * (1 - k.t / 2.2)), 0, 0, 0, k.b, 0, 1000, k.s * Math.min(1, (3.4 - k.t) * 2)); }
+    for (const k of fx.chunks) { this.root(m, k.x, k.y, k.z, k.a, Math.sin(k.b) * 2, Math.cos(k.b) * 2, k.b); this.put(k.mesh, m, k.team, Math.max(0, k.heat * (1 - k.t / 2.2)), 0, 0, 0, k.b, 0, 1000, k.s * Math.min(1, (3.4 - k.t) * 2)); }
 
     /* Placement preview, aiming circles, rally points */
     r.grid[3] = 0;
@@ -740,7 +789,7 @@ export class Scene {
       });
       const k: [number, number, number] = g.ok ? [0.4, 0.95, 0.65] : [1, 0.22, 0.12];
       r.disc(x, z, g.def.w / 2, 3, k[0], k[1], k[2], 0.8, 0.09);
-      const rng = Math.max(0, ...g.def.weapons.map(q => q.range), g.def.shield?.r ?? 0, g.def.heal?.r ?? 0);
+      const rng = Math.max(0, ...g.def.weapons.map(q => q.range), g.def.shield?.r ?? 0, g.def.heal?.r ?? 0, g.def.reach * (w.players.find(q => q.team === T && q.race === g.def.race)?.m.reach ?? 1));
       if (rng > 1 && V.ghost.length === 1) r.disc(x, z, rng, 2, 0.95, 0.9, 0.78, 0.6, 0.07, 0.12);
       r.grid = [x, z, 13, 1];
     }
@@ -803,7 +852,8 @@ export class Scene {
       this.root(this.mats[44], x, h, z, yaw, 0, 0, 0);
       this.child(m, this.mats[44], 0, 0, 0, 2, pt);
       const far = this.cam.dist > 60;
-      if (s.k === Proj.Slag) {
+      const skin = DEFS[s.def].weapons[s.wi]?.skin;
+      if (s.k === Proj.Slag && skin !== 'skala') {
         for (let i = 0; i < 2; i++) r.emit(1, x + (Math.random() - 0.5) * 0.3, h + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.3, dx * 3, dy * 3, dz * 3, 0.35, 0.75, 0.4, 1, 1, 1, 1, 0);
         r.emit(2, x, h, z, 0, 0, 0, 0.07, 1.6, 1.4, 3, 1, 0.2);
         if (Math.random() < 0.6) r.emit(3, x, h, z, (Math.random() - 0.5) * 2, 0, (Math.random() - 0.5) * 2, 0.8, 0.08, 0.05, 3, 1.1, 0.2, 0.4, 8);
@@ -818,7 +868,21 @@ export class Scene {
         if (left < 9 && (this.open || s.team === T || w.fog.exp[T][Math.floor(s.ty) * w.map.w + Math.floor(s.tx)])) { r.disc(s.tx, s.ty, 11, 2, 1.5, 0.25, 0.1, 1, 0.12, 0.2); r.disc(s.tx, s.ty, 11 * Math.max(0.05, left / 9), 0, 1.5, 0.25, 0.1, 0.8, 0.12, 0.2); }
         continue;
       }
-      const skin = DEFS[s.def].weapons[s.wi]?.skin;
+      if (DEFS[s.def].race === 2) {
+        const c = this.hue(s.owner), tm = this.shine.team;
+        if (skin === 'skala' || skin === 'granat' || skin === 'tma') {
+          const id = this.ids(skin === 'skala' ? 'balvanek' : skin === 'tma' ? 'temno' : 'krupej'), k = skin === 'skala' ? 1.5 : skin === 'tma' ? 1.5 : 0.9 + Math.min(0.7, s.dmg / 300);
+          this.root(m, x, h, z, this.time * 5 + s.id, Math.sin(this.time * 7 + s.id) * 1.2, Math.cos(this.time * 6) * 1.2, 0);
+          this.put(id[0], m, tm, 0, 0, 0, 0, 0, 0, 1000, k);
+          if (skin === 'tma') { r.emit(0, x, h, z, 0, 0, 0, 0.7, 0.3, 0.9, 0.025, 0.015, 0.05, 0.5, 0, 0.2); r.emit(2, x, h, z, 0, 0, 0, 0.06, 1, 0.7, 0.5, 0.25, 1.1); }
+          else { r.emit(2, x, h, z, 0, 0, 0, 0.06, 0.8 * k, 0.5, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6); if (!far && Math.random() < 0.6) this.shine.glints(x, h, z, 1, 0.12, c, 0.2, 0.2); }
+        } else {
+          const k = 0.75 + Math.min(1, s.dmg / 130);
+          if (!far) this.put(this.ids('jehla')[0], m, tm, 0, 0, 0, 0, 0.3, 0, 1000, k);
+          r.beam(x, h, z, x - dx * 0.75 * k, h - dy * 0.75 * k, z - dz * 0.75 * k, Math.max(0.07 * k, this.cam.dist * 0.0015), 0, c[0], c[1], c[2], 0.9);
+        }
+        continue;
+      }
       if (skin === 'torpedo') {
         // Only the wake shows on the water.
         r.emit(5, x, LIQ_Y + 0.05, z, (Math.random() - 0.5) * 0.4, 0.04, (Math.random() - 0.5) * 0.4, 1.5, 0.12, 0.55, 0.72, 0.8, 0.82, 1.2, 0, 0);
@@ -878,12 +942,13 @@ export class Scene {
     for (let i = 3; i < 24; i += 4) this.zoneHits[i] += dt * 1.6;
     for (const z of w.zones) {
       const mine = z.team === T, h = r.sample(z.x, z.y), el = (z.t0 - z.t) / TPS;
-      if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak')) continue;
+      if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak' && z.k !== 'zatmeni')) continue;
       if (z.k === 'palba' || z.k === 'nalet') r.disc(z.x, z.y, z.k === 'nalet' ? 3 : z.r, 2, 1.3, 0.3, 0.14, 0.8, 0.1, 0.14);
       if (z.k === 'nalet') {
         const ids = this.ids('krkavec'), f = (el - 0.7) / 1.7 * 2 - 1;
         for (const [q, s] of [[0, 0], [-1.6, 1.7], [-1.6, -1.7]]) { const g = f * 8.5 + 1.5 + q, x = z.x + Math.cos(z.a) * g - Math.sin(z.a) * s, y = z.y + Math.sin(z.a) * g + Math.cos(z.a) * s; this.root(m, x, h + 5.4, y, z.a, 0, 0, 0); model('krkavec').parts.forEach((_, i) => this.put(ids[i], m, w.players[z.owner].color, 0, 0, 0, 0, s, 0, 1000)); }
       }
+      if (z.k === 'zatmeni') this.shine.still(z.x, z.y, z.r, el, z.t / TPS, dt, this.hue(z.owner));
       if (z.k === 'mrak') this.alive.cloud(z.x, z.y, z.r, el, z.t / TPS, dt, mine);
       if (z.k === 'opravy') {
         r.disc(z.x, z.y, z.r, 2, 0.35, 1.1, 0.7, 0.8, 0.08, 0.12);
@@ -940,12 +1005,13 @@ export class Scene {
       r.sprite(m[0], m[1], s, s, 0, c[0], c[1], c[2], icon * (e.build < 1 ? 0.55 : 1) * (e.seen & (1 << V.team) || this.open ? 1 : 0.5), iconOf(d));
       if (sel) r.sprite(m[0], m[1], s * 1.16, s * 1.16, 0, 1, 0.96, 0.8, 0.0, iconOf(d));
     }
-    const f = e.hp / e.hpm, hurt = f < 0.985, show = V.bars === 2 || sel || hov || (V.bars === 1 && hurt && (w.tick - e.hit < 160 || f < 0.5 || cam.dist < 34));
+    const f = e.hp / e.hpm, hurt = f < 0.985 || (e.gdm > 0 && e.gd < e.gdm * 0.97), show = V.bars === 2 || sel || hov || (V.bars === 1 && hurt && (w.tick - e.hit < 160 || f < 0.5 || cam.dist < 34));
     if (show && icon < 0.6 && !(d.wall && !sel && !hov) && e.build >= 1) {
       const W = Math.max(18, Math.min(150, (d.b ? d.w * 0.72 : d.r * 1.75) * cam.scale / q)) * q, H = (d.giant ? 6 : 4) * q;
       const k: [number, number, number] = f > 0.6 ? [0.48, 0.74, 0.3] : f > 0.3 ? [0.9, 0.68, 0.14] : [0.86, 0.2, 0.1];
       r.sprite(p[0], p[1], W, H, 1, k[0], k[1], k[2], 0.95, f);
       if (d.shield) r.sprite(p[0], p[1] + H, W, 3 * q, 1, 0.35, 0.7, 0.95, 0.9, e.shOff > 0 ? 0 : e.sh / e.shm);
+      else if (e.gdm > 0) r.sprite(p[0], p[1] + H, W, (d.giant ? 5 : 3) * q, 1, 0.42, 0.78, 1, 0.95, e.gd / e.gdm);
       if (e.rank && !foe) r.sprite(p[0] - W / 2 - 7 * q, p[1], 13 * q, 13 * q, 0, 0.98, 0.8, 0.3, 1, 34 + e.rank);
     }
     const mineP = e.build < 1 ? e.build : e.morph >= 0 ? e.morph : e.q.length && !foe ? e.prog : -1;

@@ -6,11 +6,14 @@ const budget = +arg('budget', 4000), reps = +arg('reps', 2);
 // name: [key, share of the price]…
 const ARM = {
   1: { hut: { zaklad: 'kladivo 8 dikobraz 1', rychly: 'cvrcek 3 kladivo 6', ocel: 'kovadlina 6 kladivo 3 dikobraz 1', prumysl: 'blecha 4 kladivo 5 dikobraz 1', nebe: 'vazka 5 sokol 1 kladivo 4', palba: 'hmozdir 5 kladivo 5', more: 'rejnok 6 kladivo 4' },
-    roj: { zaklad: 'skvor 8 knezice 1', rychly: 'saranc 3 skvor 6', krunyr: 'rohac 6 skvor 3 knezice 1', hejno: 'larva 5 skvor 4 knezice 1', kridla: 'vosa 5 komar 1 skvor 4', jed: 'prskavec 5 skvor 5', podzemi: 'krtonozka 6 skvor 3 knezice 1' } },
+    roj: { zaklad: 'skvor 8 knezice 1', rychly: 'saranc 3 skvor 6', krunyr: 'rohac 6 skvor 3 knezice 1', hejno: 'larva 5 skvor 4 knezice 1', kridla: 'vosa 5 komar 1 skvor 4', jed: 'prskavec 5 skvor 5', podzemi: 'krtonozka 6 skvor 3 knezice 1' },
+    kry: { zaklad: 'ametyst 8 beryl 1', rychly: 'jiskra 3 ametyst 6', zare: 'topaz 6 ametyst 3 beryl 1', ozvena: 'druza 6 ametyst 3 beryl 1', skok: 'opal 6 ametyst 3 beryl 1', nebesa: 'kometa 6 ametyst 4' } },
   2: { hut: { ocel: 'kovadlina 3 prubojnik 3 salamandr 2 kladivo 2 dikobraz 1', ocel2: 'kovadlina 5 kobra 3 ostnac 1 dikobraz 1', prumysl: 'rosomak 5 blecha 2 petarda 1 kladivo 2 dikobraz 1', nebe: 'srsen 4 krkavec 2 kladivo 3 dikobraz 1', palba: 'perlik 3 hmozdir 2 ostnac 2 kladivo 4', pevnost: 'stitonos 2 kladivo 5 jezek 1 dikobraz 1' },
-    roj: { krunyr: 'rohac 5 stir 3 skvor 2 knezice 1', krunyr2: 'rohac 4 stonozka 4 knezice 1', hejno: 'larva 3 klistek 2 stonozka 2 skvor 2 knezice 1', kridla: 'svetluska 3 ovad 3 vosa 1 skvor 3 knezice 1', jed: 'prskavec 4 sklipkan 2 skvor 3 knezice 1', podzemi: 'krtonozka 4 klistek 1 sklipkan 2 skvor 2 knezice 1' } },
+    roj: { krunyr: 'rohac 5 stir 3 skvor 2 knezice 1', krunyr2: 'rohac 4 stonozka 4 knezice 1', hejno: 'larva 3 klistek 2 stonozka 2 skvor 2 knezice 1', kridla: 'svetluska 3 ovad 3 vosa 1 skvor 3 knezice 1', jed: 'prskavec 4 sklipkan 2 skvor 3 knezice 1', podzemi: 'krtonozka 4 klistek 1 sklipkan 2 skvor 2 knezice 1' },
+    kry: { zare: 'topaz 4 rubin 3 ametyst 2 beryl 1', zare2: 'topaz 4 safir 2 malachit 1 ametyst 2 beryl 1', ozvena: 'druza 5 granat 3 ametyst 2 beryl 1', ozvena2: 'druza 5 onyx 3 malachit 1 beryl 1', skok: 'opal 5 onyx 3 ametyst 2 beryl 1', skok2: 'opal 5 rubin 2 safir 2 beryl 1', nebesa: 'aurora 5 bolid 2 kometa 2 ametyst 2', bazalt: 'granat 3 malachit 2 ametyst 5 beryl 1' } },
   3: { hut: { ocel: 'buldok 5 kovadlina 3 ostnac 1', ocel2: 'golem 4 kovadlina 3 ostnac 1', prumysl: 'kudlanka 4 rosomak 4 dikobraz 1', nebe: 'cmelak 5 srsen 2 kladivo 3', palba: 'hrom 3 perlik 2 kovadlina 3 ostnac 1', pevnost: 'pavouk 4 stitonos 1 kladivo 4 ostnac 1' },
-    roj: { krunyr: 'nosorozik 6 rohac 3 knezice 1', hejno: 'skarab 3 larva 3 stonozka 3 knezice 1', kridla: 'trubec 4 mura 2 svetluska 3', jed: 'skarab 3 prskavec 3 rohac 3 knezice 1', podzemi: 'nosorozik 4 krtonozka 4 knezice 1' } },
+    roj: { krunyr: 'nosorozik 6 rohac 3 knezice 1', hejno: 'skarab 3 larva 3 stonozka 3 knezice 1', kridla: 'trubec 4 mura 2 svetluska 3', jed: 'skarab 3 prskavec 3 rohac 3 knezice 1', podzemi: 'nosorozik 4 krtonozka 4 knezice 1' },
+    kry: { zare: 'diamant 4 topaz 4 beryl 1', zare2: 'obsidian 3 topaz 4 ametyst 2 beryl 1', ozvena: 'diamant 3 druza 5 beryl 1', skok: 'kvazar 4 opal 4 ametyst 2', nebesa: 'souhvezdi 5 aurora 3 kometa 2', bazalt: 'obsidian 3 malachit 1 ametyst 5 beryl 1' } },
 }[arg('faze', '1')];
 const cfg = seed => ({ map: { size: 112, slots: 2, seed, biome: 0, liquid: 0, relief: 0, ore: 1 }, mode: 'bitva', metal: 0, cap: 9999, fog: false, diff: 1, slots: [0, 1].map(i => ({ kind: 'human', team: i, name: '', color: i, diff: 1, style: 0, spawn: i, race: KEY[first[i]].race })) });
 let first = ['kladivo', 'skvor'];
@@ -25,7 +28,7 @@ function fight(a, b, seed) {
       off += Math.ceil(n / c) * s;
     } });
   w.apply(0, [2, 0, 66 * 8, 56 * 8, ...L[0].map(e => e.id)]); w.apply(1, [2, 0, 46 * 8, 56 * 8, ...L[1].map(e => e.id)]);
-  const val = q => { let s = 0, m = 0; for (const e of q) { m += e.def.cost; if (!e.dead) s += e.def.cost * (.35 + .65 * e.hp / e.hpm); } return s / m; };
+  const val = q => { let s = 0, m = 0; for (const e of q) { m += e.def.cost; if (!e.dead) s += e.def.cost * (.35 + .65 * (e.hp + e.gd) / (e.hpm + e.gdm)); } return s / m; };
   let t = 0; for (; t < 100 * 20; t++) { w.step([]); if (t % 40 === 0 && (!L[0].some(e => !e.dead) || !L[1].some(e => !e.dead))) break; }
   return Math.round((val(L[0]) - val(L[1])) * 100);
 }

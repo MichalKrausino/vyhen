@@ -51,7 +51,7 @@ vec3 points(vec3 p, vec3 n){ vec3 s=vec3(0); for(int i=0;i<8;i++){ if(i>=uLN) br
 export const QUAD_VS = `${HEAD}
 out vec2 vU; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); vU=p; gl_Position=vec4(p*2.-1.,0,1); }`;
 
-/** Tileable detail layers: 0 sand, 1 gravel, 2 rock, 3 crust, 4 armour plates, 5 moss, 6 paving. xy = normal, z = height, w = variation. */
+/** Tileable detail layers: 0 sand, 1 gravel, 2 rock, 3 crust, 4 armour plates, 5 moss, 6 paving. xy = normal, z = height, w = variation. Layer 7 is ground of the Crystals: xy = tilt of every plate, z = veins between them, w = tone. */
 export const DETAIL_FS = `${HEAD}
 in vec2 vU; out vec4 o; uniform int uL;
 float h1(vec2 p){ p=fract(p*vec2(.1031,.1030)+.137); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.13+p.y*3.71); }
@@ -85,7 +85,13 @@ float H(vec2 u){
   float c1=smoothstep(.0,.13,a.y-a.x+(n-.5)*.16), c2=smoothstep(.0,.1,b.y-b.x+(n-.5)*.2);
   return .3*c1+.13*c2*step(.45,b.z)+.13*step(b.z,.45)+.42*n+.12*a.z;
 }
-void main(){ float e=1./512.; float c=H(vU),x=H(vU+vec2(e,0)),y=H(vU+vec2(0,e)); float k=uL==0?7.:uL==1?6.:uL==2?9.:uL==4?3.5:uL==5?6.:uL==6?4.5:7.; vec2 n=vec2(c-x,c-y)*k; n=n/sqrt(1.+dot(n,n)); if(uL==4||uL==6){ H(vU); o=vec4(n*.5+.5,c,tone); return; } o=vec4(n*.5+.5,c,fb(vU+.21,3.,6)); }`;
+/** Split into plates; exact distance to the nearest joint and a random number of the plate. */
+vec3 split(vec2 u,float w){ vec2 p=u*w,i=floor(p),f=fract(p),mg=vec2(0),mr=vec2(0); float md=9.,id=0.; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 g=vec2(x,y),q=mod(i+g,w),r=g+h2(q)-f; float d=dot(r,r); if(d<md){md=d;mr=r;mg=g;id=h1(q+5.);} }
+  md=9.; for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){ vec2 g=mg+vec2(x,y),q=mod(i+g,w),r=g+h2(q)-f; if(dot(mr-r,mr-r)>1e-5) md=min(md,dot(.5*(mr+r),normalize(r-mr))); } return vec3(md,id,h1(vec2(id*91.,id*37.))); }
+void crystal(vec2 u){ vec2 w=.05*vec2(fb(u,5.,4)-.5,fb(u+.5,5.,4)-.5); vec3 a=split(u+w,6.),b=split(u+w*1.7+.3,15.); float n=fb(u,8.,5);
+  float v=smoothstep(.045,.01,a.x-(n-.5)*.024)*(.55+.45*smoothstep(.35,.6,n)), t=smoothstep(.05,.015,b.x)*step(.42,b.y)*.42; vec2 tl=(vec2(a.y,a.z)-.5)*.75+(vec2(b.y,b.z)-.5)*.35;
+  o=vec4(tl*.5+.5,max(v,t),clamp(a.y*.55+b.y*.3+(n-.4)*.5,0.,1.)); }
+void main(){ if(uL==7){ crystal(vU); return; } float e=1./512.; float c=H(vU),x=H(vU+vec2(e,0)),y=H(vU+vec2(0,e)); float k=uL==0?7.:uL==1?6.:uL==2?9.:uL==4?3.5:uL==5?6.:uL==6?4.5:7.; vec2 n=vec2(c-x,c-y)*k; n=n/sqrt(1.+dot(n,n)); if(uL==4||uL==6){ H(vU); o=vec4(n*.5+.5,c,tone); return; } o=vec4(n*.5+.5,c,fb(vU+.21,3.,6)); }`;
 
 /** Bake map-space material weights: r rock, g gravel, b crust, a ambient occlusion. */
 export const MACRO_FS = `${HEAD}
@@ -169,12 +175,19 @@ void main(){
       float rel=hgt*.55+.3*s0.a; wall*=isl;
       vec3 w3=mix(vec3(.022,.0125,.0075),vec3(.062,.034,.0165),rel+.25*lo.g)+vec3(.088,.052,.019)*wall; w3=mix(w3,vec3(.017,.009,.005),isl*(1.-wall)*.6); w3=mix(w3,vec3(.17,.07,.009),honey*.75); w3+=vec3(.07,.043,.016)*rim*rel;
       c=mix(c,w3,k); hgt=mix(hgt,.36+.3*rel+.34*wall,k); n=normalize(n+vec3(hc.x,0.,hc.y)*wall*(1.-far)*k*1.3); wax=k*(honey*(.24+.1*sin(uTime*1.2+z*30.))+.006*isl); waxS=k*(1.-wall*.5); } }
+  vec3 gl=vec3(0.);
+  if(a4.a<.48){ // Light of the Crystals: the ground splits into plates of dark glass, light runs through the joints from the stones outwards.
+    float th=(.5-a4.a)*2.+(lo.g-.5)*.4+(hgt-.5)*.18, kv=smoothstep(.04,.42,th)*(1.-wr*.6)*smoothstep(-.42,-.2,vW.y), k=smoothstep(.34,.62,th)*(1.-wr*.75)*smoothstep(-.42,-.2,vW.y);
+    if(kv>.01){ vec4 g7=textureGrad(uDet,vec3(vW.xz*.092+(lo.rg-.5)*.06,7.),dx.xz*.092,dy.xz*.092); float ph=.5+.5*sin(uTime*1.15-lo.r*21.-lo.g*13.), v=g7.z*g7.z;
+      vec3 g3=mix(c*vec3(.3,.32,.4),vec3(.016,.019,.03),.45)*(.55+.95*g7.w)*(.75+.4*hgt); c=mix(c,g3,k*.9); c*=1.-.5*v*kv; n=normalize(n+vec3(g7.x-.5,0.,g7.y-.5)*k*.62*up); waxS=max(waxS,k*(.25+1.1*g7.w));
+      gl=vec3(.24,.6,1.2)*v*kv*(.13+.85*ph*ph*ph)+vec3(.12,.3,.62)*k*smoothstep(.8,.97,g7.w)*(.1+.16*ph); } }
   float ao=m.a*(.62+.45*hgt), sh=shade(vW,normalize(vN)), nl=max(dot(n,uSun),0.), sun=nl*sh;
   float sp=sun>.004?pow(max(dot(n,normalize(normalize(uEye-vW)+uSun)),0.),mix(34.,80.,wet))*(.018+wet*.4+w.w*.03+w.z*.02+waxS*.1):0.;
   vec3 amb=mix(uGndC,uSkyC,n.y*.5+.5)*ao;
   vec3 L=uSunC*(sun*ar.b);
   vec3 e=c*(L+amb+vL*(.5+.7*hgt))+uSunC*(sp*sun);
   if(wax>0.) e+=vec3(1.,.4,.05)*wax*.5;
+  e+=gl;
   if(uSlag>.5&&vW.y<.2) e+=c*uGlow*(smoothstep(.2,-.42,vW.y)*(.6+.5*(1.-hgt)));
   if(d.g>.003) e+=hot(d.g*(.98-.62*hgt)*.86);
   e=haze(e,vW);
@@ -314,9 +327,16 @@ void main(){
     // Old wax is dark, fresh wax pale; runs of it hang down the walls.
     float old=smoothstep(.3,.72,g2.a*.75+.35*smoothstep(1.4,0.,vO.y)); c=mix(c,c*vec3(.5,.4,.34),old);
     c*=mix(.34+.24*g2.a,1.06,wall)*(.76+.36*g.b)*(1.-.5*low); rough=mix(.22,.62,wall); em=0.; glow=(1.-wall)*full*(.34+.1*sin(uTime*1.3+z*20.))*(1.-.5*old)+.012;
-  } else if(fl==11){ // Gem: facets of light, brighter towards the edges, with a spark inside.
-    float k=dot(c,vec3(.333)); c=mix(c,tc*(.5+.7*k),vC.a); vec4 h=texture(uDet,vec3(uo*.55+seed,2.)); float vein=smoothstep(.55,.75,h.b*.6+g2.a*.45);
-    glow=(.16+.95*pow(1.-nv0,1.6)+.5*vein*(.6+.4*sin(uTime*1.1+seed*20.+vO.y*3.)))*(.55+.75*smoothstep(-.1,1.2,vO.y)); rough=.1; metal=.0; c*=.5+.35*h.b;
+  } else if(fl==11){ // Gem: we look into the stone. Flat inner planes shift with the eye, some of them flash; edges burn.
+    float k=dot(c,vec3(.333)), core=em, rim=1.-nv0; vec3 rd=refract(-v,n,.62), q3=vO.xyz*1.75+rd*1.15+seed*5., w3=vec3(dot(q3,vec3(.8,.5,-.33)),dot(q3,vec3(-.42,.71,.56)),dot(q3,vec3(.3,-.36,.88))), f3=fwidth(w3), a3=abs(fract(w3)-.5);
+    float fz=max(max(f3.x,f3.y),f3.z), fd=smoothstep(.6,.18,fz), z=fract(sin(dot(floor(w3),vec3(12.9898,78.233,37.719)))*43758.5453), ln=smoothstep(.485-fz*1.6,.5,max(max(a3.x,a3.y),a3.z))*fd; z=mix(.42,z,fd);
+    float up=smoothstep(-.1,1.3,vO.y), sp=smoothstep(.78,1.,z)*(.6+.4*sin(uTime*1.4+seed*20.+z*60.)); rim*=rim;
+    c=mix(c,tc*(.42+.72*k),vC.a)*(.16+.5*z*z+.24*up); c*=mix(1.,.6,low*1.6);
+    glow=(.05+.62*rim+.85*sp+.3*ln+.12*z)*(.55+.65*up)*(1.+core*2.3)*(.1+.9*smoothstep(.05,.5,k)); rough=.06; metal=0.; em=0.;
+  } else if(fl==13){ // Basalt: hewn and polished, dark; light of the stones beats through its cracks from the ground up.
+    vec4 h=texture(uDet,vec3(u*.7+.11,0.)), h3=texture(uDet,vec3(uo*.4+seed,3.)); float run=texture(uDet,vec3(uo.x*.9+seed,uo.y*.07,1.)).a, cr=smoothstep(.46,.32,h3.b)*smoothstep(.06,.2,length(h3.xy-.5))*smoothstep(.36,.54,g2.a), be=.5+.5*sin(uTime*1.5-vO.y*2.6+seed*20.);
+    c*=(.46+.34*h.a+.3*h.b)*mix(1.,.6+.7*run,side*.75)*(1.+((h.x-.5)*.6+(.5-h.y)*.8))*(1.-.5*low)*mix(.8,1.1,deck); rough=clamp(rough+(.5-h.a)*.4,.2,.9); c*=1.-.6*cr;
+    glow=cr*(.2+1.2*be*be*be)*(1.-.4*smoothstep(1.5,4.,vO.y));
   } else {
   vec4 pl=texture(uDet,vec3(uo*.3+vec2(.13,.41),4.)); float pk=step(.04,max(vC.a,metal*.4))*(1.-step(.01,em));
   // Here and there a bare replacement plate.
@@ -355,7 +375,7 @@ void main(){
   if(fl==5) fli=step(.5,fract(uTime*.8+seed));
   float on=(st&16)!=0?.06:1.;
   // What shines through from inside: horn in its own colour, wax like honey, gems in the colour of their owner.
-  if(glow>0.) e+=(fl==10?vec3(1.,.42,.06)*.62:fl==11?tc*tc*3.4+vec3(.05,.08,.1):c*2.2+tc*tc*vC.a*.5)*glow*on;
+  if(glow>0.) e+=(fl==10?vec3(1.,.42,.06)*.62:fl==11?mix(vec3(.62,.8,1.05),tc*tc*3.1+vec3(.05,.07,.1),vC.a):fl==13?tc*tc*2.6+vec3(.04,.06,.09):c*2.2+tc*tc*vC.a*.5)*glow*on;
   if(em>0.){ vec3 q=vC.rgb*vC.rgb;
     // Living light is a fluid in a sac: deep in the middle, thin and darker at the rim, with slow clouds in it.
     if(rc==1&&fl!=3){ float d2=nv0*nv0; q=mix(q*vC.rgb*vC.rgb*.7,q,d2)*(.05+.36*d2)*(.3+1.25*smoothstep(.3,.72,g2.a*.55+.45*texture(uDet,vec3(uo*.8+vec2(0.,uTime*.02),1.)).a)); }
@@ -364,12 +384,13 @@ void main(){
   float heat=fH.x;
   // The newborn of the Swarm are still wet, crystals come out of blinding light.
   if(rc==1){ if(heat>0.){ float w=smoothstep(.2,.75,g2.a*.6+g.b*.5+heat*.35-.15)*min(1.,heat*1.6); e=mix(e,e*vec3(.82,.92,.5)+vec3(.05,.062,.01)*(S*.3+uSkyC),w*.55)+vec3(.42,.5,.1)*w*(.01+.7*f2*fr); } heat=0.; }
-  else if(rc==2){ if(heat>0.) e=mix(e,vec3(.75,1.5,2.4)*(.5+heat),min(1.,heat*heat*.9))+tc*heat*f2; heat=0.; }
+  else if(rc==2){ if(heat>0.) e=mix(e,(vec3(.22,.34,.5)+tc*tc*.8)*(.6+1.1*heat),min(1.,heat*heat*1.05))+(tc*tc*1.6+.2)*heat*f2; heat=0.; }
   if(tm==10&&heat<=1.2) heat*=.35+.9*smoothstep(.42,.72,g.a*.5+g2.b*.55);
   if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
   if(dmg>=.45&&rc!=0){ if(rc<3) e+=(rc==1?vec3(.32,.62,.05):tc*tc*2.4+.1)*hole*dmg*(.22+.1*sin(uTime*2.3+vO.y*6.))*(tm==10?0.:1.); }
   else if(dmg>=.45){ float cold=tm==10?min(heat*1.3,1.):1.; e+=hot(hole*dmg*(.34+.16*sin(uTime*3.+g2.b*17.+vO.y*5.)))*(.8*cold); }
-  if(fS.y>0.) e+=vec3(1.,.85,.6)*fS.y*.55;
+  // A hit on a shield of light runs over the whole stone.
+  if(fS.y>0.) e+=rc==2?(vec3(.2,.5,1.05)+tc*tc*.7)*fS.y*(.04+.95*f2*fr):vec3(1.,.85,.6)*fS.y*.55;
 #ifdef CUT
   float cut=fC.y-vW.y; if(fC.y<900.){ float q=smoothstep(.2,0.,cut)*.78+smoothstep(1.1,0.,cut)*.24; e+=rc==2?vec3(.55,1.3,2.3)*q*2.2+tc*q:hot(q); }
   if(fC.x>.5){ float k=fC.x<1.5?0.:1.; vec3 gc=k<.5?vec3(.35,.85,.62):vec3(1.,.2,.12); float s=.55+.45*sin(vW.y*26.-uTime*5.); o=vec4(mix(e*.25,gc*(.35+.5*pow(1.-nv,1.5)+.18*s),.8),1.); if(mod(gl_FragCoord.x+gl_FragCoord.y,2.)<1.) discard; return; }

@@ -3,7 +3,7 @@ import type { Camera } from '../render/camera.js';
 import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, Nav, Site } from '../sim/defs.js';
 import { CARDS } from '../sim/doctrine.js';
-import { CLOUD_R, NUKE_R, QUAKE_R, SUN_R } from '../sim/supers.js';
+import { CLOUD_R, NUKE_R, QUAKE_R, STILL_R, SUN_R } from '../sim/supers.js';
 import { PATHS, PERKS, RACES } from '../sim/tree.js';
 import { C, Ent, OT, wallLine } from '../sim/world.js';
 import { S } from '../ui/settings.js';
@@ -23,7 +23,7 @@ export type Mode =
 export interface Mark { x: number; y: number; t: number; k: number }
 
 const NIC: Mode = { k: 'nic' };
-export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R, rojnice: CLOUD_R };
+export const SUPER_R: Record<string, number> = { morana: NUKE_R, slunovrat: SUN_R, krtek: QUAKE_R, rojnice: CLOUD_R, zatmeni: STILL_R };
 
 export class Control {
   readonly sel = new Set<number>();
@@ -197,8 +197,11 @@ export class Control {
     this.choose(a);
     return a.length;
   }
+  /** Buildings of this race appear wherever the player points, nobody has to come. */
+  get alone(): boolean { return RACES[this.s.p.race].way === 'sama'; }
   idleBuilders(): Ent[] { return this.w.ents.filter(e => this.mine(e) && e.def.bp > 0 && !e.def.b && !e.orders.length && e.exit <= 0); }
   nextIdle(): void {
+    if (this.alone) { this.say('Stavitele nepotřebuješ. Vyber stavbu a ukaž místo ve světle.'); return; }
     let a = this.idleBuilders();
     if (!a.length) a = this.w.ents.filter(e => this.mine(e) && e.def.bp > 0 && !e.def.b);
     if (!a.length) { this.say(RACES[this.s.p.race].say.noWorker); this.beep('chyba'); return; }
@@ -322,7 +325,7 @@ export class Control {
   startBuild(d: Def, now: { x: number; y: number } | null = null): void {
     const why = this.locked(d);
     if (why) { this.say(why); this.beep('chyba'); return; }
-    if (!this.w.ents.some(e => this.mine(e) && e.def.bp > 0 && !e.def.b)) { this.say(RACES[this.s.p.race].say.noWorker); this.beep('chyba'); return; }
+    if (!this.alone && !this.w.ents.some(e => this.mine(e) && e.def.bp > 0 && !e.def.b)) { this.say(RACES[this.s.p.race].say.noWorker); this.beep('chyba'); return; }
     this.mode = { k: 'stavba', def: d, x: 0, y: 0, set: false, x0: 0, y0: 0, line: false, why: 0 };
     this.beep('klik');
     if (now) { this.moveBuild(now.x, now.y); this.mode.set = true; }
@@ -361,7 +364,7 @@ export class Control {
     }
     return 0;
   }
-  readonly WHY = ['', 'Tady je terén moc strmý nebo mokrý.', 'Stojí jen na žíle nebo průduchu.', 'Místo je obsazené.', 'Sem ještě nevidíš.', 'Tady není vosk. Rozšíří ho Voskovka.'];
+  readonly WHY = ['', 'Tady je terén moc strmý nebo mokrý.', 'Stojí jen na žíle nebo průduchu.', 'Místo je obsazené.', 'Sem ještě nevidíš.', 'Tady není vosk. Rozšíří ho Voskovka.', 'Obelisk sešleš jen tam, kam zrovna vidíš.'];
   whyText(m: Mode): string {
     if (m.k !== 'stavba' || !m.why) return '';
     if (m.why === 1 && m.def.site === Site.Water) return this.w.slag ? 'Na strusce lodě nejezdí.' : 'Musí stát na vodě u břehu.';
@@ -386,8 +389,8 @@ export class Control {
     if (d.wall) {
       const cells = wallLine(m.x0, m.y0, m.x, m.y).filter(([x, y]) => s.canPlace(d, x, y, this.s.me) === 0);
       if (!cells.length) { this.say(this.whyText(m) || 'Tady zeď stát nemůže.'); this.beep('chyba'); return false; }
-      const c = this.crew(d, m.x, m.y), busy = c.some(e => e.orders.some(o => o.t === OT.Build));
-      if (!c.length) return false;
+      const c = this.alone ? [] : this.crew(d, m.x, m.y), busy = c.some(e => e.orders.some(o => o.t === OT.Build));
+      if (!c.length && !this.alone) return false;
       this.s.send([C.Wall, busy ? 1 : 0, d.id, m.x0, m.y0, m.x, m.y, ...this.ids(c)]);
       m.line = false; m.set = false; m.x0 = m.x; m.y0 = m.y;
       this.beep('stavba');
@@ -395,8 +398,8 @@ export class Control {
     }
     m.why = this.check(d, m.x, m.y);
     if (m.why) { this.say(this.whyText(m)); this.beep('chyba'); return false; }
-    const c = this.crew(d, m.x + d.w / 2, m.y + d.h / 2);
-    if (!c.length) { this.say('Žádný volný stavitel to neumí postavit.'); return false; }
+    const c = this.alone ? [] : this.crew(d, m.x + d.w / 2, m.y + d.h / 2);
+    if (!c.length && !this.alone) { this.say('Žádný volný stavitel to neumí postavit.'); return false; }
     const busy = c.some(e => e.orders.some(o => o.t === OT.Build));
     this.s.send([C.Build, busy ? 1 : 0, d.id, m.x, m.y, ...this.ids(c)]);
     this.beep('stavba');

@@ -86,6 +86,8 @@ const KEYI: Record<string, number> = {
   delnice: 5, saranc: 2, skvor: 0, knezice: 3, larva: 2, rohac: 1, vosa: 10, komar: 11, prskavec: 4, krtonozka: 9, stir: 1, klistek: 34, stonozka: 0, sklipkan: 9, hrobarik: 6, svetluska: 10, ovad: 11,
   nosorozik: 1, skarab: 4, mura: 12, trubec: 12, muska: 11, hnizdo: 16, sosak: 17, sosak2: 17, sosak3: 17, voskovka: 39, lihen: 19, lihen2: 19, lihen3: 19, kridelna: 20, kridelna2: 20, komnata: 22, kolebka: 31,
   zihadlo: 23, zihadlo2: 23, plivnik: 24, plivnik2: 24, bodlak: 25, bodlak2: 25, trni: 29, sirna: 33, pavucinec: 32, rojnice: 30,
+  jiskra: 2, ametyst: 0, beryl: 3, topaz: 1, druza: 1, stripek: 2, opal: 9, kometa: 11, granat: 4, onyx: 9, malachit: 6, safir: 7, rubin: 1, aurora: 10, bolid: 12, diamant: 1, obsidian: 4, souhvezdi: 12, hvezdicka: 11, kvazar: 12,
+  zridlo: 16, geoda: 17, obelisk: 39, krystalizator: 19, krystalizator2: 19, zenit: 20, zenit2: 20, rezonator: 22, kruh: 31, strep: 23, strep2: 23, hranol: 24, hranol2: 24, zablesk: 25, zablesk2: 25, cedic: 29, achat: 26, cocka: 33, zatmeni: 30,
   zed: 29, ocelzed: 29, brana: 29, opravna: 27, radar: 28, bleskojem: 32, balvan: 33, kopule: 26, destnik: 30, morana: 30, slunovrat: 30, krtek: 30,
 };
 export const iconOf = (d: Def): number => (d.giant ? 15 : KEYI[d.key] ?? (d.nav === Nav.Air ? 10 : 0));

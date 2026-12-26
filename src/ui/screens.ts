@@ -361,7 +361,8 @@ export function help(): HTMLElement {
   const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Stroje bez rozkazu jedou bránit základnu samy a pak se vrátí. Mají-li zůstat stát, dej jim rozkaz Držet.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i tavírny.'), h('li', '', 'Za zničené stroje rosteš v hodnosti a vybíráš si posily.')));
   const V = group('Vývoj', h('ul', 'tips', h('li', '', 'Až bude stát první Dílna, vybereš si hlavní směr ze tří. Po jeho druhém stupni si přibereš ještě jeden.'), h('li', '', 'Každý stupeň nabídne dvojici a vyvineš jedno z ní. Rozdělaný vývoj jde zrušit a kov se vrátí.'), h('li', '', 'S hlavním směrem roste i základna: přibývají stavby a doly s továrnami se přestaví samy.'), h('li', '', 'Vývoj zrychlí Konstrukční kancelář o polovinu a každá laboratoř na mapě o 35 %. Laboratoř je tvoje, když u ní osm vteřin stojí jen tvoje stroje.'), h('li', '', 'Zásilku z oběžné dráhy sebere první stroj, který k ní dojede.'), h('li', '', 'Od dvacáté minuty stavby pomalu slábnou, takže bitva vždycky skončí.')));
   const J = group('Roj', h('ul', 'tips', h('li', '', 'Staví jen na vosku. Vosk šíří Hnízdo a Voskovky; sosák postavíš na žíle kdekoli a rozlije si kolem sebe vlastní.'), h('li', '', 'Dělnice stavbu jen zasadí a jde dál. Rostoucí stavba nic nevydrží, tak ji nesázej na ránu.'), h('li', '', 'Na vlastním vosku se hojí a běhá rychleji. Bojuj radši doma.'), h('li', '', 'Kdo umí žrát, najde si vraky sám. Kov z nich jde rovnou tobě.')));
-  return h('div', 'cols', ...(touch ? [T, V, R, J, M] : [M, V, R, J, T]));
+  const X = group('Krystaly', h('ul', 'tips', h('li', '', 'Nemají stavitele. Vybereš stavbu, ukážeš místo ve světle a ona tam vyroste sama.'), h('li', '', 'Světlo šíří Zřídlo a Obelisky. Obelisk sešleš kamkoli, kam zrovna vidíš, třeba i za frontu.'), h('li', '', 'Když Obelisk padne, všechno v jeho světle zhasne. Hlídej si je a u soupeře na ně miř.'), h('li', '', 'Nové stroje se zhmotní u Obelisku, který je nejblíž srazu.'), h('li', '', 'Štít se začne dobíjet po pěti vteřinách bez zásahu. Vyplatí se stroje na chvíli stáhnout.')));
+  return h('div', 'cols', ...(touch ? [T, V, R, J, X, M] : [M, V, R, J, X, T]));
 }
 
 /* ───────────── Panels over a match ───────────── */
@@ -373,10 +374,10 @@ export function news(stale: boolean, close: () => void): HTMLElement {
   const touch = matchMedia('(pointer:coarse)').matches;
   if (!touch) go.dataset.first = '1';
   return overlay('b-news', 'Nová verze hry', h('ul', 'tips',
-    li('Nová rasa Roj.', 'Brouci, vosy a kolosové z rohoviny. Mají vlastní stroje, stavby, pět směrů a hrají se úplně jinak než Huť.'),
-    li('Žije z vosku.', 'Základna se rozlévá po zemi. Stavby na vosku jen zasadíš a vyrostou samy, elektřinu Roj nepotřebuje.'),
-    li('Líhne se po hrstech.', 'Je levný, rychlý a musí na dosah. Vraky žere a hojí se jimi.'),
-    li('Rasu si vybereš před bitvou.', 'Soupeř ji má náhodnou, nebo mu ji určíš sám. Ve dvou si každý volí svou.')),
+    li('Nová rasa Krystaly.', 'Vznášející se kameny ze světla. Je jich málo, jsou drahé a každý má štít, který se mezi souboji sám dobije.'),
+    li('Bez stavitelů.', 'Ukážeš místo ve světle Obelisku a stavba tam vykrystalizuje. Obelisk sešleš kamkoli, kam vidíš.'),
+    li('Zhmotní se u fronty.', 'Nové stroje se objeví u Obelisku nejblíž srazu, nemusí jet přes celou mapu.'),
+    li('Pět vlastních směrů.', 'Paprsky, které sílí, stroje, které se po zničení rozdělí, skoky k cíli, hvězdy na obloze, nebo kamenná obrana.')),
     stale && h('p', 'sub', 'Rozehranou bitvu ze starší verze už bohužel nejde dohrát.'), h('div', 'row', go));
 }
 

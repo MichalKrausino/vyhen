@@ -29,6 +29,15 @@ const slide = (s: number, f0: number, f1: number, d: number): Buf => { let p = 0
 /** Struck metal: inharmonic partials, the high ones die first. */
 const bell = (s: number, f: number, parts: readonly number[], d: number): Buf => { const ph = parts.map(() => rnd() * 6.28); return gen(s, t => { let v = 0; for (let i = 0; i < parts.length; i++) v += Math.sin(6.2832 * f * parts[i] * t + ph[i]) * Math.exp((-t / d) * (1 + i * 0.8)) / (1 + i * 0.55); return v * Math.min(1, t * 900); }); };
 const STEEL = [1, 1.51, 2.63, 3.47, 4.92, 6.31];
+/** Partials of a wine glass: far apart, and they ring long. */
+const GLASS = [1, 2.32, 4.25, 6.63];
+/** Breaking glass: a crash and a shower of small ringing pieces. */
+function shards(s: number, n: number, f: number, spread: number): Buf {
+  let b = env(filt(noise(s), 'hp', 2600), ex(0.03, 0.0005));
+  b = mix(b, env(filt(noise(s), 'bp', f * 0.9, 1.4), ex(0.05, 0.0005)), 0.7);
+  for (let i = 0; i < n; i++) { const t = i < 3 ? rnd() * 0.01 : spread * rnd() ** 1.7; b = mix(b, bell(Math.min(s - t, 0.3), f * (0.7 + rnd() * 1.7), [1, 2.71, 4.9], 0.02 + rnd() * 0.05), (0.32 + rnd() * 0.4) * Math.exp(-t / (spread * 0.6)), t); }
+  return b;
+}
 const drive = (b: Buf, k: number): Buf => { for (let i = 0; i < b.length; i++) b[i] = Math.tanh(b[i] * k); return b; };
 /** Level to a peak and fade the ends. */
 function done(b: Buf, peak = 0.9): Buf {
@@ -84,6 +93,18 @@ export const RECIPES: Readonly<Record<string, { n: number; make: (v: number) => 
   vylihnuti: { n: 3, vol: 0.3, make: v => { let p = 0; return done(mix(env(filt(noise(0.5), 'bp', t => 380 + 1300 * t, 3), t => Math.min(1, t * 30) * Math.exp(-t / 0.07)), env(gen(0.5, t => { p += (900 + v * 170 + 700 * Math.sin(t * 46)) / SR; return Math.sin(p * 6.2832); }), t => (t < 0.09 ? 0 : Math.exp(-(t - 0.09) / 0.05) * (0.5 + 0.5 * Math.sin(t * 210)))), 0.35)); } },
   bzukot: { n: 2, vol: 0.32, make: v => { let p = 0, q = 0; return done(env(filt(gen(1.5, t => { const k = 1 + 0.05 * Math.sin(t * 23) + 0.04 * Math.sin(t * 9.1); p += ((172 + v * 26) * k) / SR; q += ((231 + v * 21) * k * k) / SR; return ((p % 1) * 2 - 1) * 0.6 + ((q % 1) * 2 - 1) * 0.5; }), 'bp', 780, 0.7), t => Math.min(1, t * 4) * Math.min(1, (1.5 - t) * 2.4) * (0.75 + 0.25 * Math.sin(t * 61)))); } },
   rev: { n: 2, vol: 1, make: v => { let p = 0, m = 0; return done(drive(mix(env(filt(gen(2.6, t => { m += (rnd() - 0.5 - m) * 0.004; p += (74 - v * 9 + 46 * Math.sin(Math.min(1, t / 1.5) * 3.1) + m * 90) / SR; const q = p % 1; return (q * 2 - 1) + (((p * 1.007) % 1) * 2 - 1) * 0.6; }), 'bp', t => 420 + 520 * Math.sin(Math.min(1, t / 1.8) * 3.1), 0.8), t => Math.min(1, t * 7) * Math.min(1, (2.6 - t) * 1.1)), env(filt(noise(2.6), 'bp', 1300, 0.8), t => Math.min(1, t * 6) * Math.min(1, (2.6 - t) * 1.2) * 0.4), 0.8), 1.9)); } },
+  /* The Crystals: chimes, singing glass, splinters and stone */
+  cink: { n: 3, vol: 0.42, make: v => done(mix(mix(bell(0.4, 1240 + v * 190, GLASS, 0.075), env(slide(0.4, 3400, 900 + v * 90, 0.018), ex(0.022, 0.0006)), 0.75), env(filt(noise(0.4), 'hp', 5200), ex(0.012, 0.0004)), 0.4)) },
+  strepeni: { n: 4, vol: 0.6, make: v => done(shards(0.95, 20, 2300 - v * 190, 0.42)) },
+  prasknuti: { n: 3, vol: 0.32, make: v => done(mix(mix(bell(0.5, 860 + v * 120, GLASS, 0.1), env(slide(0.5, 2100, 330, 0.05), ex(0.06)), 0.7), shards(0.5, 5, 3100, 0.14), 0.5)) },
+  zpev: { n: 3, vol: 0.2, make: v => { const f = [392, 440, 523.3][v]; let p = 0; return done(env(gen(0.24, t => { p += (f * (1 + 0.006 * Math.sin(t * 70))) / SR; const q = p * 6.2832; return Math.sin(q) + 0.55 * Math.sin(q * 2.0) + 0.4 * Math.sin(q * 3.01) + 0.28 * Math.sin(q * 5.98) * (0.6 + 0.4 * Math.sin(t * 310)); }), t => Math.min(1, t * 34) * Math.min(1, (0.24 - t) * 13))); } },
+  kopi: { n: 2, vol: 0.66, make: v => done(mix(mix(mix(env(slide(1.4, 260, 3000 - v * 300, 0.05), t => (t < 0.09 ? t / 0.09 : Math.exp(-(t - 0.09) / 0.02)) * 0.7), bell(1.3, 494 + v * 60, GLASS, 0.42), 1, 0.085), env(slide(1.3, 240, 46, 0.045), ex(0.14)), 1.3, 0.085), env(filt(noise(1.3), 'hp', 1800), ex(0.045)), 0.8, 0.085)) },
+  cepel: { n: 3, vol: 0.46, make: v => done(mix(env(filt(noise(0.42), 'bp', t => 2400 + 5200 * Math.min(1, t / 0.09) + v * 260, 1.7), t => Math.min(1, t * 60) * Math.exp(-t / 0.05)), bell(0.42, 1870 + v * 230, GLASS, 0.085), 0.5, 0.03)) },
+  zjeveni: { n: 3, vol: 0.5, make: v => { let b = env(filt(noise(0.95), 'bp', t => 700 + 3600 * (t / 0.42) ** 2, 1.6), t => (t < 0.42 ? (t / 0.42) ** 2 * 0.55 : 0.55 * Math.exp(-(t - 0.42) / 0.05))); [1, 1.5, 2, 3].forEach((k, i) => { b = mix(b, env(slide(0.6, 261.6 * k * [1, 1.12, 1.26][v] * 0.92, 261.6 * k * [1, 1.12, 1.26][v], 0.08), t => Math.min(1, t * 9) * Math.exp(-t / 0.17)), 0.42 / (1 + i * 0.3), 0.14 + i * 0.07); }); return done(b); } },
+  skok: { n: 2, vol: 0.36, make: v => done(mix(env(filt(noise(0.46), 'bp', t => 500 + 5200 * Math.sin(Math.min(1, t / 0.24) * 3.1416) + v * 200, 2.2), t => Math.min(1, t * 24) * Math.exp(-t / 0.13)), bell(0.4, 1480 + v * 180, GLASS, 0.07), 0.55, 0.13)) },
+  temno: { n: 2, vol: 0.7, make: v => done(drive(mix(env(filt(noise(1.3), 'lp', t => 120 + 1500 * (Math.min(t, 0.4) / 0.4) ** 3 * (t < 0.4 ? 1 : Math.exp(-(t - 0.4) / 0.06)), 1.1), t => (t < 0.4 ? (t / 0.4) ** 2 : Math.exp(-(t - 0.4) / 0.16))), env(slide(1.3, 34, 92 - v * 8, 0.25), t => Math.min(1, t * 3.4) * (t < 0.44 ? 1 : Math.exp(-(t - 0.44) / 0.24))), 1.4), 1.7)) },
+  kamen: { n: 3, vol: 0.72, make: v => done(drive(mix(mix(env(filt(noise(1.1), 'lp', t => 210 + 1500 * Math.exp(-t / 0.035), 0.8), ex(0.13)), env(slide(1.1, 150 - v * 12, 40, 0.04), ex(0.16)), 1.3), debris(1.1, 60), 0.6, 0.05), 1.8)) },
+  zatmeni: { n: 1, vol: 0.8, make: () => { let b = len(4.2); [220, 277.2, 329.6, 440, 554.4].forEach((f, i) => { b = mix(b, env(slide(4, f, f * 0.5, 1.1), t => Math.min(1, t * 2.2) * Math.exp(-t / 1.15)), 0.5 / (1 + i * 0.25), i * 0.05); }); return done(mix(mix(b, env(slide(4.2, 70, 31, 0.7), t => Math.min(1, t * 2) * Math.exp(-t / 1.2)), 1.2), env(filt(noise(4.2), 'bp', t => 3200 * Math.exp(-t / 0.7) + 160, 1.5), t => Math.min(1, t * 1.6) * Math.exp(-t / 0.8)), 0.6)); } },
   /* Interface: relays, hammers and bars */
   klik: { n: 2, vol: 0.3, make: v => done(mix(env(filt(noise(0.05), 'bp', 2400 + v * 400, 1.6), ex(0.005, 0.0004)), env(slide(0.05, 420, 180, 0.004), ex(0.008)), 0.8)) },
   vyber: { n: 2, vol: 0.24, make: v => done(mix(env(filt(noise(0.09), 'bp', 1500, 2), ex(0.008, 0.0005)), bell(0.09, 880 + v * 60, [1, 2.7], 0.025), 0.6)) },

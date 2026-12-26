@@ -4,7 +4,7 @@ import type { Camera } from './camera.js';
 
 interface Lamp { x: number; y: number; z: number; r: number; c: [number, number, number]; k: number; t: number; life: number }
 interface Ray { p: number[]; w: number; kind: number; c: [number, number, number]; t: number; life: number; jag: number }
-export interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: number; a: number; b: number; va: number; s: number; t: number; heat: number; mesh: number }
+export interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: number; a: number; b: number; va: number; s: number; t: number; heat: number; mesh: number; team: number }
 interface Later { t: number; f: () => void }
 
 const R = Math.random;
@@ -25,7 +25,8 @@ export class Fx {
   white = 0;
   chunkMeshes: number[] = [];
   /** 0..1, fewer particles when many things explode. */
-  private load = 0;
+  /** How many blasts there are right now, 0 to 1. */
+  load = 0;
   smokeC: [number, number, number] = [0.1, 0.085, 0.075];
   dustC: [number, number, number] = [0.3, 0.17, 0.1];
   constructor(readonly r: Renderer, readonly cam: Camera) {}
@@ -87,10 +88,10 @@ export class Fx {
     if (s > 1) this.bump(x, z, s * 0.11);
   }
 
-  chunk(x: number, y: number, z: number, s: number, heat: number, mesh = -1): void {
+  chunk(x: number, y: number, z: number, s: number, heat: number, mesh = -1, team = 10): void {
     if (this.chunks.length > 130 || !this.chunkMeshes.length) return;
     const a = R() * 6.28, v = rr(1.5, 5) * Math.sqrt(s);
-    this.chunks.push({ x, y: y + 0.3, z, vx: Math.cos(a) * v, vy: rr(3, 7.5) * Math.sqrt(s), vz: Math.sin(a) * v, a: R() * 6, b: R() * 6, va: rr(-9, 9), s: rr(0.5, 1.3) * Math.min(2.4, 0.6 + s * 0.4), t: 0, heat, mesh: mesh >= 0 ? mesh : this.chunkMeshes[Math.floor(R() * this.chunkMeshes.length)] });
+    this.chunks.push({ x, y: y + 0.3, z, vx: Math.cos(a) * v, vy: rr(3, 7.5) * Math.sqrt(s), vz: Math.sin(a) * v, a: R() * 6, b: R() * 6, va: rr(-9, 9), s: rr(0.5, 1.3) * Math.min(2.4, 0.6 + s * 0.4), t: 0, heat, team, mesh: mesh >= 0 ? mesh : this.chunkMeshes[Math.floor(R() * this.chunkMeshes.length)] });
   }
 
   /** Death of a machine or a building. */

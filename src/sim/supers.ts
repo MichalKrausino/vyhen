@@ -4,7 +4,7 @@ import { Dmg, KEY, Nav, Proj, TPS } from './defs.js';
 import { addFire, hitDome } from './combat.js';
 import { EK, Player, World } from './world.js';
 
-export const NUKE_R = 11, SUN_R = 2.4, SUN_T = 12 * TPS, QUAKE_R = 7.5, CLOUD_R = 6.5, CLOUD_T = 15 * TPS;
+export const NUKE_R = 11, SUN_R = 2.4, SUN_T = 12 * TPS, QUAKE_R = 7.5, CLOUD_R = 6.5, CLOUD_T = 15 * TPS, STILL_R = 8, STILL_T = 13 * TPS;
 
 export function useSuper(w: World, p: Player, id: number, x: number, y: number): void {
   const e = w.byId[id];
@@ -41,6 +41,11 @@ export function useSuper(w: World, p: Player, id: number, x: number, y: number):
       e.charge = 0;
       w.zones.push({ k: 'mrak', x, y, r: CLOUD_R, t: CLOUD_T, t0: CLOUD_T, owner: p.id, team: p.team, hp: 1, a: 0, n: 0 });
       w.emit(EK.Cloud, x, y, w.nav.height(x, y), CLOUD_R, 0, e.id, p.id);
+      break;
+    case 'zatmeni':
+      e.charge = 0;
+      w.zones.push({ k: 'zatmeni', x, y, r: STILL_R, t: STILL_T, t0: STILL_T, owner: p.id, team: p.team, hp: 1, a: 0, n: 0 });
+      w.emit(EK.Still, x, y, w.nav.height(x, y), STILL_R, 0, e.id, p.id);
       break;
   }
 }
@@ -91,6 +96,14 @@ export function supersTick(w: World): void {
       break;
     }
     if (!s.dead && s.t >= s.T) { s.dead = true; nuke(w, s.tx, s.ty, s.dmg, s.owner); }
+  }
+
+  // Time stops for everybody but those who stopped it. A second to get out, then nothing moves.
+  for (const z of w.zones) if (z.k === 'zatmeni' && z.t0 - z.t > TPS && z.t % 5 === 0) for (const o of w.around(z.x, z.y, z.r + 4.3)) {
+    if (o.dead || o.team === z.team || w.edge(o, z.x, z.y) > z.r) continue;
+    o.emp = Math.max(o.emp, 7);
+    // What flew or drove in stays in.
+    o.vx = o.vy = o.spd = 0;
   }
 
   // A cloud of insects: it needs a moment to come down, then it gnaws at everything, also in the air.

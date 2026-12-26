@@ -80,6 +80,10 @@ export class Ent {
   /** The machine that made this one, and the clock of whoever makes them. */
   mom = 0; bt = 0;
   sh = 0; shm = 0; shOff = 0;
+  /** Its own shield of light and the most it can hold. */
+  gd = 0; gdm = 0;
+  /** A building outside of the light it needs: it neither works nor shoots. */
+  dark = false;
   inc = 0;
   q: number[] = [];
   prog = 0;
@@ -117,6 +121,8 @@ export const enum EK {
   Heat,
   /** A cloud of insects comes down. */
   Cloud,
+  /** A shield of light breaks; a jump from x, y to x2, y2; something falls apart; machines are dragged together; time stops. */
+  Crack, Blink, Split, Pull, Still,
 }
 export interface Ev {
   k: EK;
@@ -127,7 +133,7 @@ export interface Ev {
   o: number;
   pts: number[] | null;
 }
-export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf }
+export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf, NoView }
 
 export interface SlotCfg {
   kind: 'human' | 'ai' | 'off'; team: number; name: string; color: number; diff: number; style: number; spawn: number;
@@ -226,6 +232,8 @@ export const enum C {
 }
 
 const GS = 2;
+/** Pieces of something larger that has fallen apart. */
+const chip = (d: Def): boolean => d.hidden && !d.b && !d.wild;
 /** Seconds of a battle after which the planet starts to heat up. */
 export const HEAT_FROM = 1200;
 
@@ -334,10 +342,10 @@ export class World {
       const R = RACES[p.race];
       if (R.turf) p.turf = new Uint8Array(this.map.w * this.map.h);
       this.place(KEY[R.hq], p.id, p.sx - 2, p.sy - 2, 1).since = -9999;
-      const n = cfg.mode === 'preziti' ? 4 : 3;
+      const crew = cfg.mode === 'preziti' ? [...R.crew, R.crew[0]] : R.crew, n = crew.length;
       for (let i = 0; i < n; i++) {
         const a = out + (i - (n - 1) / 2) * 0.5;
-        this.spawn(KEY[R.worker], p.id, p.sx + cos(a) * 3.6, p.sy + sin(a) * 3.6, out);
+        this.spawn(KEY[crew[i]], p.id, p.sx + cos(a) * 3.6, p.sy + sin(a) * 3.6, out);
       }
     }
     if (!this.slag && cfg.mode === 'bitva') this.sea = this.findSea();
@@ -384,6 +392,7 @@ export class World {
     e.y = e.py = e.hy = e.ly = y;
     e.dir = e.pdir = dir;
     e.hp = e.hpm = def.hp * this.hpMul(p, def);
+    e.gd = e.gdm = this.guardOf(p, def);
     e.size = sizeClass(def.r);
     e.born = this.tick;
     e.z = e.pz = this.baseZ(e);
@@ -408,8 +417,11 @@ export class World {
   hpMul(p: Player, d: Def): number {
     if (d.b) return p.m.hpB;
     if (d.arm === Arm.Air) return p.m.hpA;
-    return p.m.hpV * (d.giant ? p.m.hpG : 1) * (d.nav === Nav.Naval || d.nav === Nav.Hover ? p.m.hpN : 1);
+    return (chip(d) && p.m.chips ? 1.5 : 1) * p.m.hpV * (d.giant ? p.m.hpG : 1) * (d.nav === Nav.Naval || d.nav === Nav.Hover ? p.m.hpN : 1);
   }
+
+  /** Most its own shield can hold. */
+  guardOf(p: Player, d: Def): number { return d.shell * (d.b ? p.m.guardB : p.m.guard) * (chip(d) && p.m.chips ? 1.5 : 1); }
 
   baseZ(e: Ent): number {
     const g = this.nav.height(e.x, e.y);
@@ -437,7 +449,7 @@ export class World {
     e.by = by;
     e.build = build;
     e.since = this.tick;
-    if (build < 1) { e.hp = e.hpm * 0.06; e.sh = 0; }
+    if (build < 1) { e.hp = e.hpm * 0.06; e.sh = e.gd = 0; }
     this.nav.occupy(bx, by, def.w, def.h, e.id, e.team, def.gate);
     if (def.site === Site.Ore) this.oreUse[this.siteAt(this.map.ores, e.x, e.y)] = e.id;
     if (def.site === Site.Vent) this.ventUse[this.siteAt(this.map.vents, e.x, e.y)] = e.id;
@@ -491,7 +503,12 @@ export class World {
         if (t && !t.def.wall && t.def.w > 1) return 3;
       }
     }
-    if (p.turf && def.site === Site.Any) for (let y = by; y < by + def.h; y++) for (let x = bx; x < bx + def.w; x++) if (!p.turf[y * w + x]) return 5;
+    if (p.turf && RACES[def.race].beacon === def.key) {
+      // An obelisk comes down wherever its people look right now; the computer has to know the place at least.
+      if (this.cfg.fog && p.kind === 'human' && !this.fog.vis[p.team][Math.floor(by + def.h / 2) * w + Math.floor(bx + def.w / 2)]) return 6;
+      return 0;
+    }
+    if (p.turf && (def.site === Site.Any || RACES[def.race].fade)) for (let y = by; y < by + def.h; y++) for (let x = bx; x < bx + def.w; x++) if (!p.turf[y * w + x]) return 5;
     return 0;
   }
 
@@ -512,7 +529,10 @@ export class World {
         }
       }
     }
+    this.shade();
   }
+  /** Which buildings have lost the light they live from. */
+  private shade(): void { for (const e of this.ents) if (e.def.b) e.dark = RACES[e.def.race].fade && !e.def.reach && !e.def.wall && !this.home(e); }
   /** Does it stand on its own ground? */
   home(e: Ent): boolean { const g = this.players[e.owner].turf; return g !== null && e.def.race === this.players[e.owner].race && g[Math.floor(e.y) * this.map.w + Math.floor(e.x)] === 1; }
 
@@ -544,6 +564,7 @@ export class World {
     // Drones fall when nobody leads them any more.
     if (d.brood && KEY[d.brood.key].nav === Nav.Air) for (const o of this.ents) if (o.mom === t.id && !o.dead) this.kill(o, null, -1);
     if (quiet) return;
+    if (d.split) this.shatter(t);
     const load = d.weapons[0];
     if (load?.kami) {
       // Shot before it got there: half the bang, still dangerous to those who stand close.
@@ -559,6 +580,18 @@ export class World {
       life: (d.giant ? 400 : 140) * TPS,
     });
     if (d.boom > 0 && (t.build >= 1 || !d.b)) this.blast(t.x, t.y, d.boom, d.giant ? 700 : 420, t.team, t.id);
+  }
+
+  /** It falls apart and the pieces fight on. */
+  private shatter(t: Ent): void {
+    const s = t.def.split!, d = KEY[s.key], p = this.players[t.owner], n = s.n + (chip(d) ? p.m.chips : 0), to = t.orders.find(o => o.t === OT.AMove || o.t === OT.Patrol);
+    for (let i = 0; i < n; i++) {
+      const a = t.dir + (i / n) * 2 * PI + 0.5, u = this.make(d, t.owner, t.x, t.y, a), q = this.nav.nearest(t.x + cos(a) * (0.5 + t.def.r * 0.7), t.y + sin(a) * (0.5 + t.def.r * 0.7), d.nav, t.team, 4);
+      if (q) { u.x = u.px = u.hx = u.lx = q.x; u.y = u.py = u.hy = u.ly = q.y; }
+      u.z = u.pz = this.baseZ(u);
+      if (to) u.orders.push({ ...to });
+    }
+    this.emit(EK.Split, t.x, t.y, t.z, t.def.id, n, t.id, t.owner);
   }
 
   /** Explosion that hurts everyone. */
@@ -587,7 +620,15 @@ export class World {
     let d = raw * DMG_TABLE[type][t.def.arm];
     if (t.rank) d *= 1 - t.rank * 0.07;
     if (t.def.b) d *= t.build < 1 ? 1.25 * this.heat : this.heat;
-    t.hp -= d;
+    if (t.gd > 0) {
+      // Light takes the blow first; a diamond throws part of it back.
+      if (t.def.mirror && src && !src.dead && src.team !== t.team) this.hurt(src, raw * t.def.mirror, type, null, t.owner);
+      if (t.dead) return;
+      const q = Math.min(t.gd, d);
+      t.gd -= q;
+      t.hp -= d - q;
+      if (t.gd <= 0) this.emit(EK.Crack, t.x, t.y, t.z + t.def.tall * 0.5, t.def.id, 0, t.id, t.owner);
+    } else t.hp -= d;
     t.hit = this.tick;
     if (src) t.hitBy = src.id;
     if (owner >= 0) {
@@ -682,14 +723,19 @@ export class World {
     this.job(JK.Repair, e, t, hps / TPS, (t.def.cost / t.hpm) * 0.22);
   }
 
+  /** Metal per second from one building right now. */
+  yields(e: Ent): number {
+    const p = this.players[e.owner], d = e.def, g = d.ripen;
+    return d.income * p.rate * (d.power < 0 ? p.eff : 1) * (d.site === Site.Ore ? p.m.ore : 1) * (g ? 1 + (g.to - 1) * this.ripe(e) : 1);
+  }
+  /** How far a geode has grown, 0 to 1. */
+  ripe(e: Ent): number { const g = e.def.ripen; return g ? Math.min(1, ((this.tick - e.since) / (g.sec * TPS)) * this.players[e.owner].m.ripe) : 0; }
+
   private economy(): void {
     const np = this.players.length, want = new Array<number>(np).fill(0), ratio = new Array<number>(np).fill(1);
     for (const p of this.players) p.inc = 0;
     for (const e of this.ents) {
-      if (e.def.income > 0 && e.build >= 1 && e.emp <= 0) {
-        const p = this.players[e.owner];
-        p.inc += e.def.income * p.rate * (e.def.power < 0 ? p.eff : 1) * (e.def.site === Site.Ore ? p.m.ore : 1);
-      }
+      if (e.def.income > 0 && e.build >= 1 && e.emp <= 0 && !e.dark) this.players[e.owner].inc += this.yields(e);
     }
     for (const p of this.players) { p.inc = Math.min(p.inc, p.top); p.metal += p.inc / TPS; p.st.metal += p.inc / TPS; }
     for (let i = 0; i < this.jobN; i++) { const j = this.jobs[i]; want[j.p] += j.rate * j.cost; }
@@ -712,6 +758,7 @@ export class World {
           if (t.build >= 0.9999) {
             t.build = 1;
             t.since = this.tick;
+            t.gd = t.gdm * 0.5;
             p.st.built++;
             this.emit(EK.Built, t.x, t.y, t.z, t.def.id, 0, t.id, t.owner);
             this.offer(this.players[t.owner]);
@@ -755,6 +802,7 @@ export class World {
     const d = DEFS[e.q.shift()!], p = this.players[e.owner];
     e.prog = 0;
     if (e.rep) e.q.push(d.id);
+    if (RACES[p.race].warp && this.warp(e, d, p)) return;
     // Leave through the side that is open, south first so the player sees it.
     const sides: [number, number, number][] = [[0, 1, HPI], [1, 0, 0], [-1, 0, PI], [0, -1, -HPI]];
     let best = sides[0];
@@ -764,6 +812,33 @@ export class World {
     }
     const air = d.nav === Nav.Air;
     for (let k = 0; k < d.litter; k++) this.roll(e, d, p, best, air, d.litter > 1 ? (k - (d.litter - 1) / 2) * d.r * 2.3 : 0);
+  }
+
+  /** Machines of light appear at the obelisk nearest to where they shall gather. False when the works itself is the nearest. */
+  private warp(e: Ent, d: Def, p: Player): boolean {
+    if (e.rx < 0) return false;
+    let b: Ent | null = null, bd = dist(e.x, e.y, e.rx, e.ry) - 3;
+    for (const o of this.ents) {
+      if (o.owner !== e.owner || !o.def.reach || o.build < 1 || o.dead || o.emp > 0) continue;
+      const g = dist(o.x, o.y, e.rx, e.ry);
+      if (g < bd) { bd = g; b = o; }
+    }
+    if (!b) return false;
+    e.made++;
+    const n = e.made % 13, a0 = atan2(e.ry - b.y, e.rx - b.x), a = a0 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.42, R = (b.def.b ? b.def.w / 2 : b.def.r) + d.r + 0.9, air = d.nav === Nav.Air;
+    let x = b.x + cos(a) * R, y = b.y + sin(a) * R;
+    if (!air) { const q = this.nav.nearest(x, y, d.nav, e.team, 6); if (!q) return false; x = q.x; y = q.y; }
+    const u = this.make(d, e.owner, x, y, a0);
+    u.exit = 14;
+    u.pt = 0;
+    u.z = u.pz = this.baseZ(u);
+    if (p.m.vets && d.weapons.length) this.addXp(u, d.cost * 1.6);
+    p.st.made++;
+    const k = e.made % 21, r = 0.75 * Math.sqrt(k) * (1 + d.r), o = order(d.weapons.length ? OT.AMove : OT.Move, e.rx + cos(k * 2.4) * r, e.ry + sin(k * 2.4) * r);
+    o.gx = e.rx; o.gy = e.ry; o.a = 6;
+    u.orders.push(o);
+    this.emit(EK.Made, x, y, u.z, d.id, 0, u.id, e.owner, b.x, b.y, b.z + b.def.tall * 0.8);
+    return true;
   }
 
   /** One new machine drives out of the gate, a little to the side when there are more of them. */
@@ -794,6 +869,9 @@ export class World {
     e.def = d;
     e.hpm = d.hp * this.hpMul(p, d);
     e.hp = e.hpm * f;
+    const g = e.gdm ? e.gd / e.gdm : 1;
+    e.gdm = this.guardOf(p, d);
+    e.gd = e.gdm * g;
     e.morph = e.morphTo = -1;
     this.arm(e);
     p.st.built++;
@@ -808,6 +886,7 @@ export class World {
       const m = e.def.hp * this.hpMul(p, e.def);
       if (Math.abs(m - e.hpm) > 0.01) { e.hp = (e.hp / e.hpm) * m; e.hpm = m; }
       if (e.def.shield) e.shm = e.def.shield.hp * p.m.shield;
+      if (e.def.shell) { const g = this.guardOf(p, e.def); if (Math.abs(g - e.gdm) > 0.01) { e.gd = e.gdm ? (e.gd / e.gdm) * g : g; e.gdm = g; } }
     }
   }
 
@@ -854,7 +933,8 @@ export class World {
   private thinkBuilding(e: Ent): void {
     if (e.emp > 0) return;
     const p = this.players[e.owner], d = e.def;
-    if (e.build < 1) { if (RACES[d.race].way === 'roste') this.job(JK.Site, e, e, p.m.build / (d.time * TPS), this.price(p, d)); return; }
+    if (e.dark) return;
+    if (e.build < 1) { if (RACES[d.race].way !== 'stavi') this.job(JK.Site, e, e, p.m.build / (d.time * TPS), this.price(p, d)); return; }
     // Halls and mines grow with the base, free of charge and without stopping; one after another, so that it runs through the base like a wave.
     const self = e.morph >= 0 ? !d.up.includes(DEFS[e.morphTo].key) : false;
     if (e.morph < 0 && (this.tick + e.id * 13) % 60 === 0) { const g = this.grown(e); if (g) { e.morph = 0; e.morphTo = g.id; } }
@@ -995,6 +1075,15 @@ export class World {
 
   /* ───────────── Commands ───────────── */
 
+  /** A building starts to crystallise by itself. */
+  private conjure(p: Player, d: Def, x: number, y: number): void {
+    if (d.race !== p.race || d.hidden) return;
+    const why = this.canPlace(d, x, y, p.id);
+    if (why) { if (!d.wall) this.note(p.id, why === 5 ? Note.NoTurf : why === 6 ? Note.NoView : Note.NoSpace, x + d.w / 2, y + d.h / 2); return; }
+    if (p.metal < 5) { this.note(p.id, Note.NoMetal); return; }
+    const t = this.place(d, p.id, x, y, 0.001);
+    this.emit(EK.Place, t.x, t.y, t.z, d.id, 0, t.id, p.id);
+  }
   private mine(p: number, c: Cmd, from: number): Ent[] {
     const a: Ent[] = [];
     for (let i = from; i < c.length; i++) {
@@ -1038,6 +1127,7 @@ export class World {
       case C.Build: {
         const d = DEFS[c[2]];
         if (!d || !d.b || !this.allowed(p, d)) { this.note(pi, Note.Req); break; }
+        if (RACES[p.race].way === 'sama') { this.conjure(p, d, c[3], c[4]); break; }
         for (const e of this.mine(pi, c, 5)) if (e.def.builds.includes(d.key) && !e.def.b) this.give(e, order(OT.Build, c[3], c[4], 0, d.id), c[1]);
         break;
       }
@@ -1045,6 +1135,7 @@ export class World {
         const d = DEFS[c[2]];
         if (!d || !d.wall || !this.allowed(p, d)) break;
         const cells = wallLine(c[3], c[4], c[5], c[6]);
+        if (RACES[p.race].way === 'sama') { for (const [a, b] of cells) this.conjure(p, d, a, b); break; }
         for (const e of this.mine(pi, c, 7)) if (!e.def.b && e.def.builds.includes(d.key)) {
           let q = c[1];
           for (const [a, b] of cells) { this.give(e, order(OT.Build, a, b, 0, d.id), q); q = 1; }

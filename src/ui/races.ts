@@ -6,7 +6,7 @@ import { seg } from './forms.js';
 import type { Portraits } from './portraits.js';
 
 /** Who stands for each race in pictures. */
-export const FACE = ['kovadlina', 'nosorozik'] as const;
+export const FACE = ['kovadlina', 'nosorozik', 'diamant'] as const;
 export const raceFace = (race: number, P: Portraits, color: number): HTMLCanvasElement => { const cv = h('canvas', 'rp'); P.draw(cv, KEY[FACE[race]], color); return cv; };
 export const raceOk = (v: unknown): number => (Number.isInteger(v) && RACES[v as number] ? (v as number) : 0);
 
