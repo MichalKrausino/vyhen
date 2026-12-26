@@ -49,11 +49,11 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [bolt(14, 0.6, 4.2, { m: [0.05, 0.3, 0], len: 0.2 })],
   });
   u('opal', 'Opál', 'Přeskočí k cíli', 'Zmizí a objeví se rovnou u nepřítele. Když mu dojde štít, skočí zase pryč.', {
-    tier: 2, cost: 250, time: 13, hp: 440, shell: 400, pop: 2, speed: 3.3, turn: 5, r: 0.58, vision: 9, tall: 1.2, blink: { r: 6, cd: 6 },
+    tier: 2, cost: 250, time: 13, hp: 460, shell: 420, pop: 2, speed: 3.3, turn: 5, r: 0.58, vision: 9, tall: 1.2, blink: { r: 6, cd: 6 },
     weapons: [blade(68, 0.9, 2.6, { splash: 0.9 })],
   });
   u('kometa', 'Kometa', 'Lehký letec', 'Obratná a nebojí se letadel ani dolů. Štít jí odpustí první zásahy.', {
-    cost: 130, time: 10, hp: 150, shell: 120, arm: Arm.Air, speed: 6.4, turn: 4.6, r: 0.44, nav: Nav.Air, alt: 2.8, vision: 11, tall: 0.6,
+    cost: 120, time: 10, hp: 160, shell: 130, arm: Arm.Air, speed: 6.4, turn: 4.6, r: 0.44, nav: Nav.Air, alt: 2.8, vision: 11, tall: 0.6,
     weapons: [bolt(27, 0.9, 4.7, { tgt: Tgt.Both, arc: 1.4, m: [0.2, -0.05, 0] })],
   });
 
@@ -80,7 +80,7 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
   });
   u('aurora', 'Aurora', 'Paprsek z výšky', 'Prstenec, který visí nad bojištěm a pálí jeden cíl za druhým na zemi i ve vzduchu.', {
     tier: 2, cost: 420, time: 18, hp: 560, shell: 460, arm: Arm.Air, pop: 3, speed: 3.7, turn: 3.2, r: 0.82, nav: Nav.Air, alt: 3.0, vision: 11, tall: 0.7,
-    weapons: [ray(4.3, 7.0, 1.7, { tgt: Tgt.Both, turn: 4, m: [0, -0.1, 0], len: 0.1 })],
+    weapons: [ray(4.9, 7.0, 1.7, { tgt: Tgt.Both, turn: 4, m: [0, -0.1, 0], len: 0.1 })],
   });
   u('bolid', 'Bolid', 'Krystalový déšť', 'Přeletí nad cílem a vysype řadu krystalů, které se tříští o zem. Na budovy a kolony.', {
     tier: 2, cost: 340, time: 15, hp: 380, shell: 300, arm: Arm.Air, pop: 2, speed: 6.1, turn: 2.1, r: 0.7, nav: Nav.Air, alt: 3.4, plane: true, vision: 10, tall: 0.6,
@@ -144,7 +144,7 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [ray(11, 11, 1.2, { tgt: Tgt.Both, turn: 4, m: [0, 3.5, 0], len: 0.3 })],
   });
   b('geoda', 'Geoda', 'Příjem kovu', 'Vyroste na rudné žíle a roste dál. Po osmi minutách dává skoro třikrát víc než na začátku, takže ji nenech zničit.', {
-    w: 2, cost: 200, time: 15, hp: 620, shell: 380, tall: 1.3, income: 2.6, ripen: { to: 2.6, sec: 420 }, site: Site.Ore, tab: 'eko',
+    w: 2, cost: 200, time: 15, hp: 620, shell: 380, tall: 1.3, income: 2.55, ripen: { to: 2.4, sec: 420 }, site: Site.Ore, tab: 'eko',
   });
   b('obelisk', 'Obelisk', 'Světlo pro stavby', 'Sešleš ho kamkoli, kam zrovna vidíš. Kolem něj rostou stavby a u něj se zhmotní nové stroje. Když padne, všechno v jeho světle zhasne.', {
     w: 1, cost: 85, time: 12, hp: 420, shell: 420, tall: 2.8, vision: 10, tab: 'eko', reach: 9,
@@ -158,7 +158,7 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     tier: 2, w: 4, cost: 620, time: 20, hp: 2000, shell: 1500, tall: 3.0, builds: LAND, pace: 1.33, tab: 'vyroba', hidden: true,
   });
   b('zenit', 'Zenit', 'Létající stroje', 'Věž, kolem které krouží rodící se hvězdy. Vypouští Komety a později těžké letce.', {
-    w: 4, cost: 430, time: 30, hp: 1050, shell: 800, tall: 3.2, builds: SKY, tab: 'vyroba',
+    w: 4, cost: 390, time: 30, hp: 1050, shell: 800, tall: 3.2, builds: SKY, tab: 'vyroba',
   });
   b('zenit2', 'Velký Zenit', 'Létající stroje', 'Vyrostl do výšky a pracuje o čtvrtinu rychleji.', {
     tier: 2, w: 4, cost: 760, time: 22, hp: 1700, shell: 1400, tall: 4.0, builds: SKY, pace: 1.25, tab: 'vyroba', hidden: true,

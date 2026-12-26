@@ -41,7 +41,7 @@ export function roj(unit: Add, bld: Add, W: Arms): void {
   /* ───────────── What the directions bring at once ───────────── */
 
   u('larva', 'Larva', 'Hejno', 'Šest za cenu jednoho tanku. Sama nic neznamená, ve stovkách zavalí všechno.', {
-    cost: 13.5, time: 5, hp: 52, pop: 0.35, speed: 3.9, turn: 7, r: 0.27, vision: 6.5, tall: 0.36, litter: 6, maw: 8,
+    cost: 13.5, time: 6, hp: 52, pop: 0.35, speed: 3.9, turn: 7, r: 0.27, vision: 6.5, tall: 0.36, litter: 6, maw: 8,
     weapons: [bite(4.7, 0.5, 0.75, { m: [0.14, 0.2, 0], len: 0.12 })],
   });
   u('rohac', 'Roháč', 'Obrněný brouk', 'Krunýř snese salvu a kusadla rozstříhnou tank. Musí se ale dostat až k němu.', {

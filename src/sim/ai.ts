@@ -93,6 +93,8 @@ export interface AiState {
   dockT: number;
   /** When the last beacon was put down; where machines shall appear while the army is away. */
   nodeT: number; ax: number; ay: number;
+  /** When somebody was last sent to look at a vein nobody has seen. */
+  lookT: number;
   /** The last building found no room on our own ground. */
   tight: boolean;
 }
@@ -103,7 +105,7 @@ const PACE = 2;
 const DPS: number[][] = DEFS.map(d => [0, 1, 2, 3, 4].map(a => d.weapons.reduce((s, w) => {
   if (!(w.tgt & (a === Arm.Air ? Tgt.Air : Tgt.Ground))) return s;
   // A charge works once, a laser only gets going after a while.
-  const cyc = w.kami ? 7 : w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0) + w.ramp * 0.4;
+  const cyc = w.kami ? 7 : w.reload + (w.burst - 1) * w.gap, spl = 1 + Math.min(1.4, w.splash * 0.35) + (w.chain ? 1.1 : 0) + w.ramp * 0.55;
   return s + ((w.dmg * w.burst) / cyc) * DMG_TABLE[w.type][a] * spl;
 }, 0)));
 
@@ -114,7 +116,7 @@ export function newAi(w: World, p: Player, diff: number, style: number): AiState
   return {
     diff, style, bx: p.sx, by: p.sy, fx: p.sx, fy: p.sy, ex: 0, ey: 0, road: [], gw, thr: z(), aa: z(), val: z(), comp: [1, 2, 0, 0, 0.2],
     mode: 0, t: 0, tx: 0, ty: 0, need: [3600, 2300, 5200, 3600][style], atk: 0, raid: [], raidT: (style === 1 ? 110 : 200) * TPS, airT: 0,
-    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0, nodeT: 0, ax: 0, ay: 0, tight: false,
+    scoutT: 25 * TPS, scoutI: 0, naval: false, def: 0, foeSup: false, foe: 0, mate: false, crowd: 1, errand: [], errT: 0, crates: [], dockT: 0, nodeT: 0, lookT: 0, ax: 0, ay: 0, tight: false,
   };
 }
 
@@ -305,7 +307,8 @@ function build(w: World, p: Player, s: AiState): void {
   /* Ore */
   const greedy = p.inc > K.rich ? 0 : land > 0 ? K.mines : 2;
   if (mines < greedy && plan[KEY[ore].id] < (T < 90 ? 3 : 2)) {
-    let bi = -1, bv = 1e9;
+    let bi = -1, bv = 1e9, ui = -1, uv = 1e9;
+    const far: [number, number][] = [];
     for (let i = 0; i < w.map.ores.length; i++) {
       if (w.oreUse[i]) continue;
       const o = w.map.ores[i];
@@ -314,14 +317,31 @@ function build(w: World, p: Player, s: AiState): void {
       for (const e of mine) q = Math.min(q, dist(e.x, e.y, o.x, o.y));
       const danger = at(s, s.thr, o.x, o.y, 0);
       q += danger * 0.12 + Math.max(0, 40 - dist(o.x, o.y, s.ex, s.ey)) * 0.8;
+      // Who only points at places has to know them; somebody must fly there first.
+      if (self && !w.fog.exp[p.team][Math.floor(o.y) * w.map.w + Math.floor(o.x)]) { if (q < uv) { uv = q; ui = i; } continue; }
+      if (R.fade) far.push([q, i]);
       if (q < bv) { bv = q; bi = i; }
     }
-    if (bi >= 0 && bv < 26 + inc * 0.5 + T * 0.05) {
+    const lim = 26 + inc * 0.5 + T * 0.05;
+    if (ui >= 0 && uv < Math.min(bv + 8, lim) && w.tick - s.lookT > 9 * TPS) {
+      const o = w.map.ores[ui], e = w.ents.find(u => u.owner === p.id && c.scout.includes(u.def.key) && !u.orders.length && u.exit <= 0);
+      if (e) { s.lookT = w.tick; w.apply(p.id, [C.Move, 0, Math.round(o.x * 8), Math.round(o.y * 8), e.id]); w.apply(p.id, [C.Move, 1, Math.round(s.fx * 8), Math.round(s.fy * 8), e.id]); }
+    }
+    if (R.fade) {
+      // Where light falls, a mine comes at once. Elsewhere light has to come first; one that is still growing counts.
+      far.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      let tries = 0;
+      for (const [q, i] of far) {
+        if (q > lim) break;
+        const o = w.map.ores[i];
+        if (lit(w, p, o.x, o.y)) { if (go(ore, o.x - 1, o.y - 1)) return; continue; }
+        if (tries > 3 || w.tick - s.nodeT <= 4 * TPS || mine.some(m => m.build < 1 && m.def.reach > 0 && dist(m.x, m.y, o.x, o.y) < m.def.reach - 1)) continue;
+        tries++;
+        if (lamp(w, p, s, KEY[c.node], o.x, o.y, go)) return;
+      }
+    } else if (bi >= 0 && bv < lim) {
       const o = w.map.ores[bi];
-      if (R.fade && !lit(w, p, o.x, o.y)) {
-        // First light, then the mine; one that is still growing counts.
-        if (!mine.some(m => m.build < 1 && m.def.reach > 0 && dist(m.x, m.y, o.x, o.y) < m.def.reach - 1) && w.tick - s.nodeT > 6 * TPS && lamp(w, p, s, KEY[c.node], o.x, o.y, go)) return;
-      } else if (go(ore, o.x - 1, o.y - 1)) return;
+      if (go(ore, o.x - 1, o.y - 1)) return;
     }
   }
 

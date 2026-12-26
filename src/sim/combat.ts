@@ -462,7 +462,9 @@ export function auras(w: World): void {
     if (e.dead || e.build < 1 || e.emp > 0) continue;
     const p = w.players[e.owner], h = e.def.heal, j = e.def.juice;
     // Shields of light fill up by themselves some time after the last hit.
-    if (e.gd < e.gdm && !e.dark && w.tick - e.hit > 5 * TPS * p.m.lag) e.gd = Math.min(e.gdm, e.gd + e.gdm * 0.085 * p.m.flow * (5 / TPS));
+    if (e.gd < e.gdm && !e.dark && w.tick - e.hit > 5 * TPS * p.m.lag) e.gd = Math.min(e.gdm, e.gd + (e.gdm * 0.085 * p.m.flow * (5 / TPS)) / (e.def.b ? w.heat : 1));
+    // Cracks in their buildings close by themselves as long as light falls on them; nobody else would mend them.
+    if (e.def.race === 2 && e.def.b && e.hp < e.hpm && e.build >= 1 && !e.dark && w.tick - e.hit > 8 * TPS) e.hp = Math.min(e.hpm, e.hp + (e.hpm * 0.008 * 5) / TPS / w.heat);
     if (j && !e.dark) {
       const c: Ent[] = [];
       for (const o of w.around(e.x, e.y, j.r + 2)) if (o.team === e.team && o !== e && o.gd < o.gdm - 0.5 && o.build >= 1 && w.edge(o, e.x, e.y) <= j.r) c.push(o);
