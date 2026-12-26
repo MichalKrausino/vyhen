@@ -88,6 +88,8 @@ const BOSS: readonly (readonly string[])[] = [['svarog', 'jaga', 'triglav', 'per
 export const advice = (h: Horde): string => WAVES[h.kind].own?.[h.race] ?? WAVES[h.kind].hint;
 /** The last kind is the giant that comes every tenth wave. */
 export const KOLOS = WAVES.length - 1;
+/** Swarms press a fortress harder than their price says, the slow stones less. */
+const PRESS = [1, 0.9, 1.12, 1];
 const BREAK = 62;
 /** Survival by difficulty: size of waves, seconds before the first one, extra pause, how much later heavy kinds and more gates come, and when machines start to harden. */
 export const EASE: readonly { size: number; first: number; gap: number; late: number; hard: number }[] = [
@@ -162,7 +164,7 @@ export function hordeTick(w: World, h: Horde): void {
 
 function launch(w: World, h: Horde, me: Player): void {
   const n = h.wave, humans = w.players.filter(p => p.kind !== 'horde' && p.alive).length;
-  let budget = grow(n) * h.scale * (humans > 1 ? 1.75 : 1);
+  let budget = grow(n) * h.scale * PRESS[h.race] * (humans > 1 ? 1.75 : 1);
   harden(w, me, n);
   const mix = WAVES[h.kind].mix[h.race].filter(m => n >= 1 + (m[2] - 1) * EASE[w.cfg.diff].late);
   let g = 0;
