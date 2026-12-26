@@ -162,7 +162,7 @@ button.nw{min-height:40px} .nw .jump{opacity:.75}
 .h-pic{flex:none;width:46px;height:46px;background:var(--zapust);border-radius:var(--r1);overflow:hidden}
 .h-txt{display:grid;gap:3px;min-width:0;flex:1} .h-t{font-size:var(--t3);line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .h-s{font-size:13px;line-height:1;color:var(--smalt-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .head[data-hp=mid] .fill{background:var(--mid)} .head[data-hp=low] .fill{background:var(--signal)} .head[data-hp=hot] .fill{background:var(--zar)}
-.head.bare .meter:not(.big){display:none} .meter.big{height:7px} .meter.big .fill{background:var(--zar)}
+.head.bare .meter:not(.big){display:none} .head .gd{height:4px} .head[data-hp] .gd .fill{background:#6fc6ff} .meter.big{height:7px} .meter.big .fill{background:var(--zar)}
 .note{flex:1;min-width:0;max-width:36ch;font-size:var(--t2);line-height:1.15;color:var(--smalt-2);text-wrap:balance} .note.bad{color:var(--signal-2)}
 .dock[data-k=mise] .head{width:auto}
 .queue{display:flex;gap:4px;align-items:center;min-width:44px} .q-none{color:var(--smalt-3);font-size:13px;max-width:8ch;line-height:1.1}

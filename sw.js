@@ -1,5 +1,5 @@
 // Keeps a complete copy of one version of the game, so that it starts at once and plays without the net.
-const V = '36139f7170', FILES = ["./", "manifest.webmanifest", "36139f7170/hra.js", "36139f7170/hra.css", "ikony/ikona-180.png", "ikony/ikona-192.png", "ikony/ikona-512.png", "ikony/ikona-maska.png"], NAME = 'vyhen-' + V;
+const V = '17155ca622', FILES = ["./", "manifest.webmanifest", "17155ca622/hra.js", "17155ca622/hra.css", "ikony/ikona-180.png", "ikony/ikona-192.png", "ikony/ikona-512.png", "ikony/ikona-maska.png"], NAME = 'vyhen-' + V;
 self.addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('vyhen-') && k !== NAME).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
