@@ -26,7 +26,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     weapons: [nails(4.4, 0.55, 5.1, { burst: 2, gap: 0.08, turn: 7, m: [-0.05, 0.44, 0], len: 0.3 })],
   });
   u('plechac', 'Plecháč', 'Tank ze šrotu', 'Snýtovaný z toho, co se zrovna našlo. Moc nevydrží, ale z jeho vraku udělá Pohřebák nový stroj.', {
-    cost: 94, time: 7.4, hp: 380, arm: Arm.Heavy, speed: 2.4, turn: 3, r: 0.64, vision: 8.5, tall: 0.95,
+    cost: 94, time: 7.4, hp: 365, arm: Arm.Heavy, speed: 2.4, turn: 3, r: 0.64, vision: 8.5, tall: 0.95,
     weapons: [W({ proj: Proj.Shell, dmg: 35, type: Dmg.Shell, range: 6.7, reload: 1.75, turn: 2.8, m: [-0.05, 0.62, 0], len: 0.85, rust: 2 })],
   });
   u('hrebik', 'Hřebík', 'Proti letadlům', 'Prská k obloze hrsti hřebíků, po kterých letadla rezaví za letu. Po zemi střílí jen slabě.', {
@@ -56,7 +56,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
   });
   u('retezak', 'Řetězák', 'Rychlé nájezdy', 'Žene se vpřed a mlátí kolem sebe řetězy. Smete lehké stroje, doly i dělostřelectvo, ale tanky ho cestou rozstřílejí.', {
     tier: 2, cost: 215, time: 11, hp: 720, pop: 2, speed: 3.9, turn: 4.6, r: 0.7, vision: 9, tall: 1.0,
-    weapons: [hit(48, 0.75, 1.5, { splash: 1.1, m: [0.5, 0.5, 0], rust: 2 })],
+    weapons: [hit(45, 0.75, 1.5, { splash: 1.1, m: [0.5, 0.5, 0], rust: 2 })],
   });
   u('bludicka', 'Bludička', 'Lehký přízrak', 'Studené světlo, které bloudí nad bojištěm. Střely jí z velké části proletí skrz, oheň a paprsky ji ale raní.', {
     cost: 112, time: 9, hp: 172, arm: Arm.Air, speed: 5.8, turn: 5, r: 0.44, nav: Nav.Air, alt: 2.5, vision: 11, tall: 0.7, mist: 0.62,
@@ -85,7 +85,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
   });
   u('pila', 'Pila', 'Řeže zdi a věže', 'Kotouč vysoký jako dům projede zdí, věží i tankem. Jen se k nim musí dostat.', {
     tier: 2, cost: 330, time: 15, hp: 1250, arm: Arm.Heavy, pop: 3, speed: 2.4, turn: 2.6, r: 0.86, vision: 8, tall: 1.5,
-    weapons: [hit(24, 0.2, 1.2, { arc: 0.8, splash: 0.7, m: [0.75, 0.6, 0], len: 0.3, rust: 1 })],
+    weapons: [hit(21.5, 0.2, 1.2, { arc: 0.8, splash: 0.7, m: [0.75, 0.6, 0], len: 0.3, rust: 1 })],
   });
   u('lucerna', 'Lucerna', 'Chytá duše', 'Pluje nad armádou. Za každý stroj, který padne v jejím světle, vyletí Dušička a bojuje za tebe.', {
     tier: 2, cost: 370, time: 16, hp: 430, arm: Arm.Air, pop: 3, speed: 3.3, turn: 3, r: 0.72, nav: Nav.Air, alt: 3.2, vision: 11, tall: 1.4, mist: 0.62, soul: { key: 'dusicka', r: 9.5, max: 9 },
@@ -107,7 +107,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     weapons: [nails(10, 0.16, 7.4, { m: [0.7, 1.1, -0.55], len: 0.5 }), nails(10, 0.16, 7.4, { m: [0.7, 1.1, 0.55], len: 0.5 })],
   });
   u('drtikol', 'Drtikol', 'Válec, který se hojí vraky', 'Před sebou tlačí buben s hřeby. Co přejede, to rozemele, a z každého vraku si opraví pancíř.', {
-    tier: 3, cost: 1160, time: 34, hp: 6200, arm: Arm.Heavy, pop: 7, speed: 1.8, turn: 1.7, r: 1.2, vision: 9, tall: 1.9, maw: 48,
+    tier: 3, cost: 1160, time: 34, hp: 5850, arm: Arm.Heavy, pop: 7, speed: 1.8, turn: 1.7, r: 1.2, vision: 9, tall: 1.9, maw: 48,
     weapons: [
       hit(104, 0.36, 1.2, { splash: 1.5, arc: 0.9, m: [1.15, 0.55, 0], len: 0.3, rust: 2 }),
       W({ proj: Proj.Shell, dmg: 74, type: Dmg.Shell, range: 7.6, reload: 1.5, turn: 2, m: [-0.45, 1.45, 0], len: 1.0, rust: 2 }),

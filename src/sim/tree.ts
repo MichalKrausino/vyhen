@@ -78,8 +78,8 @@ add('hladovarez', 'Hladová rez', 'Rez užírá stroje i stavby o 70 % rychleji 
 add('bdeni', 'Dlouhé bdění', 'Vzkříšené stroje se rozpadají skoro dvakrát pomaleji.', [], m => { m.stay *= 1.8; });
 add('silamrtvych', 'Síla mrtvých', 'Vzkříšené stroje mají o 45 % víc síly a vstávají o třetinu rychleji.', [], m => { m.wake *= 1.45; m.bell *= 1.33; });
 add('nafta', 'Černá nafta', 'Pozemní stroje jezdí o 18 % rychleji.', [], m => { m.spd *= 1.18; });
-add('vykup', 'Výkup šrotu', 'Z vraků máš o 60 % víc kovu a část ceny zničeného stroje dostaneš hned.', [], m => { m.glut *= 1.6; m.loot += 0.08; });
-add('valce', 'Ostré válce', 'Drtiče dávají o 30 % víc kovu.', [], m => { m.ore *= 1.3; });
+add('vykup', 'Výkup šrotu', 'Z vraků máš o 45 % víc kovu a část ceny zničeného stroje dostaneš hned.', [], m => { m.glut *= 1.45; m.loot += 0.06; });
+add('valce', 'Ostré válce', 'Drtiče dávají o 22 % víc kovu.', [], m => { m.ore *= 1.22; });
 add('smeny', 'Noční směny', 'Garáže a Krypty pracují o 40 % rychleji.', [], m => { m.prod *= 1.4; });
 add('baleni', 'Rychlé balení', 'Tahače jezdí o polovinu rychleji, stavby se skládají a rozkládají dvakrát rychleji a vydrží o 15 % víc.', [], m => { m.haul *= 1.5; m.build *= 1.6; m.hpB *= 1.15; });
 add('pametnici', 'Pamětníci', 'Nové stroje už něco pamatují: víc zraní a víc vydrží.', [], m => { m.vets = true; });
