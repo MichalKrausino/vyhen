@@ -1,6 +1,6 @@
 // Usage: node test/ui.mjs script.mjs  — plays the built page in a simulated device.
 import fs from 'node:fs'; import path from 'node:path'; import { serve, launch, root } from './shot.mjs';
-export const DEV = { mac: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, land: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, port: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } };
+export const DEV = { nizky: { viewport: { width: 760, height: 336 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, mac: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, land: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true }, port: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true } };
 export const open = async (b, port, dev, log = true) => {
   const cx = await b.newContext(DEV[dev]), page = await cx.newPage(); page.errs = [];
   page.on('console', m => { if (m.type() === 'error' || (m.type() === 'warning' && !/ReadPixels|GL Driver/.test(m.text()))) { if (/404|ERR_/.test(m.text())) return; page.errs.push(m.text()); if (log) console.log(`[${dev}]`, m.text().slice(0, 600)); } });

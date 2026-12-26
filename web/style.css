@@ -562,3 +562,6 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
   .pl-top{grid-template-columns:auto minmax(0,1fr) auto auto;gap:7px} .pl-top .back span{display:none} .pl-top .back{padding:0 12px} .pl-tt{display:grid;gap:0;padding-left:3px} .pl-tt h2{font-size:21px} .pl-tt span{font-size:var(--t2)} .pl-riv{justify-content:space-between;gap:3px 8px;padding:0 4px} .pl-riv>span{gap:5px}
   .pl-side{padding:13px 14px} .pl-h h3{font-size:24px} .pl-body{gap:9px} .pl-foot{padding-top:11px}
 }
+/* Six plates have to fit beside the logo on a phone held sideways */
+@media (max-height:430px){.plates{gap:6px;bottom:max(10px,var(--ib));top:max(6px,var(--it))} .plate{min-height:43px;padding:3px 14px 4px 9px} .plate b{font-size:17px} .plate>span:not(.pl-i){font-size:13px} .pl-i{width:30px;height:30px} .pl-i .ic{width:17px;height:17px} .plate.main{min-height:50px} .plate.main b{font-size:21px} .plate.main .pl-i{width:36px;height:36px} .plate.main .pl-i .ic{width:21px;height:21px} .plate.s{min-height:40px} .small{gap:6px} .plates .inst{min-height:36px}}
+@media (max-height:366px){.plate:not(.main,.s){min-height:38px} .plate:not(.main,.s)>span:not(.pl-i){display:none} .plate:not(.main,.s)>b{align-self:center}}
