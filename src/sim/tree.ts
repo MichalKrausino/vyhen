@@ -153,7 +153,7 @@ path(1, 'podzemi', 'Podzemí', 'Vyrazit tam, kde je nikdo nečeká', 'Podhrabou 
 }, [['klistek', 'sklipkan', 'stonozka'], ['nory', 'zlatyvosk', 'koreny'], ['nosorozik', 'skarab'], ['san', 'rojnice']]);
 
 path(2, 'zare', 'Záře', 'Paprsek, který sílí', 'Čím déle svítí na jeden cíl, tím víc pálí. Tanky, věže i kolosové se před ním taví.', 'Na hejna levných strojů je pomalá.', {
-  open: ['topaz'], text: 'Hned dostaneš Topaz a všechny paprsky pálí o 16 % víc.', mod: m => { m.dmg[Dmg.Laser] *= 1.16; },
+  open: ['topaz'], text: 'Hned dostaneš Topaz a všechny paprsky pálí o pětinu víc.', mod: m => { m.dmg[Dmg.Laser] *= 1.2; },
 }, [['rubin', 'safir', 'malachit'], ['cistota', 'cocka', 'proudeni'], ['diamant', 'kvazar', 'obsidian'], ['hvezda', 'monolit', 'zatmeni']]);
 path(2, 'ozvena', 'Ozvěna', 'Kdo padne, ten se rozdělí', 'Armáda se drobí, ale nemizí. Z každé ztráty zůstane něco, co bojuje dál.', 'Úlomky jsou slabé a plošné zbraně je zametou.', {
   open: ['druza'], text: 'Odemkne Drúzu, která se po zničení rozpadne na tři Střípky. Stroje rostou o čtvrtinu rychleji.', mod: m => { m.prod *= 1.25; },

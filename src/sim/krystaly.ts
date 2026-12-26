@@ -144,7 +144,7 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [ray(11, 11, 1.2, { tgt: Tgt.Both, turn: 4, m: [0, 3.5, 0], len: 0.3 })],
   });
   b('geoda', 'Geoda', 'Příjem kovu', 'Vyroste na rudné žíle a roste dál. Po osmi minutách dává skoro třikrát víc než na začátku, takže ji nenech zničit.', {
-    w: 2, cost: 175, time: 14, hp: 620, shell: 380, tall: 1.3, income: 2.55, ripen: { to: 2.4, sec: 420 }, site: Site.Ore, tab: 'eko',
+    w: 2, cost: 175, time: 13, hp: 620, shell: 380, tall: 1.3, income: 2.7, ripen: { to: 2.4, sec: 420 }, site: Site.Ore, tab: 'eko',
   });
   b('obelisk', 'Obelisk', 'Světlo pro stavby', 'Sešleš ho kamkoli, kam zrovna vidíš. Kolem něj rostou stavby a u něj se zhmotní nové stroje. Když padne, všechno v jeho světle zhasne.', {
     w: 1, cost: 75, time: 11, hp: 420, shell: 420, tall: 2.8, vision: 10, tab: 'eko', reach: 9,

@@ -18,6 +18,8 @@ export interface Land {
   twist: Twist | '';
   /** Both armies stand ready and there is no ore: a short battle. */
   clash: boolean;
+  /** Attacks this garrison has beaten off; it has not made up for its losses. */
+  worn?: number;
 }
 export interface Rival { race: number; alive: boolean; color: number }
 /** What happened, for the player to watch. `to` is whose it was before, `all` what a fallen people left behind, `own` the result of his battle. */
@@ -39,6 +41,8 @@ export interface Camp {
   /** Turn of the last attack against the player. */
   hit: number;
   won: number; lost: number; time: number;
+  /** Battles lost in a row. */
+  row?: number;
   done: boolean;
   /** What happened and the player has not seen yet. */
   news: Deed[];
@@ -221,16 +225,16 @@ export function settle(c: Camp, win: boolean, sec: number): Deed[] {
   const l = c.lands[f.land], r = new Rng(c.seed * 131 + c.turn * 977 + (win ? 1 : 0)), o: Deed[] = [];
   c.fight = null;
   c.time += sec;
-  if (win) c.won++; else c.lost++;
+  if (win) { c.won++; c.row = 0; } else { c.lost++; c.row = (c.row ?? 0) + 1; }
   if (f.kind === 'branit') {
     const q = c.threat!;
     c.threat = null;
     if (win) { c.picks = 1; c.offer = draw(c, r); o.push({ k: 'ubranil', by: 0, land: l.id, from: l.id, own: 1 }); } else { l.own = q.by; o.push({ k: 'vzal', by: q.by, land: l.id, from: beside(c, l, q.by), to: 0, own: 1 }); }
-  } else if (!win) o.push({ k: 'neuspel', by: 0, land: l.id, from: beside(c, l, 0), to: l.own, own: 1 });
+  } else if (!win) { if (sec > 60) l.worn = Math.min(3, (l.worn ?? 0) + 1); o.push({ k: 'neuspel', by: 0, land: l.id, from: beside(c, l, 0), to: l.own, own: 1 }); }
   else {
     const old = l.own;
     o.push({ k: 'vzal', by: 0, land: l.id, from: beside(c, l, 0), to: old, own: 1 });
-    l.own = 0;
+    l.own = 0; l.worn = 0;
     c.picks = l.cap > 0 ? 2 : 1;
     c.offer = draw(c, r);
     if (l.cap > 0 && old > 0) {
@@ -279,11 +283,11 @@ function rivals(c: Camp, r: Rng, all: boolean): Deed[] {
       o.push({ k: 'utoci', by: k, land: l.id, from: of(l) });
     } else if (wild.length && hold < 11 && r.next() < 0.75) {
       const l = r.pick(wild);
-      l.own = k; l.base = Math.max(l.base, 2);
+      l.own = k; l.worn = 0; l.base = Math.max(l.base, 2);
       o.push({ k: 'zabral', by: k, land: l.id, from: of(l), to: -1 });
     } else if (them.length && r.next() < 0.6) {
       const l = r.pick(them), was = l.own;
-      if (r.next() < 0.6) { l.own = k; o.push({ k: 'vzal', by: k, land: l.id, from: of(l), to: was }); } else o.push({ k: 'neuspel', by: k, land: l.id, from: of(l), to: was });
+      if (r.next() < 0.6) { l.own = k; l.worn = 0; o.push({ k: 'vzal', by: k, land: l.id, from: of(l), to: was }); } else o.push({ k: 'neuspel', by: k, land: l.id, from: of(l), to: was });
     }
   }
   return o;
@@ -319,6 +323,9 @@ export function fightAt(c: Camp, l: Land): Fight {
     me.army = (me.army ?? 0) + 2600; me.works = true; me.towers = Math.max(1, me.towers ?? 0);
     foe.army = 2150 + n * 480; foe.works = true; foe.metal = 200 * n; foe.lvl = Math.max(1, n - 1);
   } else if (kind === 'branit') { me.army = (me.army ?? 0) + 600 + 150 * n; me.towers = (me.towers ?? 0) + 4 + n; me.works = true; me.metal = (me.metal ?? 0) + 700; }
+  // Whoever has beaten one attack off is weaker for the next one.
+  const worn = kind === 'branit' ? 0 : l.worn ?? 0;
+  if (worn) { foe.army = Math.round((foe.army ?? 0) * (1 - 0.22 * worn)); foe.towers = Math.max(1, (foe.towers ?? 0) - worn); foe.metal = Math.round((foe.metal ?? 0) * (1 - 0.3 * worn)); for (const k of ['hpV', 'hpA', 'dmg'] as const) foe.mul![k]! *= 1 - 0.045 * worn; foe.mul!.ore! *= 1 - 0.1 * worn; }
   const race = kind === 'branit' ? c.who[by2].race : raceOf(c, l), color = kind === 'branit' ? c.who[by2].color : l.own > 0 ? c.who[l.own].color : [9, 5, 7].find(q => q !== c.color)!;
   return { kind, diff: kind === 'branit' ? c.diff : diff, size: kind === 'srazka' ? 112 : kind === 'branit' ? 128 : G.size, race, color, stars: n, twist: l.twist, me, foe, hold: kind === 'branit' ? 4 + Math.floor(n / 2) : 0, from: kind === 'branit' ? 1 + n : 0, metal: kind === 'srazka' ? 1400 : 900 };
 }

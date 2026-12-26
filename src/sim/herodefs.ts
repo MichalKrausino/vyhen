@@ -23,7 +23,7 @@ export function herodefs(unit: Add, W: Arms): void {
     ],
   });
   h('svetlonos', 'Světlonoš', 'Velitel Krystalů', 'Nejstarší ze všech krystalů. Nedotýká se země, svítí i přes štít a v boji je pokaždé jinde, než ho čekáš.', {
-    race: 2, hp: 900, shell: 900, speed: 2.9, turn: 5, r: 0.8, nav: Nav.Hover, tall: 2.2,
+    race: 2, hp: 1000, shell: 1000, speed: 2.9, turn: 5, r: 0.8, nav: Nav.Hover, tall: 2.2,
     weapons: [W({ proj: Proj.Beam, dmg: 5.4, type: Dmg.Laser, range: 7.8, reload: 0.1, ramp: 1.1, tgt: Tgt.Both, turn: 6, m: [0.1, 1.35, 0], len: 0.5, skin: 'zar' })],
   });
   h('odraz', 'Odraz', 'Obraz Světlonoše', 'Jen světlo, ale pálí.', {

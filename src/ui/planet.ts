@@ -161,6 +161,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       y === 2 && h('p', 'pl-no', 'Nesousedí s žádným tvým územím.'),
       y === 4 && !th && !!c.threat && h('p', 'pl-no', 'Nejdřív rozhodni o napadeném území ' + c.lands[c.threat.land].name + '.'),
       !!f && t,
+      !!f && !th && !!l.worn && h('p', 'pl-gain', icon('rozebrat'), h('span', '', h('b', '', 'Posádka je oslabená. '), 'Z minulého boje se ještě nevzpamatovala.')),
       th && h('p', 'txt', 'Musíš vydržet ' + plural(f!.hold, 'vlnu', 'vlny', 'vln') + '. Věže, posádka i dílna už tam stojí.'),
       k === 'srazka' && !!f && h('p', 'txt', 'Obě armády už stojí proti sobě a ruda tu není. Kdo o svou armádu přijde, ustoupí.'),
       h('p', 'pl-gain', icon(GAIN_IC[l.gain]), h('span', '', h('b', '', l.own === 0 ? 'Přináší ti ' : 'Přinese ti '), GAINS[l.gain].one(worth(l)))),
@@ -186,7 +187,10 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       return;
     }
     const o = open(c).sort((a, b) => stars(c!, a) - stars(c!, b));
-    fill([h('div', 'pl-h', h('h3', '', 'Kam teď?'), h('p', 'pl-who', 'Klepni na území na planetě nebo tady')), h('div', 'pl-list', ...o.map(item))]);
+    const down = (c.row ?? 0) >= 2 && c.diff > 0 && DIFFS[c.diff - 1];
+    fill([h('div', 'pl-h', h('h3', '', 'Kam teď?'), h('p', 'pl-who', 'Klepni na území na planetě nebo tady')),
+      down && h('div', 'pl-easy', h('span', '', 'Poslední bitvy nevyšly.'), btn('plain', () => { sh.click(); c!.diff--; c!.row = 0; keepCamp(c!); overview(); }, 'Snížit obtížnost na ' + down.name)),
+      h('div', 'pl-list', ...o.map(item))]);
   };
   const lose = (): void => { if (left) sh.forget(left); left = null; };
   const sure = (l: Land): void => {
