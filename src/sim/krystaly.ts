@@ -23,8 +23,8 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [ray(1.5, 4.7, 0.6, { tgt: Tgt.Both, turn: 6, m: [0, 0.4, 0] })],
   });
   u('ametyst', 'Ametyst', 'Základ každé sestavy', 'Vznáší se, střílí samonaváděcí střepy a mezi souboji si dobije štít. Dva už něco vydrží.', {
-    cost: 224, time: 15, hp: 470, shell: 360, arm: Arm.Heavy, pop: 2, speed: 2.4, turn: 3, r: 0.66, vision: 9, tall: 1.35,
-    weapons: [bolt(62, 1.3, 7.2, { splash: 0.55, m: [0.1, 0.85, 0], len: 0.45 })],
+    cost: 224, time: 15, hp: 500, shell: 385, arm: Arm.Heavy, pop: 2, speed: 2.4, turn: 3, r: 0.66, vision: 9, tall: 1.35,
+    weapons: [bolt(62, 1.3, 7.2, { splash: 0.6, m: [0.1, 0.85, 0], len: 0.45 })],
   });
   u('beryl', 'Beryl', 'Proti letadlům', 'Rozprskne se do vějíře jehel, který potrhá celé formace letadel. Po zemi jen lehce pálí.', {
     cost: 188, time: 13, hp: 330, shell: 250, pop: 1.5, speed: 2.7, turn: 3.6, r: 0.58, vision: 10.5, tall: 1.2,
@@ -38,7 +38,7 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
 
   u('topaz', 'Topaz', 'Sílící paprsek', 'Drží paprsek na jednom cíli a ten pálí čím dál víc. Na tanky a stavby výborný, na hejna pomalý.', {
     tier: 2, cost: 380, time: 17, hp: 1120, shell: 860, arm: Arm.Heavy, pop: 3, speed: 1.9, turn: 2.4, r: 0.86, vision: 9, tall: 1.5,
-    weapons: [ray(4.6, 7.6, 2.2, { turn: 2.6, m: [0, 0.95, 0], len: 0.55 })],
+    weapons: [ray(4.8, 7.6, 2.2, { turn: 2.6, m: [0, 0.95, 0], len: 0.55 })],
   });
   u('druza', 'Drúza', 'Rozpadne se na střípky', 'Shluk krystalů, který neumře najednou: když padne, rozletí se na tři Střípky a ty bojují dál.', {
     tier: 2, cost: 300, time: 14, hp: 1060, shell: 300, arm: Arm.Heavy, pop: 2.5, speed: 2.4, turn: 3, r: 0.82, vision: 8, tall: 1.1, split: { key: 'stripek', n: 3 },
@@ -144,15 +144,15 @@ export function krystaly(unit: Add, bld: Add, W: Arms): void {
     weapons: [ray(11, 11, 1.2, { tgt: Tgt.Both, turn: 4, m: [0, 3.5, 0], len: 0.3 })],
   });
   b('geoda', 'Geoda', 'Příjem kovu', 'Vyroste na rudné žíle a roste dál. Po osmi minutách dává skoro třikrát víc než na začátku, takže ji nenech zničit.', {
-    w: 2, cost: 200, time: 15, hp: 620, shell: 380, tall: 1.3, income: 2.55, ripen: { to: 2.4, sec: 420 }, site: Site.Ore, tab: 'eko',
+    w: 2, cost: 175, time: 14, hp: 620, shell: 380, tall: 1.3, income: 2.55, ripen: { to: 2.4, sec: 420 }, site: Site.Ore, tab: 'eko',
   });
   b('obelisk', 'Obelisk', 'Světlo pro stavby', 'Sešleš ho kamkoli, kam zrovna vidíš. Kolem něj rostou stavby a u něj se zhmotní nové stroje. Když padne, všechno v jeho světle zhasne.', {
-    w: 1, cost: 85, time: 12, hp: 420, shell: 420, tall: 2.8, vision: 10, tab: 'eko', reach: 9,
+    w: 1, cost: 75, time: 11, hp: 420, shell: 420, tall: 2.8, vision: 10, tab: 'eko', reach: 9,
   });
   const LAND = ['jiskra', 'ametyst', 'beryl', 'topaz', 'druza', 'opal', 'granat', 'onyx', 'malachit', 'safir', 'rubin', 'diamant', 'obsidian'];
   const SKY = ['kometa', 'aurora', 'bolid', 'souhvezdi', 'kvazar'];
   b('krystalizator', 'Krystalizátor', 'Pozemní stroje', 'Pěstuje všechno, co se vznáší nízko. Hotový stroj se objeví u obelisku, který je nejblíž srazu.', {
-    w: 4, cost: 370, time: 26, hp: 1250, shell: 850, tall: 2.3, builds: LAND, tab: 'vyroba',
+    w: 4, cost: 340, time: 26, hp: 1250, shell: 850, tall: 2.3, builds: LAND, tab: 'vyroba',
   });
   b('krystalizator2', 'Velký krystalizátor', 'Pozemní stroje', 'Přibyl druhý prstenec. Pěstuje o třetinu rychleji.', {
     tier: 2, w: 4, cost: 620, time: 20, hp: 2000, shell: 1500, tall: 3.0, builds: LAND, pace: 1.33, tab: 'vyroba', hidden: true,
