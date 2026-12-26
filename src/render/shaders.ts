@@ -395,7 +395,7 @@ void main(){
     // Living light is a fluid in a sac: deep in the middle, thin and darker at the rim, with slow clouds in it.
     if(rc==1&&fl!=3){ float d2=nv0*nv0; q=mix(q*vC.rgb*vC.rgb*.7,q,d2)*(.05+.36*d2)*(.3+1.25*smoothstep(.3,.72,g2.a*.55+.45*texture(uDet,vec3(uo*.8+vec2(0.,uTime*.02),1.)).a)); }
     // Cold light of the dead: it flickers and sits deep inside.
-    if(rc==3){ if(vC.g<vC.r) q=vec3(.12,1.,.3)*dot(q,vec3(.4)); q*=(.3+.75*nv0)*(.86+.14*sin(uTime*5.3+seed*40.+vO.y*3.)*sin(uTime*8.9+vO.x*4.)); }
+    if(rc==3){ if(vC.g<vC.r) q=vec3(.12,1.,.3)*dot(q,vec3(.4)); q*=(.3+.75*nv0)*(.22+1.35*smoothstep(.34,.64,.6*texture(uDet,vec3(uo*.42+vec2(seed,-uTime*.045),1.)).a+.4*texture(uDet,vec3(uo*1.1+vec2(-uTime*.03,uTime*.02),1.)).a))*(.9+.1*sin(uTime*7.3+seed*40.)); }
     e+=(fl==3?hot(.5+.34*fli*em)*(rc==3?vec3(.12,.9,.42):vec3(1.)):q*3.6*em*fli)*on; }
   // Forged steel: red-hot when new, embers in the holes when burning.
   float heat=fH.x;
@@ -403,7 +403,7 @@ void main(){
   if(rc==1){ if(heat>0.){ float w=smoothstep(.2,.75,g2.a*.6+g.b*.5+heat*.35-.15)*min(1.,heat*1.6); e=mix(e,e*vec3(.82,.92,.5)+vec3(.05,.062,.01)*(S*.3+uSkyC),w*.55)+vec3(.42,.5,.1)*w*(.01+.7*f2*fr); } heat=0.; }
   else if(rc==2){ if(heat>0.) e=mix(e,(vec3(.22,.34,.5)+tc*tc*.8)*(.6+1.1*heat),min(1.,heat*heat*1.05))+(tc*tc*1.6+.2)*heat*f2; heat=0.; }
   // Rust is not forged: it gathers in cold green light.
-  else if(rc==3){ if(heat>0.&&tm!=10){ float w=smoothstep(.25,.8,g2.a*.6+g.b*.5+heat*.45-.2)*min(1.,heat*1.5); e=mix(e,vec3(.05,.3,.14)+vec3(.12,.75,.34)*f2,w*.8)+vec3(.08,.5,.22)*w*(.12+.5*f2*fr); heat=0.; } }
+  else if(rc==3){ if(heat>0.&&tm!=10){ float q=g2.a*.62+g.b*.5-.12, w=smoothstep(-.03,.07,heat-q), b=smoothstep(.13,.0,abs(heat-q))*step(.02,heat); e=mix(e,e*.55+vec3(.01,.07,.032)*(.5+S*.3)+vec3(.03,.3,.12)*f2,w*.9)+vec3(.1,.85,.32)*b*(.3+.45*fr); heat=0.; } }
   if(tm==10&&heat<=1.2) heat*=.35+.9*smoothstep(.42,.72,g.a*.5+g2.b*.55);
   if(heat>1.2) heat*=clamp(1.06-.085*(vW.y-fH.y)+(g.a-.5)*.5,.45,1.15); if(heat>0.) e=mix(e,vec3(dot(e,vec3(.32)))*vec3(.42,.34,.32),min(heat*2.4,1.))+hot(heat*(.43+.42*(g.a-.5)+.14*(1.-vA)))*.95;
   if(dmg>=.45&&rc!=0){ if(rc<3) e+=(rc==1?vec3(.32,.62,.05):tc*tc*2.4+.1)*hole*dmg*(.22+.1*sin(uTime*2.3+vO.y*6.))*(tm==10?0.:1.); }
@@ -448,6 +448,8 @@ void main(){
   else w=p+uRight*e.x+uUp*e.y;
   float f=smoothstep(.2,.8,texture(uFow,p.xz/uMap).r);
   vC=vec4(a3.rgb,f); vF=vec4(float(ty),a4.x,k,a4.w); vT=k; gl_Position=uVP*vec4(w,1);
+  // Pulled towards the eye, so that the ground does not cut them off in a straight line.
+  if(ty<3||ty==5){ vec4 z=uVP*vec4(w+normalize(uEye-w)*s*(ty==2?.95:.6),1); gl_Position.z=z.z/z.w*gl_Position.w; }
 }`;
 export const PART_FS = `${HEAD}
 in vec2 vU; in vec4 vC; in vec4 vF; in float vT; out vec4 o; uniform sampler2DArray uDet; uniform vec3 uSunC, uSkyC; uniform float uTime;

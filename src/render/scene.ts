@@ -2,7 +2,7 @@
 import { fbm, vnoise } from '../core/math.js';
 import { Arm, DEFS, Def, KEY, Nav, Proj, Site, TPS } from '../sim/defs.js';
 import { LIQ_Y } from '../sim/map.js';
-import { EK, Ent, World } from '../sim/world.js';
+import { EK, Ent, FOLD, World } from '../sim/world.js';
 import { CARDS } from '../sim/doctrine.js';
 import { SUN_R, SUN_T } from '../sim/supers.js';
 import { Alive } from './alive.js';
@@ -24,6 +24,7 @@ import './rez.js';
 import './rez2.js';
 import { COLORS, lin, rgb } from './looks.js';
 import type { Renderer } from './renderer.js';
+import { Rust } from './rust.js';
 import { C3, Shine, gleam } from './shine.js';
 
 interface Foot { x: number; y: number; z: number; sx: number; sz: number; sy: number; tx: number; tz: number; ty: number; t: number; T: number }
@@ -55,9 +56,13 @@ const SMOKE: Record<string, number[][]> = {
   svarog: [[-1.75, 3.65, 0.95, 0.8], [-1.75, 3.65, -0.95, 0.8], [-1.2, 3.05, 1.18, 0.6], [-1.2, 3.05, -1.18, 0.6]], triglav: [[-1.15, 4.0, 0.62, 0.4], [-1.15, 4.0, -0.62, 0.4]],
   radegast: [[-2.0, 1.9, 0.68, 0.4], [-2.0, 1.9, -0.68, 0.4]], vodnik: [[-1.2, 2.25, 0.7, 0.4], [-1.2, 2.25, -0.7, 0.4]], sumec: [[-0.34, 1.25, 0, 0.45]], jeseter: [[-0.72, 0.85, 0, 0.3]],
   kovadlina: [[-0.86, 0.9, 0.34, 0.2]], perlik: [], bagr: [[-0.6, 1.05, 0.26, 0.2]],
+  vrakoviste: [[-1.42, 2.3, 0.9, 0.5], [-1.42, 1.9, -0.8, 0.4]], drtic: [[-0.82, 1.5, -0.6, 0.26]], drtic2: [[-0.82, 2.06, -0.6, 0.32]], garaz: [[-1.32, 2.4, -0.9, 0.5], [-0.92, 2.2, -0.9, 0.4]], garaz2: [[-1.52, 3.72, 0.6, 0.6]],
+  pitevna: [[-1.12, 2.4, -0.7, 0.35]], kostnice: [[-2.52, 4.2, 1.4, 0.9], [-2.52, 4.2, -1.4, 0.9]], plechac: [[-0.72, 0.9, -0.22, 0.14]], drtikol: [[-1.08, 1.6, 0.34, 0.24], [-1.08, 1.5, -0.34, 0.24]],
 };
 const STEAM: Record<string, number[]> = { geo: [0, 1.75, 0, 0.7], fuze: [0, 2.6, 0, 0.5] };
-const WORKS = new Set(['dilna', 'strojirna', 'zbrojovka', 'kolosarna', 'lodenice', 'pristav', 'kancelar']);
+const WORKS = new Set(['dilna', 'strojirna', 'zbrojovka', 'kolosarna', 'lodenice', 'pristav', 'kancelar', 'garaz', 'garaz2', 'kostnice']);
+/** Root of a machine made wider and higher; everything that hangs on it goes along. */
+const stretch = (m: Float32Array, w: number, h: number): void => { for (let i = 0; i < 12; i += 4) { m[i] *= w; m[i + 1] *= h; m[i + 2] *= w; } };
 const M12 = (): Float32Array => new Float32Array(12);
 
 export interface View {
@@ -88,6 +93,7 @@ export class Scene {
   fx: Fx;
   readonly alive: Alive;
   readonly shine: Shine;
+  readonly rust: Rust;
   readonly show = new Happen(this);
   private vis = new Map<number, Vis>();
   private mid = new Map<string, number[]>();
@@ -110,6 +116,7 @@ export class Scene {
     this.fx = new Fx(r, cam);
     this.alive = new Alive(r, this.fx);
     this.shine = new Shine(r, this.fx);
+    this.rust = new Rust(r, this.fx);
   }
 
   /** Mesh ids of a model, uploading it on first use. */
@@ -137,6 +144,7 @@ export class Scene {
     this.alive.shards = [this.ids('skorepa')[0]];
     this.shine.shards = [this.ids('strepina')[0]];
     this.shine.crumbs = [this.ids('odstepek')[0]];
+    this.rust.sheets = [this.ids('plechy')[0]];
     const L = r.look, s = lin(L.c[1], 0.95), k = lin(L.c[3], 1);
     this.fx.dustC = [s[0], s[1], s[2]];
     this.fx.smokeC = [0.05 + k[0] * 0.6, 0.045 + k[1] * 0.6, 0.042 + k[2] * 0.6];
@@ -294,7 +302,7 @@ export class Scene {
   /* ───────────── One machine ───────────── */
 
   private drawEnt(e: Ent, a: number, dt: number, v: Vis): void {
-    const d = e.def, M = model(d.key), ids = this.ids(d.key), p = this.w.players[e.owner], race = d.race, team = p.color + race * 64, r = this.r, fx = this.fx;
+    const d = e.def, M = model(d.key), ids = this.ids(d.key), p = this.w.players[e.owner], race = d.race, team = p.color + (e.ebb > 0 ? 3 : race) * 64, r = this.r, fx = this.fx;
     const x = e.px + (e.x - e.px) * a, z = e.py + (e.y - e.py) * a;
     let h = e.pz + (e.z - e.pz) * a;
     let dd = e.dir - e.pdir;
@@ -305,6 +313,7 @@ export class Scene {
     const mx = x - v.lx, mz = z - v.lz, moved = Math.hypot(mx, mz);
     if (moved < 3) v.tr += moved * (mx * Math.cos(yaw) + mz * Math.sin(yaw) >= 0 ? 1 : -1);
     v.lx = x; v.lz = z;
+    if (d.b && !v.yard && race === 3) { v.yard = true; if (!d.wall) r.splat(x, z, d.w * 0.78, v.ph, 0.3, 0, 0); }
     if (d.b && !v.yard && race !== 1 && race !== 2) { v.yard = true; const g = d.wall ? 0.1 : d.site === Site.Any ? 0.8 : 0.45; if (h > LIQ_Y + 0.2) r.yard(x, z, d.w / 2 + g, d.h / 2 + g); }
     if (moved > 0.001 && !d.b && !air && d.nav !== Nav.Naval && this.soft.size) this.crush(x, z, d.r);
     const on = e.build >= 1 && e.emp <= 0;
@@ -343,18 +352,23 @@ export class Scene {
     }
     // The owner sees where the mines lie.
     if (d.speed === 0 && !d.b && e.team === this.my && this.cam.dist < 70) r.disc(x, z, 0.62, 0, 0.9, 0.5, 0.2, 0.42, 0.1, 0.05);
-    if (e.cold > 0 && close && Math.random() < dt * 5) r.emit(0, x + (Math.random() - 0.5) * d.r, h + d.tall * 0.5, z + (Math.random() - 0.5) * d.r, 0, 0.25, 0, 1.1, d.r * 0.3, d.r * 0.9, 0.62, 0.74, 0.86, 1, 0, 0.35);
+    if (e.cold > 0 && e.rust <= 0 && close && Math.random() < dt * 5) r.emit(0, x + (Math.random() - 0.5) * d.r, h + d.tall * 0.5, z + (Math.random() - 0.5) * d.r, 0, 0.25, 0, 1.1, d.r * 0.3, d.r * 0.9, 0.62, 0.74, 0.86, 1, 0, 0.35);
     if (d.boom && d.giant && spd > 0.1 && !M.legs.length) h += Math.sin(v.tr * 9) * 0.015;
 
     const A = this.mats, R = A[0];
     this.root(R, x, h, z, yaw, nx, nz, roll);
     // Living buildings swell from a seed to their full size.
     if (d.b && race === 1 && e.build < 1) { const g = (0.2 + 0.8 * Math.sqrt(e.build)) * (1 + 0.035 * Math.sin(this.time * 5 + v.ph)); for (let i = 0; i < 12; i++) if (i % 4 !== 3) R[i] *= g; }
+    // What came on a truck folds out of a heap of sheets, and folds up again before it moves on.
+    if (race === 3 && (e.build < 1 || e.fold > 0) && !d.wall) {
+      const f = e.fold > 0 ? Math.max(0, 1 - e.fold / (FOLD * TPS)) : e.build, q = 1 - (1 - f) * (1 - f), sh = 1 + 0.025 * Math.sin(this.time * 31 + v.ph);
+      stretch(R, (0.42 + 0.58 * Math.min(1, q * 1.5)) * sh, (0.1 + 0.9 * q) * (2 - sh));
+    } else if (e.fat > 0) stretch(R, 1 + e.fat * 0.4, 1 + e.fat * 0.5);
     const dmg = e.hp < e.hpm * 0.72 && e.build >= 1 ? 1 - e.hp / (e.hpm * 0.72) : 0;
-    const cut = e.build < 1 && race !== 1 ? h + 0.05 + (d.tall * 1.12) * e.build : 1000, seed = (e.id * 0.618) % 1;
+    const cut = e.build < 1 && race !== 1 && (race !== 3 || d.wall) ? h + 0.05 + (d.tall * 1.12) * e.build : 1000, seed = (e.id * 0.618) % 1;
     let heat = v.heat;
-    if (e.morph >= 0 || (race === 1 && e.build < 1)) heat = Math.max(heat, 0.16 + 0.1 * Math.sin(this.time * 5));
-    const flash = e.emp > 0 || e.dark || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : e.cold > 0 ? -2 : v.flash;
+    if (e.morph >= 0 || ((race === 1 || race === 3) && e.build < 1)) heat = Math.max(heat, 0.16 + 0.1 * Math.sin(this.time * 5));
+    const flash = e.emp > 0 || e.dark || (d.power < 0 && p.eff < 0.4 && d.b) ? -1 : e.rust > 0 && e.gd <= 0 ? -3 : e.cold > 0 ? -2 : v.flash;
     const work = on && (!WORKS.has(d.key) || e.q.length > 0 || (d.key === 'kancelar' && p.devW >= 0));
     v.spin += dt * (on ? (work ? 1 : 0.12) * (d.power < 0 ? p.eff : 1) : 0);
 
@@ -395,6 +409,8 @@ export class Scene {
       this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut);
     }
 
+    if (e.load >= 0 && px > 5) this.cargo(R, DEFS[e.load], team, lod, seed);
+
     /* Life around it */
     if (!close && !d.giant) return;
     if (!d.b && !air && e.exit <= 0 && spd > 0.4) {
@@ -411,7 +427,7 @@ export class Scene {
     if (v.sm > 0.13 && fx.near(x, z)) {
       v.sm = 0;
       const S = SMOKE[d.key], c = fx.smokeC, cs = Math.cos(yaw), sn = Math.sin(yaw);
-      if (S && work && this.cam.dist < 80) for (const q of S) if (Math.random() < (d.b ? 0.55 : 0.35 + spd * 0.2)) { const k = 0.7 + Math.random() * 0.5; r.emit(0, x + q[0] * cs - q[2] * sn, h + q[1], z + q[0] * sn + q[2] * cs, 0.1, 0.75 + Math.random() * 0.4, 0, 2.2 + Math.random() * 1.6, q[3] * 0.36, q[3] * 1.6, c[0] * k * 1.7, c[1] * k * 1.7, c[2] * k * 1.7, 0.25, -0.02, 1); }
+      if (S && work && this.cam.dist < 80) for (const q of S) if (Math.random() < (d.b ? 0.55 : 0.35 + spd * 0.2)) { const X = x + q[0] * cs - q[2] * sn, Z = z + q[0] * sn + q[2] * cs; if (race === 3) { this.rust.puff(X, h + q[1], Z, q[3]); continue; } const k = 0.7 + Math.random() * 0.5; r.emit(0, X, h + q[1], Z, 0.1, 0.75 + Math.random() * 0.4, 0, 2.2 + Math.random() * 1.6, q[3] * 0.36, q[3] * 1.6, c[0] * k * 1.7, c[1] * k * 1.7, c[2] * k * 1.7, 0.25, -0.02, 1); }
       const T = STEAM[d.key];
       if (T && on && Math.random() < 0.7) r.emit(5, x + T[0] * cs - T[2] * sn, h + T[1], z + T[0] * sn + T[2] * cs, 0.1, 1.1, 0, 2.2, T[3] * 0.4, T[3] * 1.9, 0.62, 0.62, 0.64, 0.3, 0, 1);
       if (race === 2) {
@@ -419,20 +435,36 @@ export class Scene {
         if (dmg > 0.2) this.shine.leak(x, h + d.tall * (0.3 + Math.random() * 0.4), z, g, c, dmg);
         if (e.build < 1) this.shine.glints(x, cut, z, 3, g, c, 1.6, 0.3);
         else if (d.reach && !d.hq && on && Math.random() < 0.3) this.shine.glints(x, h + d.tall * 0.7, z, 1, 0.3, c, 0.8, 0.2);
-      } else if (dmg > 0.25 && race === 1) { if (Math.random() < 0.3 + dmg * 0.5) this.alive.bleed(x, h + d.tall * 0.55, z, d.b ? d.w * 0.3 : d.r * 0.4); }
+      } else if (race === 3) { if (dmg > 0.2) this.rust.leak(x, h + d.tall * (0.3 + Math.random() * 0.4), z, d.b ? d.w * 0.3 : d.r * 0.45, dmg); if ((e.build < 1 || e.fold > 0) && !d.wall && Math.random() < 0.4) this.rust.clatter(x, h, z, d.w * 0.6); }
+      else if (dmg > 0.25 && race === 1) { if (Math.random() < 0.3 + dmg * 0.5) this.alive.bleed(x, h + d.tall * 0.55, z, d.b ? d.w * 0.3 : d.r * 0.4); }
       else if (dmg > 0.25) {
         const w2 = d.b ? d.w * 0.3 : d.r * 0.4, k = 0.5 + Math.random() * 0.5;
         if (Math.random() < 0.35 + dmg * 0.5) r.emit(0, x + (Math.random() - 0.5) * w2 * 2, h + d.tall * 0.6, z + (Math.random() - 0.5) * w2 * 2, 0, 0.9, 0, 1.6 + dmg, w2 * 0.5, w2 * 1.6, 0.05 * k, 0.045 * k, 0.042 * k, 0.4, 0, 1);
         if (dmg > 0.55) for (let i = 0; i < (d.b ? 3 : 1); i++) r.emit(1, x + (Math.random() - 0.5) * w2 * 2.4, h + d.tall * (0.4 + Math.random() * 0.3), z + (Math.random() - 0.5) * w2 * 2.4, 0, 1.0, 0, 0.5 + Math.random() * 0.3, w2 * 0.35, w2 * 0.9, 1, 1, 1, 0.5, -0.4);
       }
       if (e.build < 1 && race === 1) { if (Math.random() < 0.35) this.alive.bleed(x, h + d.tall * e.build * 0.8, z, d.w * 0.35 * e.build + 0.1); }
-      else if (e.build < 1 && race !== 2 && Math.random() < 0.6) { const g = d.w * 0.42; fx.sparks(x + (Math.random() - 0.5) * g * 2, cut, z + (Math.random() - 0.5) * g * 2, 3, 1.4, [3, 1.4, 0.4]); }
+      else if (e.build < 1 && race !== 2 && race !== 3 && Math.random() < 0.6) { const g = d.w * 0.42; fx.sparks(x + (Math.random() - 0.5) * g * 2, cut, z + (Math.random() - 0.5) * g * 2, 3, 1.4, [3, 1.4, 0.4]); }
+      if (e.rust > 0 && e.gd <= 0) this.rust.itch(x, h + d.tall * (0.3 + Math.random() * 0.5), z, d.b ? d.w * 0.35 : d.r * 0.6);
+      if (e.ebb > 0 && Math.random() < 0.35) this.rust.motes(x, h + d.tall * 0.3, z, 1, d.r * 0.5, 1.2);
       if (e.emp > 0) { const g = d.b ? d.w * 0.4 : d.r * 0.7; for (let i = 0; i < 2; i++) fx.sparks(x + (Math.random() - 0.5) * g * 2, h + d.tall * Math.random(), z + (Math.random() - 0.5) * g * 2, 2, 1.6, [0.7, 1.6, 3.2]); }
       if (d.key === 'perun' && Math.random() < 0.25) { const q = Math.random() * 6.28; fx.bolt([x + Math.cos(q) * 0.8, h - 1.4, z + Math.sin(q) * 0.8, x + Math.cos(q) * 2.6, h - 2.4 - Math.random(), z + Math.sin(q) * 2.6], 0.05, 0.12); }
       if ((d.key === 'bleskojem' && on && Math.random() < 0.1) || (d.key === 'pavouk' && Math.random() < 0.06)) { const q = Math.random() * 6.28, g = d.b ? 0.7 : 0.5, y0 = h + (d.b ? 2.4 : 1.3); fx.bolt([x, y0, z, x + Math.cos(q) * g, y0 - 0.5 + Math.random() * 0.5, z + Math.sin(q) * g], 0.03, 0.1); }
     }
     // Hot machines glow on the ground around them.
-    if (heat > 0.35 || (d.giant && d.eats)) r.disc(x, z, d.b ? d.w * 0.9 : d.r * 2.2, 1, 1.3, 0.4, 0.08, d.eats ? 0.55 : Math.min(1, heat), 0, 0.05);
+    if (heat > 0.35 || (d.giant && d.eats)) { const g = team >= 192; r.disc(x, z, d.b ? d.w * 0.9 : d.r * 2.2, 1, g ? 0.12 : 1.3, g ? 0.75 : 0.4, g ? 0.28 : 0.08, d.eats ? 0.55 : Math.min(1, heat), 0, 0.05); }
+  }
+
+  /** What a truck carries: the building in small, tied down on the bed. */
+  private cargo(R: Float32Array, d: Def, team: number, lod: number, seed: number): void {
+    const M = model(d.key), ids = this.ids(d.key), A = this.mats, s = 1.12 / (d.wall ? 1.5 : d.w), B = A[43];
+    this.child(B, R, -0.26, 0.62, 0, 1, 0);
+    for (let i = 0; i < M.parts.length; i++) {
+      const q = M.parts[i];
+      if (q.k === PK.Body) { this.put(ids[i] + Math.max(1, lod), B, team, 0, 0, 0, 0, seed, 0, 1000, s); continue; }
+      const o = A[i], p = q.parent >= 0 && M.parts[q.parent].k !== PK.Body ? A[q.parent] : B;
+      this.child(o, p, q.x * s, q.y * s, q.z * s, 1, 0);
+      this.put(ids[i] + Math.max(1, lod), o, team, 0, 0, 0, 0, seed, 0, 1000, s);
+    }
   }
 
   /** Matrix of a link that crawls where the head has been, `far` cells behind it. */
@@ -563,7 +595,8 @@ export class Scene {
         case EK.Shot: {
           if (!seen || !fx.near(x, z, 3)) break;
           const d = DEFS[e.a].weapons[e.b], dx = e.x2 - x, dz = e.y2 - z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
-          if (DEFS[e.a].race === 2) { if (this.shine.shot(d, e, this.hue(e.o))) break; } else if (this.alive.shot(d, e)) break;
+          const rc = DEFS[e.a].race;
+          if (rc === 2 ? this.shine.shot(d, e, this.hue(e.o)) : rc === 3 ? this.rust.shot(d, e) : this.alive.shot(d, e)) break;
           if (d.proj === Proj.Bullet) {
             if (Math.random() < 0.75) fx.tracer(x, h, z, e.x2 + (Math.random() - 0.5) * 0.3, e.z2 + (Math.random() - 0.5) * 0.3, e.y2 + (Math.random() - 0.5) * 0.3, [3.2, 2.0, 0.8]);
             fx.muzzle(x, h, z, ux, uz, 0.24);
@@ -580,7 +613,7 @@ export class Scene {
           else if (d.proj === Proj.Missile) { fx.muzzle(x, h, z, -ux * 0.4, -uz * 0.4, 0.4); }
           break;
         }
-        case EK.Flame: if (seen) { const q = w.byId[e.id]; if (q && q.def.race === 1) this.alive.spray(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); else if (q && q.def.weapons.some(u => u.cold)) fx.frost(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); else fx.flame(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); } break;
+        case EK.Flame: if (seen) { const q = w.byId[e.id]; if (q && q.def.race === 1) this.alive.spray(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); else if (q && q.def.race === 3) { if (q.def.nav === Nav.Air) this.rust.rain(q.x, h, q.y, q.def.r * 0.9); else this.rust.spray(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); } else if (q && q.def.weapons.some(u => u.cold)) fx.frost(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); else fx.flame(x, h, z, Math.cos(e.b), Math.sin(e.b), e.a); } break;
         case EK.Beam: {
           if (!seen) break;
           const bw = DEFS[e.a].weapons[e.b];
@@ -626,7 +659,7 @@ export class Scene {
           const bw = e.id ? DEFS[e.id]?.weapons[e.x2] : undefined;
           if (bw?.emp) { fx.pulse(x, h, z, e.a); break; }
           if (bw?.skin && DEFS[e.id].race === 2) { if (this.shine.hit(bw, x, h, z, e.a, e.y2 !== 0, this.hue(e.o))) break; }
-          else if (bw?.skin && this.alive.hit(bw, x, h, z, e.a, e.y2 !== 0)) break;
+          else if (bw?.skin && (DEFS[e.id].race === 3 ? this.rust.hit(bw, x, h, z, e.a, e.y2 !== 0) : this.alive.hit(bw, x, h, z, e.a, e.y2 !== 0))) break;
           const s = e.b === 1 ? e.a * 0.62 : e.a > 0 ? 0.35 + e.a * 0.42 : 0.38, fire = e.b === 2;
           fx.boom(x, h, z, fire ? 1.7 : s, e.y2 === 0, fire ? 1 : 0.5);
           if (fire) { r.splat(x, z, 2.8, Math.random() * 6, 0.8, 1, 0); fx.sparks(x, h + 0.3, z, 26, 7, [3.2, 1.1, 0.2]); }
@@ -640,6 +673,11 @@ export class Scene {
           const R = d.b ? Math.min(d.w, d.h) * 0.5 : d.r;
           if (d.race === 2) { this.shine.shatter(x, h, z, d.wall ? 0.4 : Math.max(0.3, R), d.giant || d.w >= 4, d.b || d.nav !== Nav.Air, this.hue(e.o)); break; }
           if (d.race === 1) { this.alive.goo(x, h, z, d.wall ? 0.4 : Math.max(0.3, R), d.giant || d.w >= 4, d.b || d.nav !== Nav.Air); if (d.giant) fx.at(0.9, () => { this.alive.goo(x, h + 0.6, z, 3, true, true); fx.bump(x, z, 0.9); }); break; }
+          if (d.race === 3) {
+            this.rust.death(x, h, z, d.wall ? 0.4 : Math.max(0.4, R), d.giant || d.w >= 4, d.b || d.nav !== Nav.Air);
+            if (d.giant) fx.at(1.3, () => { fx.boom(x, h + 1, z, 3.4, true, 0.6); fx.bump(x, z, 1); });
+            break;
+          }
           if (d.wall) { fx.boom(x, h + 0.3, z, 0.6, true, 0.2); for (let k = 0; k < 4; k++) fx.chunk(x, h + 0.4, z, 0.7, 0.2); break; }
           fx.wreck(x, h, z, Math.max(0.45, R), d.giant || d.w >= 4, d.nav === Nav.Air && !d.b);
           if (d.giant) { for (let k = 0; k < 14; k++) fx.at(k * 0.12, () => fx.boom(x + (Math.random() - 0.5) * 4, h + Math.random() * 2.6, z + (Math.random() - 0.5) * 4, 0.9 + Math.random() * 1.4, true, 1)); fx.at(1.5, () => { fx.boom(x, h + 1, z, 4.2, true, 1); fx.bump(x, z, 1.1); fx.white = Math.max(fx.white, 0.3); }); }
@@ -653,6 +691,13 @@ export class Scene {
         case EK.Crack: if (seen) { const d = DEFS[e.a]; this.shine.crack(x, h, z, d.b ? d.w * 0.5 : d.r, this.hue(e.o)); } break;
         case EK.Blink: if (seen || this.lit(team, e.x2, e.y2)) { const q = w.byId[e.id], d = DEFS[e.a]; if (q) { const v = this.look(q); v.heat = 0.8; v.lx = q.x; v.lz = q.y; } this.shine.blink(x, h, z, e.x2, e.z2, e.y2, d.r, this.hue(e.o)); } break;
         case EK.Split: if (seen) { const d = DEFS[e.a], c = this.hue(e.o); this.shine.glints(x, h + 0.4, z, 12, d.r, c, 1.2, 1.2); } break;
+        case EK.Rise: { const q = w.byId[e.id], d = DEFS[e.a]; if (q) { const v = this.look(q); v.heat = 1; } if (seen) this.rust.rise(x, z, h, d.giant ? 2.6 : Math.max(0.5, d.r * 1.1)); if (d.giant) fx.bump(x, z, 0.8); break; }
+        case EK.Toll: if (seen) this.rust.toll(x, h, z, e.a); break;
+        case EK.Pack: if (seen) this.rust.clatter(x, h, z, DEFS[e.a].w); if (e.b) this.vis.delete(e.id); break;
+        case EK.Crumble: this.vis.delete(e.id); if (seen) this.rust.crumble(x, h, z, DEFS[e.a].r); break;
+        case EK.Soul: if (seen) this.rust.soul(x, h, z); break;
+        case EK.Hook: if (seen || this.lit(team, e.x2, e.y2)) { const q = w.byId[e.id]; this.rust.yank(x, h, z, e.x2, e.z2, e.y2, q ? q.x : e.x2, q ? q.z + 0.9 : e.z2, q ? q.y : e.y2); } break;
+        case EK.Doom: fx.bump(x, z, 0.5); break;
         case EK.Still: fx.bump(x, z, 0.4); break;
         case EK.Cloud: fx.bump(x, z, 0.3); break;
         case EK.Hot: { const q = w.byId[e.id]; if (q) this.look(q).heat = 0.9; fx.boom(x, h, z, 1.1, true, 1); fx.dust(x, z, 1.5, 10); break; }
@@ -661,8 +706,8 @@ export class Scene {
           if (q) { const v = this.look(q); v.heat = Math.max(v.heat, 0.5); v.flash = 1; }
           if (seen && !d.wall) { this.shine.glints(x, h + d.tall * 0.5, z, 10 + d.w * 6, d.w * 0.5, c, 2.2, 0.5); r.emit(4, x, h + 0.14, z, 0, 0, 0, 0.6, 0.3, d.w * 1.3, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 0); fx.lamp(x, h + d.tall, z, 3 + d.w * 2, c, 0.8, 0.5); }
           break;
-        } else { const q = w.byId[e.id]; if (q) { const v = this.look(q); v.heat = Math.max(v.heat, e.k === EK.Morph ? 0.75 : 0.4); v.flash = 1; } if (seen) { fx.dust(x, z, DEFS[e.a].w * 0.4, 8); fx.sparks(x, h + DEFS[e.a].tall * 0.7, z, 16, 3.4, DEFS[e.a].race === 1 ? [1.6, 1.5, 0.3] : [3, 1.6, 0.5]); } break; }
-        case EK.Place: if (seen && DEFS[e.a].race === 2) { const c = this.hue(e.o), d = DEFS[e.a]; if (d.wall) { fx.dust(x, z, 0.3, 2); break; } r.emit(4, x, h + 0.14, z, 0, 0, 0, 0.45, d.w * 1.5, 0.2, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 0); this.shine.glints(x, h + 0.2, z, 6 + d.w * 3, d.w * 0.4, c, 1.6, 0.3); if (d.key === 'obelisk') fx.ray(x, h, z, x, h + 26, z, [c[0], c[1], c[2]], 0.3, 0.7); fx.dust(x, z, d.w * 0.25, 3); } else if (seen) fx.dust(x, z, DEFS[e.a].w * 0.35, 7); break;
+        } else { const q = w.byId[e.id]; if (q) { const v = this.look(q); v.heat = Math.max(v.heat, e.k === EK.Morph ? 0.75 : 0.4); v.flash = 1; } if (seen && DEFS[e.a].race === 3) this.rust.clatter(x, h, z, DEFS[e.a].w); else if (seen) { fx.dust(x, z, DEFS[e.a].w * 0.4, 8); fx.sparks(x, h + DEFS[e.a].tall * 0.7, z, 16, 3.4, DEFS[e.a].race === 1 ? [1.6, 1.5, 0.3] : [3, 1.6, 0.5]); } break; }
+        case EK.Place: if (seen && DEFS[e.a].race === 2) { const c = this.hue(e.o), d = DEFS[e.a]; if (d.wall) { fx.dust(x, z, 0.3, 2); break; } r.emit(4, x, h + 0.14, z, 0, 0, 0, 0.45, d.w * 1.5, 0.2, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6, 0); this.shine.glints(x, h + 0.2, z, 6 + d.w * 3, d.w * 0.4, c, 1.6, 0.3); if (d.key === 'obelisk') fx.ray(x, h, z, x, h + 26, z, [c[0], c[1], c[2]], 0.3, 0.7); fx.dust(x, z, d.w * 0.25, 3); } else if (seen && DEFS[e.a].race === 3) this.rust.clatter(x, h, z, DEFS[e.a].w); else if (seen) fx.dust(x, z, DEFS[e.a].w * 0.35, 7); break;
         case EK.ShieldHit: {
           const q = e.id ? w.byId[e.id] : undefined, v = q ? this.look(q) : null, k = v ? v.hits : this.zoneHits, n = v ? v.hi++ : this.zhi++;
           const o = (n % 6) * 4;
@@ -673,7 +718,7 @@ export class Scene {
           break;
         }
         case EK.ShieldDown: if (seen) { for (let k = 0; k < 40; k++) { const a = Math.random() * 6.28, b = Math.random() * 1.4, c = Math.cos(b) * e.a; r.emit(6, x + Math.cos(a) * c, h + Math.sin(b) * e.a * 0.78, z + Math.sin(a) * c, Math.cos(a) * 1.5, 0.5, Math.sin(a) * 1.5, 1.1, 0.08, 0.03, 0.7, 1.7, 3.4, 1, 3, 0); } fx.lamp(x, h + 2, z, e.a * 1.4, [0.5, 1.3, 3], 1.5, 0.4); } break;
-        case EK.Weld: if (seen && e.a === 2) this.shine.flow(x, h, z, e.x2, e.z2, e.y2, this.hue(e.o)); else if (seen) fx.weld(x, h, z, e.x2, e.z2, e.y2, e.a === 0); break;
+        case EK.Weld: if (seen && e.a === 3) this.rust.lift(x, h, z, e.x2, e.z2, e.y2); else if (seen && e.a === 2) this.shine.flow(x, h, z, e.x2, e.z2, e.y2, this.hue(e.o)); else if (seen) fx.weld(x, h, z, e.x2, e.z2, e.y2, e.a === 0); break;
         case EK.Salvage: if (seen) { fx.weld(e.x2, e.z2, e.y2, x, h + 0.3, z, false); } break;
         case EK.Crush: if (seen) { fx.sparks(x, h + 0.2, z, 8, 3); fx.dust(x, z, 0.6, 3); } break;
         case EK.Eat: if (seen && e.b) { if (this.cam.dist < 60) { fx.sparks(x + (Math.random() - 0.5) * 0.8, h + 0.3, z + (Math.random() - 0.5) * 0.8, 3, 1.8, [1.8, 1.2, 0.5]); r.emit(6, x, h + 0.3, z, (e.x2 - x) * 1.6, 1.2, (e.y2 - z) * 1.6, 0.6, 0.07, 0.04, 0.5, 0.42, 0.3, 0.6, 2, 0); } break; }
@@ -749,11 +794,12 @@ export class Scene {
     /* Wrecks */
     for (const q of w.wrecks) {
       if (!inside(q.x, q.y, 3) || !this.lit(T, q.x, q.y)) continue;
-      const d = DEFS[q.def], age = (w.tick - q.t) / TPS, left = (q.life - (w.tick - q.t)) / TPS, f = q.metal / q.max, sink = (1 - f) * 0.3 * d.tall + Math.max(0, 1 - left / 6) * d.tall, heat = Math.max(0, (age < 2.5 ? 1 - age * 0.16 : 0.6) - Math.max(0, age - 2.5) / 16), s = (q.id * 0.37) % 1;
+      const d = DEFS[q.def], age = (w.tick - q.t) / TPS, left = (q.life - (w.tick - q.t)) / TPS, f = q.metal / q.max, sink = (1 - f) * 0.3 * d.tall + Math.max(0, 1 - left / 6) * d.tall, s = (q.id * 0.37) % 1;
+      let heat = Math.max(0, (age < 2.5 ? 1 - age * 0.16 : 0.6) - Math.max(0, age - 2.5) / 16);
       if (d.b) {
-        const ids = this.ids(d.race === 1 ? 'slupky' : d.race === 2 ? 'ulomky' : 'scrap');
-        for (let i = 0; i < d.w; i++) { const an = q.id + i * 2.4, rr = d.w * 0.22 * Math.min(1, i); this.root(m, q.x + Math.cos(an) * rr, q.z - sink * 0.5, q.y + Math.sin(an) * rr, an, 0, 0, 0); this.put(ids[0] + lodP, m, 10 + d.race * 64, heat * 0.8, 0, 0, 0.7, s, 0, 1000, 0.7 + d.w * 0.28); }
-        if (d.race !== 1 && d.race !== 2 && heat > 0 && Math.random() < dt * 5) r.emit(0, q.x + (Math.random() - 0.5) * d.w * 0.6, q.z + 0.5, q.y + (Math.random() - 0.5) * d.w * 0.6, 0, 1.1, 0, 3, 0.4, 1.8, 0.05, 0.045, 0.04, 0.3, 0, 1);
+        const ids = this.ids(d.race === 1 ? 'slupky' : d.race === 2 ? 'ulomky' : d.race === 3 ? 'plechy' : 'scrap');
+        for (let i = 0; i < d.w; i++) { const an = q.id + i * 2.4, rr = d.w * 0.22 * Math.min(1, i); this.root(m, q.x + Math.cos(an) * rr, q.z - sink * 0.5, q.y + Math.sin(an) * rr, an, 0, 0, 0); this.put(ids[0] + lodP, m, 10 + d.race * 64, d.race === 3 ? 0 : heat * 0.8, 0, 0, 0.7, s, 0, 1000, (d.race === 3 ? 1.1 : 0.7) + d.w * 0.28); }
+        if (d.race !== 1 && d.race !== 2 && d.race !== 3 && heat > 0 && Math.random() < dt * 5) r.emit(0, q.x + (Math.random() - 0.5) * d.w * 0.6, q.z + 0.5, q.y + (Math.random() - 0.5) * d.w * 0.6, 0, 1.1, 0, 3, 0.4, 1.8, 0.05, 0.045, 0.04, 0.3, 0, 1);
         continue;
       }
       if (d.race === 2) {
@@ -762,7 +808,13 @@ export class Scene {
         for (let i = 0; i < (d.giant ? 5 : 1); i++) { const an = q.id + i * 2.4, rr = i ? d.r * 0.8 : 0; this.root(m, q.x + Math.cos(an) * rr, q.z - sink * 0.6, q.y + Math.sin(an) * rr, an, 0, 0, 0); this.put(id[0] + this.detail(d.r), m, 10 + 128, 0, 0, -1, 0.3, s, 0, 1000, (d.giant ? 1.5 : k)); }
         continue;
       }
-      const M = model(d.key), ids = this.ids(d.key), lod = this.detail(d.r), dead = 10 + d.race * 64;
+      // Whoever will get up again already has light in him.
+      const M = model(d.key), ids = this.ids(d.key), lod = this.detail(d.r), dead = (q.up ? w.players[q.owner].color : 10) + d.race * 64;
+      if (d.race === 3) {
+        const k = q.up ? 1 - Math.max(0, Math.min(1, (q.up - w.tick) / (TPS * (d.again?.after ?? 4)))) : 0;
+        heat = q.up ? 0.2 + 0.5 * k + 0.2 * Math.sin(this.time * (4 + k * 9)) : 0;
+        if (q.up) { r.disc(q.x, q.y, d.r * (1.5 + 0.2 * Math.sin(this.time * 5)), 1, 0.14, 0.85, 0.32, 0.4 + k * 0.6, 0, 0.06); r.disc(q.x, q.y, d.r * (2.4 - k * 1.5), 0, 0.3, 1.5, 0.55, 0.35 + k * 0.5, 0.05, 0.08); if (Math.random() < dt * (4 + k * 14)) this.rust.motes(q.x, q.z + 0.2, q.y, 2, d.r * 0.7, 1 + k); }
+      }
       this.root(m, q.x, q.z - sink - 0.03 - (M.legs.length ? d.tall * 0.42 : d.race === 1 ? d.tall * 0.14 : 0), q.y, q.dir, Math.sin(q.id) * 0.16, Math.cos(q.id * 1.7) * 0.16, 0);
       for (let i = 0; i < M.parts.length; i++) {
         const p = M.parts[i];
@@ -770,7 +822,7 @@ export class Scene {
         else if (p.k === PK.Turret && (d.giant || i < 2)) { const o = this.mats[46]; this.child(o, m, p.x + (d.giant ? 0 : 0.12), p.y - 0.05, p.z + (d.giant ? 0 : 0.1), 1, Math.sin(q.id * 3) * 2); this.put(ids[i] + lod, o, dead, heat, 0, -1, 1, s, 0, 1000); }
         else if (p.k === PK.Seg || p.k === PK.Pulse) { const o = this.mats[46]; if (p.k === PK.Seg) this.child(o, m, -p.s * 0.9, 0, Math.sin(p.s * 1.7 + q.id) * 0.3, 1, Math.sin(p.s * 1.3 + q.id) * 0.5); else this.child(o, m, p.x, p.y * 0.8, p.z, 1, 0); this.put(ids[i] + lod, o, dead, heat, 0, -1, 1, s, 0, 1000); }
       }
-      if (d.race !== 1 && heat > 0.05 && Math.random() < dt * (3 + d.r * 4)) { r.emit(0, q.x + (Math.random() - 0.5) * d.r, q.z + 0.4, q.y + (Math.random() - 0.5) * d.r, 0, 1, 0, 2.6, d.r * 0.3, d.r * 1.2, 0.045, 0.04, 0.037, 0.3, 0, 1); if (heat > 0.4) r.emit(1, q.x + (Math.random() - 0.5) * d.r, q.z + 0.3, q.y + (Math.random() - 0.5) * d.r, 0, 0.9, 0, 0.6, d.r * 0.2, d.r * 0.55, 1, 1, 1, 0.5, -0.3); }
+      if (d.race !== 1 && d.race !== 3 && heat > 0.05 && Math.random() < dt * (3 + d.r * 4)) { r.emit(0, q.x + (Math.random() - 0.5) * d.r, q.z + 0.4, q.y + (Math.random() - 0.5) * d.r, 0, 1, 0, 2.6, d.r * 0.3, d.r * 1.2, 0.045, 0.04, 0.037, 0.3, 0, 1); if (heat > 0.4) r.emit(1, q.x + (Math.random() - 0.5) * d.r, q.z + 0.3, q.y + (Math.random() - 0.5) * d.r, 0, 0.9, 0, 0.6, d.r * 0.2, d.r * 0.55, 1, 1, 1, 0.5, -0.3); }
     }
 
     this.shots(a, dt, T, inside);
@@ -886,6 +938,29 @@ export class Scene {
         }
         continue;
       }
+      if (DEFS[s.def].race === 3 && skin) {
+        const q = w.byId[s.src];
+        if (skin === 'hak') {
+          this.put(this.ids('hrot')[0], m, 11 + 192, 0, 0, 0, 0, 0.3, 0, 1000, 1.35);
+          if (q) this.rust.chain(q.x + Math.cos(yaw) * 0.9, q.z + 0.95, q.y + Math.sin(yaw) * 0.9, x - dx * 0.2, h - dy * 0.2, z - dz * 0.2, 0.25);
+        } else if (skin === 'duch') {
+          const k = 0.7 + Math.min(0.9, s.dmg / 130);
+          r.emit(2, x, h, z, 0, 0, 0, 0.05, 0.5 * k, 0.35 * k, 0.12, 0.95, 0.33); r.beam(x, h, z, x - dx * 1.2 * k, h - dy * 1.2 * k, z - dz * 1.2 * k, Math.max(0.085 * k, this.cam.dist * 0.0018), 0, 0.2, 1.7, 0.6, 0.85);
+          if (!far && Math.random() < 0.5) this.rust.motes(x, h, z, 1, 0.1, 0.3);
+        } else if (skin === 'lebka') {
+          this.root(m, x, h, z, yaw, 0, 0, Math.sin(this.time * 13 + s.id) * 0.3);
+          this.put(this.ids('lebka')[0], m, 11 + 192, 0.3, 0, 0, 0, 0.3, 0, 1000, 1.15);
+          for (let i = 0; i < 2; i++) r.emit(5, x - dx * 0.3, h, z - dz * 0.3, (Math.random() - 0.5) * 0.4, 0.2, (Math.random() - 0.5) * 0.4, 0.55, 0.3, 0.75, 0.12, 0.6, 0.26, 0.8, 0, 0);
+          r.emit(2, x, h, z, 0, 0, 0, 0.05, 0.95, 0.7, 0.12, 0.85, 0.3); if (!far && Math.random() < 0.6) this.rust.motes(x, h, z, 1, 0.2, 0.6);
+        } else {
+          // Barrels, bodies of cars and lumps of rust turn over as they fly.
+          const big = skin === 'vrak', id = this.ids(big ? 'pulauta' : 'sudek');
+          this.root(m, x, h, z, yaw + s.id, Math.sin(this.time * (big ? 3.4 : 8) + s.id) * 1.3, Math.cos(this.time * (big ? 2.7 : 7) + s.id) * 1.3, 0);
+          this.put(id[0], m, 11 + 192, 0, 0, 0, 0, (s.id * 0.37) % 1, 0, 1000, big ? 1.5 : skin === 'rez' ? 1.25 : 1);
+          if (Math.random() < (far ? 0.3 : 0.8)) r.emit(5, x - dx * 0.2, h, z - dz * 0.2, (Math.random() - 0.5) * 0.3, 0.05, (Math.random() - 0.5) * 0.3, 0.9, big ? 0.4 : 0.16, big ? 1.1 : 0.5, 0.42, 0.21, 0.1, 0.8, 0, 0.3);
+        }
+        continue;
+      }
       if (skin === 'torpedo') {
         // Only the wake shows on the water.
         r.emit(5, x, LIQ_Y + 0.05, z, (Math.random() - 0.5) * 0.4, 0.04, (Math.random() - 0.5) * 0.4, 1.5, 0.12, 0.55, 0.72, 0.8, 0.82, 1.2, 0, 0);
@@ -921,6 +996,7 @@ export class Scene {
     /* Burning ground */
     for (const f of w.fires) {
       if (!inside(f.x, f.y, f.r) || !this.lit(T, f.x, f.y)) continue;
+      if (f.k === 3) { this.rust.cloud(f, dt); continue; }
       if (f.k) { this.alive.pool(f, dt); continue; }
       const k = Math.min(1, f.t / 30), h = r.sample(f.x, f.y);
       let n = dt * 9 * f.r * f.r * (this.cam.dist > 60 ? 0.35 : 1) * (r.quality > 1 ? 1 : 0.5);
@@ -945,13 +1021,14 @@ export class Scene {
     for (let i = 3; i < 24; i += 4) this.zoneHits[i] += dt * 1.6;
     for (const z of w.zones) {
       const mine = z.team === T, h = r.sample(z.x, z.y), el = (z.t0 - z.t) / TPS;
-      if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak' && z.k !== 'zatmeni')) continue;
+      if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak' && z.k !== 'zatmeni' && z.k !== 'soud')) continue;
       if (z.k === 'palba' || z.k === 'nalet') r.disc(z.x, z.y, z.k === 'nalet' ? 3 : z.r, 2, 1.3, 0.3, 0.14, 0.8, 0.1, 0.14);
       if (z.k === 'nalet') {
         const ids = this.ids('krkavec'), f = (el - 0.7) / 1.7 * 2 - 1;
         for (const [q, s] of [[0, 0], [-1.6, 1.7], [-1.6, -1.7]]) { const g = f * 8.5 + 1.5 + q, x = z.x + Math.cos(z.a) * g - Math.sin(z.a) * s, y = z.y + Math.sin(z.a) * g + Math.cos(z.a) * s; this.root(m, x, h + 5.4, y, z.a, 0, 0, 0); model('krkavec').parts.forEach((_, i) => this.put(ids[i], m, w.players[z.owner].color, 0, 0, 0, 0, s, 0, 1000)); }
       }
       if (z.k === 'zatmeni') this.shine.still(z.x, z.y, z.r, el, z.t / TPS, dt, this.hue(z.owner));
+      if (z.k === 'soud') this.rust.doom(z.x, z.y, z.r, el, z.t / TPS, dt);
       if (z.k === 'mrak') this.alive.cloud(z.x, z.y, z.r, el, z.t / TPS, dt, mine);
       if (z.k === 'opravy') {
         r.disc(z.x, z.y, z.r, 2, 0.35, 1.1, 0.7, 0.8, 0.08, 0.12);

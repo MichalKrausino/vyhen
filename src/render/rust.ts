@@ -9,7 +9,7 @@ import type { C3 } from './shine.js';
 const R = Math.random;
 const rr = (a: number, b: number): number => a + (b - a) * R();
 /** Cold light of the dead, rust in the air, sparks from old iron. */
-const GHOST: C3 = [0.35, 2.3, 0.85], RUST: C3 = [0.5, 0.235, 0.095], IRON: C3 = [2.6, 1.35, 0.5];
+const GHOST: C3 = [0.16, 1.5, 0.52], RUST: C3 = [0.36, 0.15, 0.058], IRON: C3 = [2.6, 1.35, 0.5];
 const k3 = (c: C3, k: number): C3 => [c[0] * k, c[1] * k, c[2] * k];
 
 export class Rust {
@@ -21,6 +21,13 @@ export class Rust {
   motes(x: number, y: number, z: number, n: number, w: number, up = 1, k = 1): void {
     if (this.fx.cam.dist > 85) return;
     for (let i = Math.ceil(n * (this.fx.cam.dist > 55 ? 0.5 : 1)); i > 0; i--) this.r.emit(6, x + rr(-w, w), y + rr(0, 0.3), z + rr(-w, w), rr(-0.25, 0.25), rr(0.3, 1.2) * up, rr(-0.25, 0.25), rr(0.6, 1.5), rr(0.03, 0.06), 0.012, GHOST[0] * k, GHOST[1] * k, GHOST[2] * k, 0.3, -0.2, 0.3);
+  }
+  /** A chimney breathes: a lick of cold fire, then grey-green smoke. */
+  puff(x: number, y: number, z: number, s: number): void {
+    const { r } = this, k = rr(0.7, 1.2);
+    r.emit(2, x, y + s * 0.1, z, 0, 0.5, 0, 0.4, s * 0.75, s * 0.4, GHOST[0] * 0.3, GHOST[1] * 0.3, GHOST[2] * 0.3);
+    r.emit(5, x, y, z, 0.1, rr(0.7, 1.1), 0, rr(2, 3.4), s * 0.34, s * 1.7, 0.13 * k, 0.17 * k, 0.13 * k, 0.25, -0.02, 1);
+    if (R() < 0.3) this.motes(x, y, z, 1, s * 0.2, 1.4);
   }
   /** Fog with light in it. */
   private fog(x: number, y: number, z: number, s: number, n: number, k = 1): void {
@@ -54,7 +61,7 @@ export class Rust {
           r.emit(2, e.x2, e.z2, e.y2, 0, 0, 0, 0.14, 0.55, 0.3, GHOST[0], GHOST[1], GHOST[2]);
           if (near && R() < 0.6) this.motes(e.x2, e.z2, e.y2, 2, 0.2, 0.8);
           if (R() < 0.15) fx.lamp(e.x2, e.z2 + 0.4, e.y2, 2.4, k3(GHOST, 0.6), 0.7, 0.16);
-        } else { r.emit(2, x, h, z, 0, 0, 0, 0.16, 1.3, 0.6, GHOST[0], GHOST[1], GHOST[2]); this.fog(x, h, z, 0.5, 2, 1.4); fx.lamp(x, h, z, 4, k3(GHOST, 0.7), 0.8, 0.15); }
+        } else { r.emit(2, x, h, z, 0, 0, 0, 0.16, 0.95, 0.45, GHOST[0], GHOST[1], GHOST[2]); this.fog(x, h, z, 0.45, 2, 1.2); if (R() < 0.4) fx.lamp(x, h, z, 3.4, k3(GHOST, 0.7), 0.7, 0.15); }
         break;
       }
       case 'zelezo': {
@@ -72,7 +79,7 @@ export class Rust {
         fx.dust(e.x2, e.y2, 1.5, 10); fx.sparks(e.x2, e.z2, e.y2, 16, 5, IRON); this.motes(e.x2, e.z2, e.y2, 10, 1.4, 1.3); fx.bump(e.x2, e.y2, 0.16); fx.lamp(e.x2, e.z2 + 1, e.y2, 7, k3(GHOST, 0.6), 1, 0.24);
         break;
       }
-      case 'hak': fx.muzzle(x, h, z, ux, uz, 0.4); this.powder(x, h, z, 0.4, 2); break;
+      case 'hak': this.powder(x, h, z, 0.45, 4, 0.8); fx.sparks(x, h, z, 6, 2.6, IRON); break;
       case 'rez': if (d.proj === Proj.Arty) { this.powder(x, h, z, 0.7, 6, 1.4); r.emit(2, x, h, z, 0, 0, 0, 0.16, 1.1, 0.5, 1.6, 0.8, 0.25); fx.sparks(x, h, z, 5, 3, IRON); } break;
       case 'lebka': r.emit(2, x, h, z, 0, 0, 0, 0.22, 2, 0.9, GHOST[0], GHOST[1], GHOST[2]); this.motes(x, h, z, 8, 0.4, 1.4); fx.lamp(x, h, z, 6, k3(GHOST, 0.8), 1.1, 0.2); break;
       case 'vrak': fx.dust(x, z, 1.4, 9); this.flakes(x, h, z, 8, 2.4); fx.bump(x, z, 0.12); break;
@@ -104,7 +111,7 @@ export class Rust {
         const b = 1 - fx.load * 0.6, s = 0.5 + splash * 0.6;
         r.emit(2, x, h + 0.1, z, 0, 0, 0, 0.2, s * 1.9, s, GHOST[0] * b, GHOST[1] * b, GHOST[2] * b); this.motes(x, h, z, 7, s * 0.6, 1.4); this.fog(x, h + 0.1, z, s * 0.8, 2, 1.2);
         if (!air) { r.splat(x, z, s, R() * 6, 0.25, 0, 0); r.emit(4, x, r.sample(x, z) + 0.12, z, 0, 0, 0, 0.3, 0.2, s * 1.6, 0.2, 0.9, 0.35, 0); }
-        fx.lamp(x, h + 0.5, z, 2 + s * 2.4, k3(GHOST, 0.6), 0.8, 0.22);
+        if (R() < 0.45) fx.lamp(x, h + 0.5, z, 2 + s * 2.6, k3(GHOST, 0.7), 0.9, 0.22);
         return true;
       }
       case 'lebka': {
@@ -202,7 +209,7 @@ export class Rust {
   /** The bell: a ring of cold light rolls over the ground. */
   toll(x: number, h: number, z: number, rad: number): void {
     const { r, fx } = this, g = r.sample(x, z);
-    for (let i = 0; i < 3; i++) fx.at(i * 0.16, () => { r.emit(4, x, g + 0.16 + i * 0.2, z, 0, 0, 0, 0.9, 0.4, rad * 1.15, 0.3 - i * 0.07, 1.6 - i * 0.4, 0.6 - i * 0.15, 0); });
+    for (let i = 0; i < 3; i++) fx.at(i * 0.18, () => { r.emit(4, x, g + 0.16 + i * 0.2, z, 0, 0, 0, 1, 0.4, rad * 1.12, 0.1 - i * 0.025, 0.75 - i * 0.2, 0.27 - i * 0.07, 0); });
     r.emit(2, x, h, z, 0, 0, 0, 0.5, 2.6, 1.6, GHOST[0], GHOST[1], GHOST[2]); fx.lamp(x, h, z, rad * 1.3, k3(GHOST, 0.8), 1.4, 0.8); fx.bump(x, z, 0.1);
   }
   /** Building folds up or unfolds: clatter, sparks and a cloud of dust. */
