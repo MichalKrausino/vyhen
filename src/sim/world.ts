@@ -8,6 +8,7 @@ import { moveAll } from './move.js';
 import { area, weapons, shots, fires, auras, feast, addFire, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
 import { Mods, baseMods, powersTick, Zone } from './doctrine.js';
+import { Gift, Twist, basis, settle, witOf } from './gift.js';
 import { HEROES, arrive, asks, fallen, fee, heroDmg, heroHp, heroTick, heroZones, learn, useSkill } from './heroes.js';
 import { supersTick, useSuper } from './supers.js';
 import { AiState, SKILL, aiTick, newAi } from './ai.js';
@@ -161,6 +162,8 @@ export interface SlotCfg {
   paths?: number;
   /** Direction this player surely gets offered first; a computer takes it. */
   first?: number;
+  /** What he brings along: improvements from the conquest, or the strength of a territory. */
+  gift?: Gift;
 }
 export interface MatchCfg {
   map: MapCfg;
@@ -175,6 +178,13 @@ export interface MatchCfg {
   events?: boolean;
   /** Survival: race of the attackers, -1 or nothing for another one in every wave. */
   foe?: number;
+  /** Survival with an end: this many waves, the first of them as strong as wave number `from`. */
+  hold?: number;
+  from?: number;
+  /** Something about the place that is different for everybody. */
+  twist?: Twist;
+  /** Battle of a conquest: which one, and about which territory. */
+  tour?: { seed: number; land: number; name: string };
 }
 
 export interface Stats { made: number; lost: number; killed: number; built: number; metal: number; dmg: number; kv: number; lv: number }
@@ -355,8 +365,6 @@ export class World {
         p.wit = SKILL[s.diff].wit;
         if (SKILL[s.diff].keep && !SKILL[s.diff].full) p.top = SKILL[s.diff].rich * 1.25;
         p.ai = newAi(this, p, s.diff, s.style);
-        // The commander of a weak opponent is weak as well: he would come back for ever and hold the base alone.
-        if (!cfg.slots.some(o => o.kind === 'human' && o.team === s.team)) { p.m.heroHp = p.m.heroDmg = [0.45, 0.6, 0.8, 1, 1][s.diff]; p.m.heroXp = [0.25, 0.45, 0.75, 1, 1.1][s.diff]; p.m.heroBack = [2.4, 1.8, 1.3, 1, 1][s.diff]; p.m.heroK = [0.5, 0.65, 0.85, 1, 1][s.diff]; }
       }
     }
     if (cfg.mode === 'preziti') {
@@ -372,6 +380,8 @@ export class World {
     }
     for (const p of this.players) {
       if (p.kind === 'horde') continue;
+      p.m = basis(this, p);
+      p.wit *= witOf(this, p);
       const out = atan2(this.map.h / 2 - p.sy, this.map.w / 2 - p.sx);
       const R = RACES[p.race];
       if (R.turf) p.turf = new Uint8Array(this.map.w * this.map.h);
@@ -394,6 +404,7 @@ export class World {
     this.spread();
     this.grid();
     for (let t = 0; t < 8; t++) this.fog.update(this, t);
+    if (cfg.twist || cfg.slots.some(s => s.gift)) { settle(this); this.count(); this.spread(); this.grid(); }
   }
 
   /** Is there water by at least two bases that ships can use to get from one to the other? */
@@ -957,7 +968,7 @@ export class World {
   }
 
   refreshMods(p: Player): void {
-    p.m = baseMods();
+    p.m = basis(this, p);
     for (const i of p.perks) PERKS[i].mod?.(p.m);
     for (const e of this.ents) {
       if (e.owner !== p.id) continue;
@@ -1136,7 +1147,7 @@ export class World {
     for (const e of this.ents) if (e.owner === p.id && e.def.hq) n++;
     return n;
   }
-  private finish(team: number): void {
+  finish(team: number): void {
     this.winner = team;
     this.endAt = this.tick;
     this.emit(EK.Over, 0, 0, 0, team);

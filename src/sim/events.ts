@@ -51,7 +51,9 @@ function level(w: World, go: Uint8Array, x: number, y: number, r: number): boole
 }
 
 export function newLife(w: World): Life {
-  const L: Life = { labs: [], drops: [], now: null, dropAt: Math.round((200 + w.rng.next() * 50) * TPS), next: Math.round((290 + w.rng.next() * 70) * TPS), last: 0, veins: [] };
+  const tw = w.cfg.twist, L: Life = { labs: [], drops: [], now: null, dropAt: Math.round((200 + w.rng.next() * 50) * (tw === 'zasilky' ? 0.22 : 1) * TPS), next: Math.round((290 + w.rng.next() * 70) * (tw === 'meteory' ? 0.22 : 1) * TPS), last: 0, veins: [] };
+  // A place where the storm never ends.
+  if (tw === 'boure') L.now = { k: HK.Storm, t: 1, len: 1e9, pts: [] };
   const go = reach(w), N = w.map.w, mid = N / 2, four = w.cfg.map.slots === 4, solo = w.cfg.map.slots === 1, S = w.map.spawns, rng = new Rng(Math.imul(w.cfg.map.seed + 11, 69621));
   const put = (x: number, y: number): void => { L.labs.push({ x, y, team: -1, by: -1, p: 0 }); };
   if (!solo && level(w, go, mid, mid, 2.4)) put(mid, mid);
@@ -100,7 +102,7 @@ function open(w: World, d: Drop, p: Player): void {
 function supplies(w: World, L: Life): void {
   const T = w.tick;
   if (T >= L.dropAt) {
-    L.dropAt = T + Math.round((140 + w.rng.next() * 70) * TPS);
+    L.dropAt = T + Math.round((140 + w.rng.next() * 70) * (w.cfg.twist === 'zasilky' ? 0.4 : 1) * TPS);
     const q = spot(w), min = T / TPS / 60;
     if (q) {
       const r = w.rng.next(), k = r < 0.42 ? 0 : r < 0.74 ? 1 : 2;
@@ -153,7 +155,7 @@ function begin(w: World, L: Life): void {
   const free = w.map.vents, kinds: HK[] = [HK.Storm, HK.Meteors];
   if (L.veins.length < 16) kinds.push(HK.Vein);
   if (free.length) kinds.push(HK.Burst);
-  const pool = kinds.filter(k => k !== L.last), k = pool[w.rng.int(pool.length)], N = w.map.w, S = w.players.filter(p => p.kind !== 'horde');
+  const pool = kinds.filter(k => k !== L.last), k = w.cfg.twist === 'meteory' ? HK.Meteors : pool[w.rng.int(pool.length)], N = w.map.w, S = w.players.filter(p => p.kind !== 'horde');
   const h: Happening = { k, t: WARN * TPS, len: 0, pts: [] };
   L.last = k;
   if (k === HK.Storm) h.len = STORM * TPS;
@@ -217,7 +219,7 @@ function happen(w: World, L: Life): void {
   if (el >= h.len + 40) {
     if (h.k === HK.Storm) { w.sight = 1; w.wind = 1; w.emit(EK.Weather, 0, 0, 0, h.k, 2); }
     L.now = null;
-    L.next = w.tick + Math.round((190 + w.rng.next() * 90) * TPS);
+    L.next = w.tick + Math.round((190 + w.rng.next() * 90) * (w.cfg.twist === 'meteory' ? 0.32 : 1) * TPS);
   }
 }
 /** One more place for a mine. */

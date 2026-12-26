@@ -111,8 +111,11 @@ export function harden(w: World, me: Player, wave: number): void {
   me.m.dmg = me.m.dmg.map(v => v * (1 + n * 0.015));
 }
 
+/** Which wave it is, counted from one, and how many there are in all (0: no end). */
+export const waveNo = (w: World, h: Horde): [number, number] => [w.cfg.hold ? h.wave - (w.cfg.from ?? 1) + 1 : h.wave, w.cfg.hold ?? 0];
+
 export function newHorde(w: World, pid: number): Horde {
-  const h: Horde = { pid, wave: 0, next: EASE[w.cfg.diff].first * TPS, queue: [], kind: 0, race: w.rng.int(4), gates: [0], best: 0, scale: EASE[w.cfg.diff].size, cleared: 0 };
+  const h: Horde = { pid, wave: w.cfg.hold ? (w.cfg.from ?? 1) - 1 : 0, next: (w.cfg.hold ? 70 : EASE[w.cfg.diff].first) * TPS, queue: [], kind: 0, race: w.rng.int(4), gates: [0], best: 0, scale: EASE[w.cfg.diff].size, cleared: 0 };
   plan(w, h);
   return h;
 }
@@ -145,13 +148,18 @@ export function callWave(w: World, h: Horde, p: Player): void {
 
 export function hordeTick(w: World, h: Horde): void {
   if (w.winner >= 0) return;
-  const me = w.players[h.pid];
-  if (w.tick >= h.next) {
+  const me = w.players[h.pid], hold = w.cfg.hold ?? 0;
+  if (w.tick >= h.next && !(hold && waveNo(w, h)[0] >= hold)) {
     h.wave++;
     launch(w, h, me);
     w.emit(EK.Wave, 0, 0, 0, h.wave, h.kind, h.race);
-    h.next = w.tick + (BREAK + EASE[w.cfg.diff].gap + (h.kind === KOLOS ? 45 : 0) + Math.min(20, h.wave)) * TPS;
+    h.next = w.tick + (hold ? 58 + EASE[w.cfg.diff].gap * 0.4 : BREAK + EASE[w.cfg.diff].gap + (h.kind === KOLOS ? 45 : 0) + Math.min(20, h.wave)) * TPS;
     plan(w, h);
+  }
+  // The last wave is over when nobody of them is left, or when the rest of them lost heart.
+  if (hold && waveNo(w, h)[0] >= hold && !h.queue.length && w.tick % 10 === 0 && (w.tick > h.next + 45 * TPS || !w.ents.some(e => e.owner === h.pid && !e.dead && !e.def.wild))) {
+    const p = w.players.find(q => q.alive && q.kind !== 'horde');
+    if (p) w.finish(p.team);
   }
   // Enter in small groups so the gates do not clog.
   if (h.queue.length && w.tick % 5 === 0) for (let i = 0; i < 7 && h.queue.length; i++) {
