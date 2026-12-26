@@ -2,12 +2,38 @@
 import { KOLOS } from '../sim/survival.js';
 import type { Camera } from '../render/camera.js';
 import { Arm, DEFS, Dmg, Proj, WeaponDef } from '../sim/defs.js';
+import { SKILLS } from '../sim/heroes.js';
 import { EK, World } from '../sim/world.js';
 import { S } from '../ui/settings.js';
 import { Music } from './music.js';
 import { RATE, RECIPES } from './synth.js';
 
 const MAXV = 26;
+/** Sound of every skill: recipe, loudness, speed, delay in seconds. A second list for the moment it hits. */
+type Hit = readonly [string, number, number, number?];
+const CAST: Readonly<Record<string, readonly Hit[]>> = {
+  uder: [['kovadlina', 1.6, 0.5], ['vybuch2', 1, 0.8], ['zdrc', 1.2, 0.5, 0.05]],
+  vyhen: [['plamen', 1.8, 0.7], ['kovadlina', 1.1, 0.8, 0.1], ['kovadlina', 0.9, 1, 0.42]],
+  pancire: [['kovadlina', 1.1, 0.7], ['kovadlina', 1.1, 0.84, 0.15], ['kovadlina', 1.3, 1.05, 0.32], ['plamen', 1.3, 0.8, 0.1]],
+  nalet: [['radio', 0.9, 1], ['svist', 1.2, 0.8, 0.5]],
+  tavba: [['zem', 1.1, 1.5], ['plamen', 2, 0.5], ['vybuch2', 0.8, 0.7]],
+  skok: [['bodec', 1.6, 0.45], ['krunyr', 1, 0.7]],
+  snuska: [['vylihnuti', 1.5, 0.8], ['vylihnuti', 1.5, 1, 0.12], ['vylihnuti', 1.4, 1.2, 0.24], ['zem', 0.6, 2]],
+  past: [['zem', 1, 1.7], ['rozprsk', 1.1, 0.6]],
+  hlad: [['rev', 1.3, 1.2], ['kous', 1.4, 0.6, 0.1]],
+  prulet: [['strepeni', 0.8, 0.8]],
+  klenba: [['stit', 1.8, 0.5], ['jadro', 0.8, 1]],
+  odrazy: [['zjeveni', 1.3, 1.1], ['zjeveni', 1.1, 1.35, 0.1], ['cink', 1, 0.6]],
+  nova: [['temno', 1.3, 0.6], ['jadro', 1, 1.2]],
+  hak: [['retez', 1.4, 1.1], ['bodec', 1.3, 0.5]],
+  vstavejte: [['vstan', 1.6, 0.6], ['zvon', 0.6, 1.25]],
+  mlha: [['duse', 1.4, 0.55], ['duch', 1.2, 0.4, 0.1]],
+  lod: [['vstan', 1.8, 0.5], ['zvon', 0.9, 0.7], ['duse', 1.2, 0.6, 0.3]],
+};
+const LAND: Readonly<Record<string, readonly Hit[]>> = {
+  skok: [['zdrc', 1.5, 0.5], ['krunyr', 1.4, 0.55], ['vybuch1', 0.8, 0.7]],
+  nova: [['vybuch3', 1.4, 0.85], ['strepeni', 2, 0.5], ['kopi', 1.2, 0.6]],
+};
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -226,12 +252,20 @@ export class Sound {
         case EK.Crush: this.play('zdrc', x, z, 0.8); break;
         case EK.Eat: if (e.b) { if (DEFS[w.byId[e.id]?.def.id ?? 0].race === 3) this.play('zdrc', x, z, 0.4, 1.3, 0.24); else this.play('kous', x, z, 0.4, 0.85, 0.12); } else this.play('zdrc', x, z, 0.8, 0.6, 0.3); break;
         case EK.Hot: this.play('vybuch2', x, z, 0.8, 1.1); break;
-        case EK.Power: if (mine) this.ui('utok', 0.8); break;
+        case EK.Power: this.chord((e.y2 === 1 ? LAND : CAST)[SKILLS[e.a]?.key ?? ''], x, z); if (mine && e.y2 !== 1) this.fight = Math.min(0.9, this.fight + 0.05); break;
+        case EK.Hero:
+          if (e.a === 1) { this.play('vybuch3', x, z, 0.8, 0.8); if (mine) { this.ui('stitdolu', 0.9, 0.62); this.ui('zvon', 0.4, 0.75, 1); } else this.ui('hotovo', 0.7, 0.62, 0.5); }
+          else if (e.a === 0 && w.tick > 40) { if (mine) this.ui('povyseni', 0.7, 0.75); this.play('vlna', x, z, 0.6, 1.4); }
+          else if (e.a === 2) this.play('jadro', x, z, 0.7, 1.3);
+          break;
         case EK.Over: this.ui(e.a === team ? 'povyseni' : 'stitdolu', 1, e.a === team ? 0.84 : 0.7); this.fight = 0; break;
       }
     }
     if (guns) this.fight = Math.min(0.85, this.fight + guns * 0.0045);
   }
+
+  /** Several sounds one after another, all at one place. */
+  private chord(l: readonly Hit[] | undefined, x: number, z: number): void { for (const [k, v, q, t] of l ?? []) if (t) setTimeout(() => this.play(k, x, z, v, q), t * 1000); else this.play(k, x, z, v, q); }
 
   /** Weapons that are parts of a body. True when it made a sound. */
   private beast(d: WeaponDef, x: number, z: number): boolean {
@@ -248,6 +282,8 @@ export class Sound {
       case 'hreb': this.play('hreby', x, z, d.proj === Proj.Flak ? 0.85 : 0.6 + Math.min(0.4, d.dmg / 30), d.dmg > 12 ? 0.75 : d.proj === Proj.Flak ? 0.85 : 1.1, 0.05); return true;
       case 'duch': this.play('duch', x, z, 0.6 + Math.min(0.7, d.dmg / 110), d.dmg > 60 ? 0.62 : d.dmg > 20 ? 0.9 : 1.15, 0.055); if (d.dmg > 60) this.play('delo2', x, z, 0.4, 0.8, 0.07); return true;
       case 'zelezo': if (d.dmg < 30) this.play('svar', x, z, 0.9, 0.62, 0.1); else { this.play('retez', x, z, 0.7, d.dmg > 80 ? 0.6 : 0.9, 0.09); this.play('zdrc', x, z, 0.6, d.dmg > 80 ? 0.9 : 1.3, 0.09); } return true;
+      case 'buchar': this.play('kovadlina', x, z, 0.9, 0.62, 0.1); this.play('zdrc', x, z, 0.9, 0.6, 0.1); return true;
+      case 'srp': this.play('cepel', x, z, 0.9, 0.7, 0.1); return true;
       case 'kosa': this.play('cepel', x, z, 1.4, 0.5, 0.08); this.play('zdrc', x, z, 1.1, 0.6, 0.08); return true;
       case 'hak': this.play('retez', x, z, 1.1, 1.25, 0.08); this.play('bodec', x, z, 1.2, 0.5, 0.08); return true;
       case 'rez': this.play('arty', x, z, 0.6, 1.35, 0.08); this.play('rez', x, z, 0.8, 0.8, 0.1); return true;

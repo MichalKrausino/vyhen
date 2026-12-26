@@ -3,11 +3,11 @@ import { fbm, vnoise } from '../core/math.js';
 import { Arm, DEFS, Def, KEY, Nav, Proj, Site, TPS } from '../sim/defs.js';
 import { LIQ_Y } from '../sim/map.js';
 import { EK, Ent, FOLD, World } from '../sim/world.js';
-import { CARDS } from '../sim/doctrine.js';
 import { SUN_R, SUN_T } from '../sim/supers.js';
 import { Alive } from './alive.js';
 import type { Camera } from './camera.js';
 import { Fx } from './fx.js';
+import { Feats } from './feats.js';
 import { Happen } from './happen.js';
 import { iconOf } from './icons.js';
 import { Model, PK, model } from './kit.js';
@@ -22,13 +22,14 @@ import './krystaly.js';
 import './krystaly2.js';
 import './rez.js';
 import './rez2.js';
+import './heroes.js';
 import { COLORS, lin, rgb } from './looks.js';
 import type { Renderer } from './renderer.js';
 import { Rust } from './rust.js';
 import { C3, Shine, gleam } from './shine.js';
 
 interface Foot { x: number; y: number; z: number; sx: number; sz: number; sy: number; tx: number; tz: number; ty: number; t: number; T: number }
-interface Vis { yard: boolean; heat: number; tr: number; lx: number; lz: number; nx: number; nz: number; roll: number; feet: Foot[] | null; flash: number; hits: number[]; hi: number; sm: number; tk: number; du: number; seen: number; spin: number; ph: number; bob: number; /** Where the head of a long body has been: x, height, z. */ trail: number[] | null }
+interface Vis { /** How much bigger than its model. */ k?: number; yard: boolean; heat: number; tr: number; lx: number; lz: number; nx: number; nz: number; roll: number; feet: Foot[] | null; flash: number; hits: number[]; hi: number; sm: number; tk: number; du: number; seen: number; spin: number; ph: number; bob: number; /** Where the head of a long body has been: x, height, z. */ trail: number[] | null }
 interface Prop { ids: number[]; x: number; z: number; h: number; a: number; s: number; sh: number; r: number; occ: boolean; /** Below zero: stands until something of this size comes; above: how far it is pressed down. */ flat: number; /** Falls over instead of being squashed. */ tip: boolean; rad: number }
 const BIG = new Set(['obr', 'vez', 'komin', 'sila', 'parabola', 'blokA', 'blokB', 'majak', 'vrak', 'plosina']);
 const TIP = new Set(['stromA', 'stromB', 'lampa', 'pahyl', 'spalenec']);
@@ -74,6 +75,8 @@ export interface View {
   /** Building being placed. */
   ghost: { def: Def; x: number; y: number; ok: boolean }[] | null;
   aim: { x: number; y: number; r: number; hostile: boolean } | null;
+  /** The commander about to use a skill: where he stands, how far he reaches, whether it runs along a line. */
+  from?: { x: number; y: number; r: number; line: boolean } | null;
   rally: { x: number; y: number }[];
   dpr: number;
   bars: number;
@@ -95,9 +98,14 @@ export class Scene {
   readonly shine: Shine;
   readonly rust: Rust;
   readonly show = new Happen(this);
+  readonly feats = new Feats(this);
   private vis = new Map<number, Vis>();
   private mid = new Map<string, number[]>();
   private props: Prop[] = [];
+  /** The only thing selected, if there is one. */
+  private picked = 0;
+  /** A skill is being aimed: other circles stay out of the way. */
+  private aims = false;
   /** Team of whoever is looking. */
   private my = 0;
   private mats: Float32Array[] = Array.from({ length: 48 }, M12);
@@ -229,7 +237,7 @@ export class Scene {
 
   private hues = new Map<number, C3>();
   /** Light in the colour of a player; from now on pieces that fly around are his. */
-  private hue(o: number): C3 {
+  hue(o: number): C3 {
     const c = this.w.players[o]?.color ?? 5;
     let q = this.hues.get(c);
     if (!q) this.hues.set(c, (q = gleam(COLORS[c].hex)));
@@ -302,7 +310,7 @@ export class Scene {
   /* ───────────── One machine ───────────── */
 
   private drawEnt(e: Ent, a: number, dt: number, v: Vis): void {
-    const d = e.def, M = model(d.key), ids = this.ids(d.key), p = this.w.players[e.owner], race = d.race, team = p.color + (e.ebb > 0 ? 3 : race) * 64, r = this.r, fx = this.fx;
+    const d = e.def, M = model(d.key), ids = this.ids(d.key), p = this.w.players[e.owner], race = d.race, team = p.color + (e.ebb > 0 && e.mom >= 0 ? 3 : race) * 64, r = this.r, fx = this.fx;
     const x = e.px + (e.x - e.px) * a, z = e.py + (e.y - e.py) * a;
     let h = e.pz + (e.z - e.pz) * a;
     let dd = e.dir - e.pdir;
@@ -317,7 +325,7 @@ export class Scene {
     if (d.b && !v.yard && race !== 1 && race !== 2) { v.yard = true; const g = d.wall ? 0.1 : d.site === Site.Any ? 0.8 : 0.45; if (h > LIQ_Y + 0.2) r.yard(x, z, d.w / 2 + g, d.h / 2 + g); }
     if (moved > 0.001 && !d.b && !air && d.nav !== Nav.Naval && this.soft.size) this.crush(x, z, d.r);
     const on = e.build >= 1 && e.emp <= 0;
-    v.heat = Math.max(0, v.heat - dt * (race === 2 ? 0.75 : 0.24));
+    v.heat = Math.max(0, v.heat - dt * (d.hero ? 0.9 : race === 2 ? 0.75 : 0.24));
     v.flash = Math.max(0, v.flash - dt * 6);
     if (e.gd > 0 && this.w.tick - e.hit < 3) v.flash = Math.max(v.flash, d.b || d.giant ? 0.4 : 0.8);
 
@@ -346,6 +354,10 @@ export class Scene {
       h += v.bob;
       if (deep && close && spd > 0.3 && Math.random() < dt * 9) { fx.dust(x - Math.cos(yaw) * d.r * 0.4, z - Math.sin(yaw) * d.r * 0.4, 0.34, 1); if (Math.random() < 0.3) fx.chunk(x, h + 0.4, z, 0.3, 0); }
     }
+    // Commanders grow with every level, and lean into whatever they do.
+    const grow = d.hero ? 1 + 0.065 * (p.lvl - 1) : 1;
+    v.k = grow;
+    if (d.hero && e.fly <= 0) { const q = (this.w.tick + a - e.act) / TPS; if (q >= 0 && q < 0.6) { const g = Math.sin((q / 0.6) * Math.PI) * 0.34; nx += Math.cos(yaw) * g; nz += Math.sin(yaw) * g; h -= g * 0.3; } }
     if (M.legs.length) {
       this.walk(e, M, v, x, z, h, yaw, spd, dt);
       h += v.bob;
@@ -364,6 +376,7 @@ export class Scene {
       const f = e.fold > 0 ? Math.max(0, 1 - e.fold / (FOLD * TPS)) : e.build, q = 1 - (1 - f) * (1 - f), sh = 1 + 0.025 * Math.sin(this.time * 31 + v.ph);
       stretch(R, (0.42 + 0.58 * Math.min(1, q * 1.5)) * sh, (0.1 + 0.9 * q) * (2 - sh));
     } else if (e.fat > 0) stretch(R, 1 + e.fat * 0.4, 1 + e.fat * 0.5);
+    else if (grow > 1) stretch(R, grow, grow);
     // The raised have little strength from the start: that is no reason to be black.
     const dmg = e.hp < e.hpm * 0.72 && e.build >= 1 ? (1 - e.hp / (e.hpm * 0.72)) * (e.ebb > 0 ? 0.35 : 1) : 0;
     const cut = e.build < 1 && race !== 1 && (race !== 3 || d.wall) ? h + 0.05 + (d.tall * 1.12) * e.build : 1000, seed = (e.id * 0.618) % 1;
@@ -396,12 +409,12 @@ export class Scene {
         case PK.SpinZ: if (px < 7) continue; this.child(o, pm, q.x, q.y, q.z, 2, v.spin * q.s); break;
         case PK.Tilt: this.child(o, pm, q.x + (d.key === 'kolosarna' ? Math.sin(v.spin * 0.5) * 1.7 : 0), q.y, q.z + (d.key === 'kolosarna' ? 0 : Math.sin(v.spin * 0.8) * q.s), 1, 0); break;
         case PK.Pump: this.child(o, R, q.x, q.y + (q.s < 0 ? (1 - e.charge) * q.s : Math.sin(v.spin * 2.4) * q.s), q.z, 1, 0); break;
-        case PK.Claw: { const s = e.wp[0], t = (this.w.tick + a - s.last) / TPS, k = t < 0.4 ? Math.sin((t / 0.4) * Math.PI) : 0; this.child(o, R, q.x + k * 0.5, q.y, q.z, 1, Math.sin(this.time * 0.9 + q.s) * 0.12 - q.s * k * 0.5); break; }
+        case PK.Claw: { const s = e.wp[0], t = (this.w.tick + a - Math.max(s.last, d.hero ? e.act : -999)) / TPS, k = t < 0.4 ? Math.sin((t / 0.4) * Math.PI) : 0; this.child(o, R, q.x + k * 0.5, q.y, q.z, 1, Math.sin(this.time * 0.9 + q.s) * 0.12 - q.s * k * 0.5); break; }
         case PK.Leg1: case PK.Leg2: this.legPart(o, R, M, v, q.s, q.k === PK.Leg1); break;
         case PK.Gait: { if (px < 6) continue; const L = d.r * 1.05, w = (v.tr * Math.PI) / L; this.child(o, R, Math.sin(w) * L * 0.24 * q.s, Math.max(0, Math.cos(w) * q.s) * d.r * 0.13, 0, 1, 0); break; }
         case PK.Flap: this.child(o, pm, q.x, q.y, q.z, 0, on ? -q.s * Math.sin(this.time * q.alt + v.ph) - q.s * 0.25 : 0); break;
         case PK.Pulse: { const k = 1 + q.s * Math.sin(this.time * 2.3 + v.ph + i * 1.7) * (on ? 1 : 0.2); this.child(o, pm, q.x, q.y, q.z, 1, 0); this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut, k, k); continue; }
-        case PK.Whip: { const s = e.wp[q.w], t = s ? (this.w.tick + a - s.last) / TPS : 9, k = t >= 0 && t < 0.7 ? (t < 0.08 ? t / 0.08 : 1 - (t - 0.08) / 0.62) : 0; this.child(o, pm, q.x, q.y, q.z, 2, -q.s * k + Math.sin(this.time * 1.2 + v.ph) * 0.045); break; }
+        case PK.Whip: { const s = e.wp[q.w], t = s ? (this.w.tick + a - Math.max(s.last, d.hero ? e.act : -999)) / TPS : 9, k = t >= 0 && t < 0.7 ? (t < 0.08 ? t / 0.08 : 1 - (t - 0.08) / 0.62) : 0; this.child(o, pm, q.x, q.y, q.z, 2, -q.s * k + Math.sin(this.time * 1.2 + v.ph) * 0.045); break; }
         case PK.Bob: this.child(o, pm, q.x, q.y + (on && !e.dark ? Math.sin(this.time * q.alt + v.ph + i * 1.3) * q.s : -q.s * 1.6), q.z, 1, on ? Math.sin(this.time * q.alt * 0.6 + v.ph + i) * 0.09 : 0); break;
         case PK.Grow: { const k = q.s + (1 - q.s) * this.w.ripe(e); this.child(o, pm, q.x, q.y, q.z, 1, 0); this.put(ids[i] + lod, o, team, heat, 0, flash, dmg, seed, v.tr, cut, k, k); continue; }
         case PK.Seg: this.link(o, v, x, h, z, yaw, q.s, i); break;
@@ -411,6 +424,8 @@ export class Scene {
     }
 
     if (e.load >= 0 && px > 5) this.cargo(R, DEFS[e.load], team, lod, seed);
+    if (d.hero) this.feats.stay(e, x, h, z, dt, e.team === this.my, this.picked === e.id && !this.aims);
+    if (close && (e.firm > this.w.tick || e.brisk > this.w.tick || e.fierce > this.w.tick || e.leech > this.w.tick)) this.feats.buff(e, x, h, z, dt);
 
     /* Life around it */
     if (!close && !d.giant) return;
@@ -487,17 +502,17 @@ export class Scene {
   /* ───────────── Walking ───────────── */
 
   private walk(e: Ent, M: Model, v: Vis, x: number, z: number, h: number, yaw: number, spd: number, dt: number): void {
-    const c = Math.cos(yaw), s = Math.sin(yaw), nav = this.w.nav, big = e.def.giant;
+    const K = v.k ?? 1, c = Math.cos(yaw) * K, s = Math.sin(yaw) * K, nav = this.w.nav, big = e.def.giant;
     const hov = e.def.nav === Nav.Hover, gy = (X: number, Z: number): number => { const g = nav.height(X, Z); return hov ? Math.max(g, LIQ_Y - 0.5) : g; };
     if (!v.feet) v.feet = M.legs.map(l => { const X = x + l.fx * c - l.fz * s, Z = z + l.fx * s + l.fz * c, Y = gy(X, Z); return { x: X, y: Y, z: Z, sx: X, sy: Y, sz: Z, tx: X, ty: Y, tz: Z, t: 1, T: 1 }; });
-    const F = v.feet, stride = (M.legs[0].l1 + M.legs[0].l2) * (M.legs.length === 2 ? 0.5 : 0.36);
+    const F = v.feet, stride = K * (M.legs[0].l1 + M.legs[0].l2) * (M.legs.length === 2 ? 0.5 : 0.36);
     const busy = [false, false];
     F.forEach((f, i) => { if (f.t < 1) busy[M.legs[i].ph] = true; });
     let low = 0, lift = 0;
     M.legs.forEach((l, i) => {
       const f = F[i], rx = x + l.fx * c - l.fz * s, rz = z + l.fx * s + l.fz * c;
       const gone = Math.hypot(f.x - rx, f.z - rz);
-      if (gone > stride * 4) { f.x = f.tx = rx; f.z = f.tz = rz; f.y = f.ty = gy(rx, rz); f.t = 1; }
+      if (gone > stride * 4 || e.fly > 0) { f.x = f.tx = rx; f.z = f.tz = rz; f.y = f.ty = gy(rx, rz); f.t = 1; }
       if (f.t >= 1) {
         const px = rx + e.vx * 0.2, pz = rz + e.vy * 0.2, d = Math.hypot(f.x - px, f.z - pz);
         if ((d > stride || (spd < 0.05 && gone > 0.16 * stride)) && !busy[1 - l.ph]) {
@@ -554,7 +569,7 @@ export class Scene {
 
   /** Two-bone reach from hip to foot. */
   private legPart(o: Float32Array, R: Float32Array, M: Model, v: Vis, i: number, upper: boolean): void {
-    const l = M.legs[i], f = v.feet![i];
+    const l0 = M.legs[i], f = v.feet![i], K = v.k ?? 1, l = K === 1 ? l0 : { ...l0, l1: l0.l1 * K, l2: l0.l2 * K };
     const hx = R[0] * l.hx + R[1] * l.hy + R[2] * l.hz + R[3], hy = R[4] * l.hx + R[5] * l.hy + R[6] * l.hz + R[7], hz = R[8] * l.hx + R[9] * l.hy + R[10] * l.hz + R[11];
     let dx = f.x - hx, dy = f.y + 0.06 - hy, dz = f.z - hz;
     const L = Math.hypot(dx, dy, dz) || 1, d = Math.min(L, (l.l1 + l.l2) * 0.995);
@@ -580,9 +595,9 @@ export class Scene {
     const ul = Math.hypot(ux, uy, uz) || 1;
     ux /= ul; uy /= ul; uz /= ul;
     const rx = vy * uz - vz * uy, ry = vz * ux - vx * uz, rz = vx * uy - vy * ux;
-    o[0] = vx; o[1] = ux; o[2] = rx; o[3] = x0;
-    o[4] = vy; o[5] = uy; o[6] = ry; o[7] = y0;
-    o[8] = vz; o[9] = uz; o[10] = rz; o[11] = z0;
+    o[0] = vx * K; o[1] = ux * K; o[2] = rx * K; o[3] = x0;
+    o[4] = vy * K; o[5] = uy * K; o[6] = ry * K; o[7] = y0;
+    o[8] = vz * K; o[9] = uz * K; o[10] = rz * K; o[11] = z0;
   }
 
   /* ───────────── Events from the simulation ───────────── */
@@ -597,6 +612,7 @@ export class Scene {
           if (!seen || !fx.near(x, z, 3)) break;
           const d = DEFS[e.a].weapons[e.b], dx = e.x2 - x, dz = e.y2 - z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
           const rc = DEFS[e.a].race;
+          if (d.skin && this.feats.strike(e, d.skin)) break;
           if (rc === 2 ? this.shine.shot(d, e, this.hue(e.o)) : rc === 3 ? this.rust.shot(d, e) : this.alive.shot(d, e)) break;
           if (d.proj === Proj.Bullet) {
             if (Math.random() < 0.75) fx.tracer(x, h, z, e.x2 + (Math.random() - 0.5) * 0.3, e.z2 + (Math.random() - 0.5) * 0.3, e.y2 + (Math.random() - 0.5) * 0.3, [3.2, 2.0, 0.8]);
@@ -690,12 +706,12 @@ export class Scene {
           break;
         }
         case EK.Crack: if (seen) { const d = DEFS[e.a]; this.shine.crack(x, h, z, d.b ? d.w * 0.5 : d.r, this.hue(e.o)); } break;
-        case EK.Blink: if (seen || this.lit(team, e.x2, e.y2)) { const q = w.byId[e.id], d = DEFS[e.a]; if (q) { const v = this.look(q); v.heat = 0.8; v.lx = q.x; v.lz = q.y; } this.shine.blink(x, h, z, e.x2, e.z2, e.y2, d.r, this.hue(e.o)); } break;
+        case EK.Blink: if (seen || this.lit(team, e.x2, e.y2)) { const q = w.byId[e.id], d = DEFS[e.a]; if (q) { const v = this.look(q); v.heat = 0.8; v.lx = q.x; v.lz = q.y; } this.shine.blink(x, h, z, e.x2, e.z2, e.y2, d.r, this.hue(e.o)); if (e.b) this.feats.flash(x, z, 2.9, this.hue(e.o)); } break;
         case EK.Split: if (seen) { const d = DEFS[e.a], c = this.hue(e.o); this.shine.glints(x, h + 0.4, z, 12, d.r, c, 1.2, 1.2); } break;
         case EK.Rise: { const q = w.byId[e.id], d = DEFS[e.a]; if (q) { const v = this.look(q); v.heat = 1; } if (seen) this.rust.rise(x, z, h, d.giant ? 2.6 : Math.max(0.5, d.r * 1.1)); if (d.giant) fx.bump(x, z, 0.8); break; }
         case EK.Toll: if (seen) this.rust.toll(x, h, z, e.a); break;
         case EK.Pack: if (seen) this.rust.clatter(x, h, z, DEFS[e.a].w); if (e.b) this.vis.delete(e.id); break;
-        case EK.Crumble: this.vis.delete(e.id); if (seen) this.rust.crumble(x, h, z, DEFS[e.a].r); break;
+        case EK.Crumble: this.vis.delete(e.id); if (seen) { const d = DEFS[e.a]; if (e.b && d.race === 2) { const c = this.hue(e.o); this.shine.glints(x, h + 0.7, z, 16, 0.5, c, 2.4, 0.8); r.emit(2, x, h + 0.8, z, 0, 0, 0, 0.3, 1.6, 0.4, c[0], c[1], c[2]); } else if (e.b && d.race === 1) this.alive.goo(x, h, z, 0.4, false, true); else this.rust.crumble(x, h, z, d.r); } break;
         case EK.Soul: if (seen) this.rust.soul(x, h, z); break;
         case EK.Hook: if (seen || this.lit(team, e.x2, e.y2)) { const q = w.byId[e.id]; this.rust.yank(x, h, z, e.x2, e.z2, e.y2, q ? q.x : e.x2, q ? q.z + 0.9 : e.z2, q ? q.y : e.y2); } break;
         case EK.Doom: fx.bump(x, z, 0.5); break;
@@ -734,11 +750,8 @@ export class Scene {
         case EK.Intercept: { fx.ray(e.x2, e.z2, e.y2, x, h, z, [3, 2, 1], 0.16, 0.7); fx.boom(x, Math.min(h, 26), z, 3.4, false); fx.boom(x, 13, z, 2.6, false); fx.white = Math.max(fx.white, 0.45); break; }
         case EK.Deform: r.reshape(x, z, e.a * 1.6); if (e.b === 2 && seen) { fx.dust(x, z, 2.4, 9); fx.sparks(x, r.sample(x, z) + 0.6, z, 8, 4); for (let k = 0; k < 3; k++) fx.chunk(x + (Math.random() - 0.5) * 3, r.sample(x, z) + 0.3, z + (Math.random() - 0.5) * 3, 1.3, 0); fx.bump(x, z, 0.12); } for (const p of this.props) if (Math.hypot(p.x - x, p.z - z) < e.a * 1.4) p.h = r.sample(p.x, p.z) - (e.b === 1 ? 9 : 0.1); break;
         case EK.Quake: break;
-        case EK.Power: {
-          const c = CARDS[e.a];
-          if (c.key === 'emp') { fx.bump(x, z, 0.4); r.emit(4, x, h + 0.3, z, 0, 0, 0, 0.7, 0.6, c.r * 1.15, 0.8, 2, 4, 0); r.emit(4, x, h + 1.2, z, 0, 0, 0, 0.9, 0.4, c.r * 1.0, 0.5, 1.3, 3, 0); fx.lamp(x, h + 2, z, c.r * 2, [0.5, 1.4, 3.4], 2.4, 0.7); for (let k = 0; k < 10; k++) { const a = Math.random() * 6.28, q = Math.random() * c.r; fx.bolt([x, h + 3.5, z, x + Math.cos(a) * q, r.sample(x + Math.cos(a) * q, z + Math.sin(a) * q) + 0.1, z + Math.sin(a) * q], 0.09, 0.3); } }
-          break;
-        }
+        case EK.Power: this.feats.cast(e, seen); break;
+        case EK.Hero: this.feats.hero(e, seen); break;
         case EK.Rank: if (seen) { const q = w.byId[e.id]; if (q) for (let k = 0; k < 10; k++) r.emit(6, x + (Math.random() - 0.5), h + 0.3, z + (Math.random() - 0.5), 0, 1.6 + Math.random(), 0, 0.9, 0.05, 0.03, 3, 2.2, 0.7, 0.5, 0, 0); } break;
         case EK.Vein: case EK.Weather: case EK.Drop: case EK.Found: case EK.Lab: this.show.event(e); break;
         default: break;
@@ -781,6 +794,8 @@ export class Scene {
     }
     if (cam.dist < 70) for (let i = 0; i < w.map.vents.length; i++) if (!w.ventUse[i] && Math.random() < dt * 7) { const o = w.map.vents[i]; if (inside(o.x, o.y, 1)) { r.emit(5, o.x + (Math.random() - 0.5) * 0.6, r.sample(o.x, o.y) + 0.1, o.y + (Math.random() - 0.5) * 0.6, 0, 1.5, 0, 2.6, 0.3, 1.5, 0.66, 0.64, 0.62, 0.35, 0, 1); if (Math.random() < 0.3) r.disc(o.x, o.y, 2.6, 1, 1.3, 0.4, 0.07, 0.6); } }
 
+    this.picked = V.sel.size === 1 ? [...V.sel][0] : 0;
+    this.aims = !!V.from;
     /* Machines and buildings */
     const icon = Math.min(1, Math.max(0, (11.5 - cam.scale / V.dpr) / 3.5));
     for (const e of w.ents) {
@@ -854,6 +869,15 @@ export class Scene {
     if (V.beacons) for (const q of V.beacons) { const g = Math.max(2.2, cam.dist * 0.05), hh = r.sample(q.x, q.y); r.disc(q.x, q.y, g, 4, 2.6, 1.3, 0.35, 1, 0.1, 0.14); r.disc(q.x, q.y, g, 4, 2.6, 1.3, 0.35, 1, 0.1, 0.14, 0, 0.5); r.disc(q.x, q.y, g * 0.3, 1, 2.6, 1.2, 0.3, 1, 0, 0.14); r.beam(q.x, hh, q.y, q.x, hh + 7, q.y, 0.35, 0, 2.6, 1.2, 0.3, 0.7); }
     for (const q of this.extra) this.stillExtra(q);
     if (V.aim) { const k: [number, number, number] = V.aim.hostile ? [1.3, 0.3, 0.14] : [0.5, 1, 0.75]; r.disc(V.aim.x, V.aim.y, V.aim.r, 2, k[0], k[1], k[2], 1, 0.1, 0.16); r.disc(V.aim.x, V.aim.y, Math.min(1.1, V.aim.r * 0.3), 0, k[0], k[1], k[2], 0.9, 0.12, 0.16); }
+    if (V.from) {
+      const q = V.from, A = V.aim;
+      r.disc(q.x, q.y, q.r, 2, 0.95, 0.85, 0.55, 0.62, 0.08, 0.13);
+      if (A) {
+        // From him to where it goes; a ship sails on until it is out of breath.
+        const dx = A.x - q.x, dz = A.y - q.y, l = Math.hypot(dx, dz) || 1, L = q.line ? 24.6 : l, k: [number, number, number] = A.hostile ? [1.3, 0.3, 0.14] : [0.5, 1, 0.75];
+        for (let t = 0.8; t < L; t += 1.1) { const X = q.x + (dx / l) * t, Z = q.y + (dz / l) * t; if (X > 1 && Z > 1 && X < w.map.w - 1 && Z < w.map.h - 1) r.disc(X, Z, q.line ? 1.6 : 0.2, q.line ? 7 : 1, k[0], k[1], k[2], q.line ? 0.9 : 1.6, 0.1, 0.14, Math.atan2(dz, dx) - Math.PI / 2); }
+      }
+    }
     for (const q of V.rally) r.disc(q.x, q.y, 0.7, 4, 0.95, 0.9, 0.75, 1, 0.1, 0.1);
     this.air(dt);
   }
@@ -1010,7 +1034,6 @@ export class Scene {
 
   private zones(a: number, dt: number, T: number, inside: (x: number, z: number, m: number) => boolean): void {
     const { w, r, fx } = this, m = this.mats[45];
-    void a;
     /* Shields */
     for (const d of w.domes) {
       if (!inside(d.x, d.y, d.r) || !this.lit(T, d.x, d.y)) continue;
@@ -1023,7 +1046,7 @@ export class Scene {
     for (const z of w.zones) {
       const mine = z.team === T, h = r.sample(z.x, z.y), el = (z.t0 - z.t) / TPS;
       if (!inside(z.x, z.y, z.r + 3) || (!mine && !this.lit(T, z.x, z.y) && z.k !== 'krtek' && z.k !== 'mrak' && z.k !== 'zatmeni' && z.k !== 'soud')) continue;
-      if (z.k === 'palba' || z.k === 'nalet') r.disc(z.x, z.y, z.k === 'nalet' ? 3 : z.r, 2, 1.3, 0.3, 0.14, 0.8, 0.1, 0.14);
+      this.feats.zone(z, el, z.t / TPS, dt, mine, a);
       if (z.k === 'nalet') {
         const ids = this.ids('krkavec'), f = (el - 0.7) / 1.7 * 2 - 1;
         for (const [q, s] of [[0, 0], [-1.6, 1.7], [-1.6, -1.7]]) { const g = f * 8.5 + 1.5 + q, x = z.x + Math.cos(z.a) * g - Math.sin(z.a) * s, y = z.y + Math.sin(z.a) * g + Math.cos(z.a) * s; this.root(m, x, h + 5.4, y, z.a, 0, 0, 0); model('krkavec').parts.forEach((_, i) => this.put(ids[i], m, w.players[z.owner].color, 0, 0, 0, 0, s, 0, 1000)); }
@@ -1031,16 +1054,6 @@ export class Scene {
       if (z.k === 'zatmeni') this.shine.still(z.x, z.y, z.r, el, z.t / TPS, dt, this.hue(z.owner));
       if (z.k === 'soud') this.rust.doom(z.x, z.y, z.r, el, z.t / TPS, dt);
       if (z.k === 'mrak') this.alive.cloud(z.x, z.y, z.r, el, z.t / TPS, dt, mine);
-      if (z.k === 'opravy') {
-        r.disc(z.x, z.y, z.r, 2, 0.35, 1.1, 0.7, 0.8, 0.08, 0.12);
-        for (let i = 0; i < 40 * dt || Math.random() < 0.3; i++) { const q = Math.random() * 6.28, g = Math.sqrt(Math.random()) * z.r; r.emit(6, z.x + Math.cos(q) * g, h + 0.2, z.y + Math.sin(q) * g, Math.sin(q) * 0.8, 1.2 + Math.random(), -Math.cos(q) * 0.8, 1.1, 0.05, 0.03, 0.7, 2.6, 1.5, 0.3, 0, 0); if (i > 6) break; }
-      }
-      if (z.k === 'druzice') { r.disc(z.x, z.y, z.r, 0, 0.5, 0.9, 1.3, 0.55, 0.12, 0.2); r.disc(z.x, z.y, z.r * ((el * 0.5) % 1), 0, 0.5, 0.9, 1.3, 0.4 * (1 - ((el * 0.5) % 1)), 0.1, 0.2); }
-      if (z.k === 'vysadek') {
-        r.disc(z.x, z.y, 2.6, 2, 0.5, 1, 0.8, 0.9, 0.1, 0.12);
-        const ids = this.ids('pod'), f = Math.min(1, el / (z.t0 / TPS));
-        for (let i = 0; i < 5; i++) { const q = (i / 5) * 6.283, x = z.x + Math.cos(q) * 2.2, y = z.y + Math.sin(q) * 2.2, H = h + 62 * (1 - f) * (1 - f * 0.4) + i * (1 - f) * 3; this.root(m, x, H, y, q, 0, 0, 0); this.put(ids[0], m, w.players[z.owner].color, 0.8, 0, 0, 0, q, 0, 1000, 1.1); r.emit(1, x, H - 0.3, y, 0, 5, 0, 0.35, 0.5, 0.25, 1, 1, 1, 0.6, 0); r.emit(0, x, H + 1, y, 0, 2, 0, 1.2, 0.3, 0.8, 0.3, 0.27, 0.25, 0.6, 0, 1); }
-      }
       if (z.k === 'krtek') {
         fx.bump(z.x, z.y, 0.35 + el * 0.18);
         r.disc(z.x, z.y, z.r, 2, 1.3, 0.5, 0.15, 0.9, 0.1, 0.16);
@@ -1076,24 +1089,26 @@ export class Scene {
       if (d.b) r.disc(x, z, d.w / 2 + 0.16, 3, c[0], c[1], c[2], sel ? 0.85 : 0.5, 0.075, 0.07);
       else r.disc(x, z, d.r * 1.22, 0, c[0], c[1], c[2], sel ? 1 : 0.55, Math.max(0.065, cam.dist * 0.0022), d.alt ? 0.08 : 0.07);
       if (d.alt && !d.b) r.beam(x, h - 0.2, z, x, r.sample(x, z), z, Math.max(0.03, cam.dist * 0.0009), 1, c[0] * 0.5, c[1] * 0.5, c[2] * 0.5, 0.35);
-      if (sel && V.sel.size === 1) { const g = Math.max(0, ...d.weapons.map(q => q.range), d.heal?.r ?? 0); if (g > 1 && !d.shield) r.disc(x, z, g, 2, 0.95, 0.9, 0.78, 0.42, 0.06, 0.1); }
+      if (sel && V.sel.size === 1 && !V.from) { const g = Math.max(0, ...d.weapons.map(q => q.range), d.heal?.r ?? 0); if (g > 1 && !d.shield) r.disc(x, z, g, 2, 0.95, 0.9, 0.78, 0.42, 0.06, 0.1); }
     } else if (d.alt && !d.b && cam.dist < 60) r.disc(x, z, d.r * 0.9, 1, -0.25, -0.25, -0.25, 0.001);
     const p = cam.project(x, h + d.tall * (d.b ? 1 : 1.05) + 0.25, z);
     if (p[2] < 0) return;
     const q = V.dpr, c = rgb(COLORS[w.players[e.owner].color].hex);
     if (icon > 0.02 && !d.wall) {
-      const m = cam.project(x, h + d.tall * 0.4, z), s = (d.giant ? 32 : d.b ? 13 + d.w * 2.6 : d.tier > 1 ? 20 : 16.5) * q;
+      const m = cam.project(x, h + d.tall * 0.4, z), s = (d.giant ? 32 : d.hero ? 30 : d.b ? 13 + d.w * 2.6 : d.tier > 1 ? 20 : 16.5) * q;
       r.sprite(m[0], m[1], s, s, 0, c[0], c[1], c[2], icon * (e.build < 1 ? 0.55 : 1) * (e.seen & (1 << V.team) || this.open ? 1 : 0.5), iconOf(d));
       if (sel) r.sprite(m[0], m[1], s * 1.16, s * 1.16, 0, 1, 0.96, 0.8, 0.0, iconOf(d));
     }
-    const f = e.hp / e.hpm, hurt = f < 0.985 || (e.gdm > 0 && e.gd < e.gdm * 0.97), show = V.bars === 2 || sel || hov || (V.bars === 1 && hurt && (w.tick - e.hit < 160 || f < 0.5 || cam.dist < 34));
+    const f = e.hp / e.hpm, hurt = f < 0.985 || (e.gdm > 0 && e.gd < e.gdm * 0.97), show = V.bars === 2 || sel || hov || !!d.hero || (V.bars === 1 && hurt && (w.tick - e.hit < 160 || f < 0.5 || cam.dist < 34));
     if (show && icon < 0.6 && !(d.wall && !sel && !hov) && e.build >= 1) {
-      const W = Math.max(18, Math.min(150, (d.b ? d.w * 0.72 : d.r * 1.75) * cam.scale / q)) * q, H = (d.giant ? 6 : 4) * q;
+      const W = Math.max(18, Math.min(150, (d.b ? d.w * 0.72 : d.r * 1.75) * cam.scale / q)) * q, H = (d.giant ? 6 : d.hero ? 5 : 4) * q;
       const k: [number, number, number] = f > 0.6 ? [0.48, 0.74, 0.3] : f > 0.3 ? [0.9, 0.68, 0.14] : [0.86, 0.2, 0.1];
       r.sprite(p[0], p[1], W, H, 1, k[0], k[1], k[2], 0.95, f);
       if (d.shield) r.sprite(p[0], p[1] + H, W, 3 * q, 1, 0.35, 0.7, 0.95, 0.9, e.shOff > 0 ? 0 : e.sh / e.shm);
       else if (e.gdm > 0) r.sprite(p[0], p[1] + H, W, (d.giant ? 5 : 3) * q, 1, 0.42, 0.78, 1, 0.95, e.gd / e.gdm);
-      if (e.rank && !foe) r.sprite(p[0] - W / 2 - 7 * q, p[1], 13 * q, 13 * q, 0, 0.98, 0.8, 0.3, 1, 34 + e.rank);
+      // His level as a row of studs.
+      if (d.hero) { const n = w.players[e.owner].lvl, g = 8 * q; for (let i = 0; i < n; i++) r.sprite(p[0] + (i - (n - 1) / 2) * g, p[1] - 7.5 * q, 6 * q, 5 * q, 1, 1, 0.78, 0.26, 1, 1); }
+      else if (e.rank && !foe) r.sprite(p[0] - W / 2 - 7 * q, p[1], 13 * q, 13 * q, 0, 0.98, 0.8, 0.3, 1, 34 + e.rank);
     }
     const mineP = e.build < 1 ? e.build : e.morph >= 0 ? e.morph : e.q.length && !foe ? e.prog : -1;
     if (mineP >= 0 && icon < 0.6 && (!foe || e.build < 1) && cam.dist < 70) r.sprite(p[0], p[1] + 6 * q, Math.max(18 * q, d.w * 0.6 * cam.scale), 4 * q, 1, 0.94, 0.55, 0.16, 0.9, mineP);

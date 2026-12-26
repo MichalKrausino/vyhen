@@ -1,4 +1,4 @@
-// Wording shared by several screens: short names for buttons, facts about machines, card icons.
+// Wording shared by several screens: short names for buttons, facts about machines, icons of skills.
 import { Arm, DMG_TABLE, Def, KEY, Nav, Tgt } from '../sim/defs.js';
 import { IconName, num } from './dom.js';
 
@@ -20,10 +20,13 @@ export const TABS: readonly { k: string; name: string; ic: IconName }[] = [
   { k: 'vyvoj', name: 'Vývoj', ic: 'strom' },
 ];
 
-export const CARD_IC: Record<string, IconName> = {
-  palba: 'cil', vysadek: 'raketa', emp: 'proud', opravy: 'oprava', druzice: 'oko', stit: 'drzet', nalet: 'letadlo',
+/** Icons of what commanders can do. */
+export const SKILL_IC: Readonly<Record<string, IconName>> = {
+  uder: 'buchar', vyhen: 'zar', pancire: 'drzet', rytmus: 'rychle', dilna: 'oprava', nalet: 'letadlo', tavba: 'zar',
+  skok: 'skok', snuska: 'vejce', past: 'vir', smecka: 'hejno', krev: 'srdce', hlad: 'kusadla', mracno: 'mracno',
+  prulet: 'skok', klenba: 'drzet', odrazy: 'stepy', zare: 'paprsek', ohnisko: 'cil', nova: 'hvezda', cas: 'cas',
+  hak: 'hak', vstavejte: 'lebka', mlha: 'duch', prevozne: 'kov', dech: 'rez', lod: 'lod', umrlcizvon: 'zvon',
 };
-export const CARD_SHORT: Record<string, string> = { palba: 'Přepad', vysadek: 'Výsadek', emp: 'Puls', opravy: 'Opravy', druzice: 'Družice', stit: 'Štít', nalet: 'Nálet' };
 
 /** Damage per second against each armour class. */
 export function dps(d: Def): number[] {

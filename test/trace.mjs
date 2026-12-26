@@ -5,7 +5,7 @@ import { learned, novice } from './novice_lib.mjs';
 const arg = (k, d) => { const a = process.argv.find(a => a.startsWith(k + '=')); return a ? a.split('=')[1] : d; };
 const diff = +arg('diff', 1), seed = +arg('seed', 11), g = Math.round((seed - 11) / 13), who = arg('who', 'novice') === 'learned' ? learned : novice, think = +arg('think', who === learned ? 3 : 7), min = +arg('min', 12);
 const map = { size: 144, slots: 2, seed, biome: g % 8, liquid: .4, relief: .5, ore: 1, shape: g % 6 };
-const w = new World({ map, mode: 'bitva', metal: 900, cap: 450, fog: true, diff, events: true, slots: [{ kind: 'human', team: 0, name: '', color: 0, diff: 1, style: 0, spawn: 0 }, { kind: 'ai', team: 1, name: '', color: 1, diff, style: g % 4, spawn: 1 }] });
+const w = new World({ map, mode: 'bitva', metal: 900, cap: 450, fog: true, diff, events: true, slots: [{ kind: 'human', team: 0, name: '', color: 0, diff: 1, style: 0, spawn: 0, race: +arg('race', 0) }, { kind: 'ai', team: 1, name: '', color: 1, diff, style: g % 4, spawn: 1, race: +arg('foe', 0) }] });
 let s = seed * 7919 % 233280; const st = { r: () => (s = (s * 9301 + 49297) % 233280) / 233280, next: 11 * 60, n: 0 }, p = w.players[0];
 const sum = o => { const c = {}; let v = 0; for (const e of w.ents) if (e.owner === o && !e.def.b) { c[e.def.key] = (c[e.def.key] ?? 0) + 1; if (!e.def.bp) v += e.def.cost; } return v + ' ' + Object.entries(c).map(([k, n]) => k + n).join(' '); };
 const bld = o => { const c = {}; for (const e of w.ents) if (e.owner === o && e.def.b && e.build >= 1) c[e.def.key] = (c[e.def.key] ?? 0) + 1; return Object.entries(c).map(([k, n]) => k + n).join(' '); };

@@ -1,9 +1,8 @@
-// Command level: every promotion offers three powers to choose from. Lasting bonuses belong to the tree of development.
-import { atan2, cos, dist, sin } from '../core/math.js';
-import { KEY, Nav, Proj, Dmg, TPS } from './defs.js';
+// What makes the machines of one player better than others, and areas where something happens for a while.
+import { cos, sin } from '../core/math.js';
+import { KEY, Proj, Dmg } from './defs.js';
 import type { Shot } from './combat.js';
-import { RACES } from './tree.js';
-import { EK, Player, World } from './world.js';
+import type { World } from './world.js';
 
 export interface Mods {
   /** Damage per damage type. */
@@ -27,62 +26,25 @@ export interface Mods {
   guard: number; guardB: number; flow: number; lag: number; hop: boolean; pause: number; chips: number; ripe: number;
   /** The Rust: how fast rust eats, strength of the raised and how long they last, speed of raising, speed of trucks and of packing. */
   rot: number; wake: number; stay: number; bell: number; haul: number;
+  /** The commander: strength, damage, power of his skills, how long they rest, how fast he learns, how long he stays away. */
+  heroHp: number; heroDmg: number; heroK: number; heroCd: number; heroXp: number; heroBack: number;
 }
 export const baseMods = (): Mods => ({
   dmg: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], rate: 1, hpV: 1, hpB: 1, hpA: 1, hpG: 1, hpN: 1, spd: 1, spdA: 1, dmgA: 1, ore: 1, build: 1, prod: 1,
   power: 1, shield: 1, rT: 1, rA: 1, loot: 0, scrap: 1, costG: 1, costT: 1, volt: 1, eye: 1, vets: false, regen: false, glut: 1, wax: 1, reach: 1, pool: 1, hide: false,
   guard: 1, guardB: 1, flow: 1, lag: 1, hop: false, pause: 1, chips: 0, ripe: 1, rot: 1, wake: 1, stay: 1, bell: 1, haul: 1,
+  heroHp: 1, heroDmg: 1, heroK: 1, heroCd: 1, heroXp: 1, heroBack: 1,
 });
 
-export interface Card { id: number; key: string; name: string; desc: string; cd: number; r: number }
-export const CARDS: readonly Card[] = [
-  { key: 'palba', name: 'Dělostřelecký přepad', desc: 'Šest vteřin granátů na označené místo.', cd: 110, r: 5.5 },
-  { key: 'vysadek', name: 'Výsadek', desc: 'Z oběžné dráhy dopadne četa strojů. Pozdější úrovně posílají těžší stroje.', cd: 170, r: 4 },
-  { key: 'emp', name: 'Elektromagnetický puls', desc: 'Na osm vteřin vypne nepřátelské stroje i věže a oslabí štíty.', cd: 140, r: 6.5 },
-  { key: 'opravy', name: 'Opravný roj', desc: 'Během deseti vteřin opraví vše v kruhu skoro o polovinu.', cd: 95, r: 7 },
-  { key: 'druzice', name: 'Průzkumná družice', desc: 'Na dvacet vteřin odhalí velkou oblast.', cd: 45, r: 16 },
-  { key: 'stit', name: 'Nouzový štít', desc: 'Rozprostře kopuli, která osmnáct vteřin drží palbu.', cd: 130, r: 6 },
-  { key: 'nalet', name: 'Kobercový nálet', desc: 'Bombardéry vysypou pás bomb směrem od tvé základny.', cd: 150, r: 3 },
-].map((c, i) => ({ ...c, id: i }));
-export const CARD: Readonly<Record<string, number>> = Object.fromEntries(CARDS.map(c => [c.key, c.id]));
-
-/** Command points needed for each promotion (metal value of destroyed enemies). */
-export const LEVELS: readonly number[] = [1800, 7000, 20000, 48000];
-
-export function offerCards(w: World, p: Player): void {
-  const free = CARDS.filter(c => !p.cards.includes(c.id)), out: number[] = [];
-  while (out.length < 3 && free.length) out.push(free.splice(w.rng.int(free.length), 1)[0].id);
-  p.offer = out;
-}
-
 export interface Zone {
-  k: 'palba' | 'vysadek' | 'emp' | 'opravy' | 'druzice' | 'stit' | 'nalet' | 'krtek' | 'mrak' | 'zatmeni' | 'soud';
+  k: 'opravy' | 'stit' | 'nalet' | 'krtek' | 'mrak' | 'zatmeni' | 'soud' | 'tavba' | 'past' | 'nova' | 'mlha' | 'lod';
   x: number; y: number; r: number;
   t: number; t0: number;
   owner: number; team: number;
   hp: number;
   a: number;
+  /** Strength against the usual one. */
   n: number;
-}
-
-export function usePower(w: World, p: Player, card: number, x: number, y: number): void {
-  const i = p.cards.indexOf(card), c = CARDS[card];
-  if (i < 0 || !c.cd || p.cd[i] > 0) return;
-  if (c.key === 'vysadek' && !w.nav.nearest(x, y, Nav.Ground, p.team, 4)) return;
-  p.cd[i] = c.cd * TPS;
-  const sec: Record<string, number> = { palba: 6, vysadek: 2.6, emp: 1.2, opravy: 10, druzice: 20, stit: 18, nalet: 2.4 };
-  const t = Math.round(sec[c.key] * TPS);
-  const z: Zone = { k: c.key as Zone['k'], x, y, r: c.r, t, t0: t, owner: p.id, team: p.team, hp: 5200, a: atan2(y - p.sy, x - p.sx), n: p.lvl };
-  w.zones.push(z);
-  w.emit(EK.Power, x, y, w.nav.height(x, y), card, z.a, 0, p.id, c.r);
-  if (c.key === 'emp') {
-    for (const e of w.around(x, y, c.r + 3)) {
-      if (e.team === p.team || w.edge(e, x, y) > c.r) continue;
-      e.emp = (e.def.giant ? 4 : 8) * TPS;
-      e.sh *= 0.35;
-      e.gd = 0;
-    }
-  }
 }
 
 function drop(w: World, z: Zone, x: number, y: number, high: number, T: number, dmg: number, splash: number, k: Proj): void {
@@ -97,32 +59,20 @@ function drop(w: World, z: Zone, x: number, y: number, high: number, T: number, 
 }
 
 export function powersTick(w: World): void {
-  for (const p of w.players) for (let i = 0; i < p.cd.length; i++) if (p.cd[i] > 0) p.cd[i]--;
   let n = 0;
   for (const z of w.zones) {
     z.t--;
     const el = z.t0 - z.t;
-    if (z.k === 'palba' && el > 20 && el % 4 === 0) {
-      const a = w.rng.next() * 6.283, r = Math.sqrt(w.rng.next()) * z.r;
-      drop(w, z, z.x + cos(a) * r, z.y + sin(a) * r, 20, 15, 165, 2.0, Proj.Arty);
-    } else if (z.k === 'nalet' && el > 14 && el % 2 === 0) {
+    if (z.k === 'nalet' && el > 14 && el % 2 === 0) {
       const f = ((el - 14) / (z.t0 - 14)) * 2 - 1, s = (w.rng.next() - 0.5) * 2.6;
-      drop(w, z, z.x + cos(z.a) * f * 8.5 - sin(z.a) * s, z.y + sin(z.a) * f * 8.5 + cos(z.a) * s, 5, 11, 210, 2.2, Proj.Bomb);
+      drop(w, z, z.x + cos(z.a) * f * 8.5 - sin(z.a) * s, z.y + sin(z.a) * f * 8.5 + cos(z.a) * s, 5, 11, 190 * z.n, 2.2, Proj.Bomb);
     } else if (z.k === 'opravy' && z.t % 5 === 0) {
-      for (const e of w.around(z.x, z.y, z.r + 2.5)) if (e.team === z.team && e.build >= 1 && w.edge(e, z.x, z.y) <= z.r) { e.hp = Math.min(e.hpm, e.hp + (e.hpm * 0.45) / 40); e.gd = Math.min(e.gdm, e.gd + e.gdm / 40); }
-    } else if (z.k === 'vysadek' && z.t === 0) {
-      const list = RACES[w.players[z.owner].race].drop[z.n >= 4 ? 2 : z.n >= 3 ? 1 : 0];
-      list.forEach((k, i) => {
-        const a = (i / list.length) * 6.283, q = w.nav.nearest(z.x + cos(a) * 2.2, z.y + sin(a) * 2.2, KEY[k].nav, z.team, 6);
-        if (!q) return;
-        const e = w.spawn(KEY[k], z.owner, q.x, q.y, z.a);
-        w.emit(EK.Hot, e.x, e.y, e.z, 1, 0, e.id, z.owner);
-        for (const o of w.around(e.x, e.y, 1.6)) if (o.team !== z.team && !o.def.b) w.hurt(o, 160, Dmg.HE, null, z.owner);
-      });
+      for (const e of w.around(z.x, z.y, z.r + 2.5)) if (e.team === z.team && e.build >= 1 && !e.ebb && w.edge(e, z.x, z.y) <= z.r) {
+        const k = (0.4 * z.n * (e.def.giant ? 0.4 : 1)) / (z.t0 / 5);
+        e.hp = Math.min(e.hpm, e.hp + e.hpm * k); e.gd = Math.min(e.gdm, e.gd + e.gdm * k);
+      }
     }
     if (z.t > 0) w.zones[n++] = z;
   }
   w.zones.length = n;
 }
-
-export const inRange = dist;

@@ -20,7 +20,7 @@ import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h, icon, num } from './ui/dom.js';
 import { Portraits } from './ui/portraits.js';
 import { overlay } from './ui/over.js';
-import { Screens, Shell, cardPick, endPanel, help, news, restep, settings } from './ui/screens.js';
+import { Screens, Shell, skillPick, endPanel, help, news, restep, settings } from './ui/screens.js';
 import { mine, next, pathPick, treePanel } from './ui/tree.js';
 import { PATH, Path, maskOf } from './sim/tree.js';
 import { DIFFS } from './ui/texts.js';
@@ -84,7 +84,7 @@ class App implements Shell {
   }
   /** Once after a big update, for those who have played before. */
   private news(): void {
-    const k = 'vyhen.novinky', now = '6', before = store.get('vyhen.nastaveni') !== null;
+    const k = 'vyhen.novinky', now = '7', before = store.get('vyhen.nastaveni') !== null;
     if (store.get(k) === now) return;
     store.set(k, now);
     if (before) this.show(news(this.stale, () => { this.click(); this.closePanel(); }));
@@ -349,11 +349,12 @@ class App implements Shell {
   }
   pick(): void {
     const m = this.match;
-    if (!m || !m.s.p.offer.length) return;
+    const slot = m ? m.ctl.asks() : -1;
+    if (!m || slot < 0) return;
     const stop = S.autopause && m.s.src.solo;
     if (stop) m.s.paused = true;
     const end = (): void => { if (stop) m.s.paused = false; this.closePanel(); };
-    this.show(cardPick(m.s.p.offer, m.s.p.pick, id => { m.s.send([C.Card, id]); this.snd.ui('stavba'); end(); }, () => { this.click(); end(); }));
+    this.show(skillPick(this.P, m.s.p.race, m.s.p.color, slot, i => { m.s.send([C.Card, i]); this.snd.ui('stavba'); end(); }, () => { this.click(); end(); }));
   }
   /** Choice of a direction of development. */
   path(): void {

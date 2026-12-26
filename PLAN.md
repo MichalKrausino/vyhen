@@ -67,7 +67,7 @@ Rozhodl v dotaznících: hlavní směr + v půlce bitvy druhý do poloviny strom
 - Vyvíjí se jedna věc naráz, stojí kov a čas. Zrychluje kancelář (+50 %) a držená laboratoř na mapě (+35 %).
 - Stupeň základny = 1 + hotové stupně hlavního směru. Doly a továrny se s ním přestavují samy a zdarma (dul→dul2 na 3, dul3 na 5; dilna→strojirna na 2, zbrojovka na 4 …), výroba při tom běží.
 - Společný základ Huti: Cvrček, Kladivo, Dikobraz, Mravenec; stavby po stupních. V nabídkách je vidět jen odemčené.
-- Vývoj výzkumů v kanceláři (TECHS) zrušen, jejich bonusy jsou ve stromu. Hodnosti a posily (karty) zůstávají.
+- Vývoj výzkumů v kanceláři (TECHS) zrušen, jejich bonusy jsou ve stromu. Hodnosti a posily (karty) nahradili ve verzi 7 velitelé.
 - Rasy: každá má vlastní HQ, stavitele, důl, energii, továrnu, směry a evoluci staveb (tabulka RACES); kód se ptá na role, ne na klíče.
 ## Dění na mapě (sim/events.ts), vypínatelné v nastavení bitvy
 - Zásilka: od 3:30 každé 2,5–3,5 min; 15 s předem značka; kov / stroj i z cizího směru / náskok ve vývoji.
@@ -99,6 +99,18 @@ Rozhodl v dotaznících: hlavní směr + v půlce bitvy druhý do poloviny strom
 - UI: záložka Vývoj + celý strom + výběr směru v `src/ui/tree.ts` (karta `pk`, `pathPick`, `treePanel`), otevírání směrů mezi bitvami `S.dirs`/`S.fresh` (App.over, App.start), arzenál „Směry“, průvodce má kroky Zvol směr a Vyvíjej dál.
 - Dění na mapě kreslí `src/render/happen.ts` (modely laborator, bedna, padak, meteorit; bouře = `STORM_FS` + `Renderer.gloom/haze`), zvuky hrom, svist, radio, jadro, vitr.
 - Žár: od 20. minuty `World.heat` zesiluje poškození staveb o 1/8 za minutu, takže bitva vždycky skončí. Lehčí soupeři navíc po čase ztrácejí dech (`SKILL.tire`).
-- Povýšení dává už jen schopnosti na tlačítku (7 karet, 4 povýšení), trvalé bonusy jsou ve stromu.
+- Povýšení a posily na tlačítku nahradili ve verzi 7 velitelé, trvalé bonusy jsou ve stromu.
 - Měření: `test/liga.mjs` (směr proti směru, `log=3` ukáže složení armád), `test/novice.mjs`, obrazovky `test/vyvoj.mjs`, `deni.mjs`, `smery.mjs`, `labs_ok.mjs`, WebKit `STEPS=./wk_vyvoj.mjs node test/wk.mjs 1000 1000`.
 - Dlouhá měření pouštět z kopie: `sh tools/snap.sh jmeno`, pak `/tmp/snap-jmeno/test/…`.
+
+# Verze 7 (26. 12. 2026 večer) – velitelé
+Michal řekl „Pokračuj ve vývoji“ a v dotazníku vybral dvě věci: velitele a dobývání planety. Velitel má být silný, ale rozhoduje armáda.
+- Každý hráč má jednoho velitele své rasy od začátku bitvy: Hutmistr (kráčí, buchar a pec), Mravkolev (skáče, kusadla), Světlonoš (levituje, paprsek, štít), Převozník (loď, létající lebky, kosa). Stroje `sim/herodefs.ts`, schopnosti a pravidla `sim/heroes.ts`.
+- Úrovně 1–6 za hodnotu zničených nepřátel (`LEVELS`, 1500 až 92000 kovu, zhruba 3., 5., 8., 11. a 16. minuta). Když je u boje blíž než 16 polí, učí se za 125 %, jinak za 75 %. Každá úroveň +34 % výdrže a +24 % síly, na 4. a 6. zesílí schopnosti (`might`).
+- Místa pro schopnosti: 0 od začátku, 1 na 2. úrovni, 2 (aura) na 3., 3 (nejsilnější) na 5.; vybírá se buď, anebo ze dvou (`asks`, `C.Card [0|1]`).
+- `C.Power [místo, x*8, y*8]`, `C.Auto [místo, 0|1]` = používá ji sám (`consider` – stejná úvaha jako u počítače). Místo 0 má hráč na začátku na automatice.
+- Když padne, vrátí se za 22 + 7 × úroveň vteřin před hlavní stavbu. Nezabírá místo v armádě a nenechá vrak.
+- Dočasné účinky na strojích jsou tikety do kdy platí: `firm` (odolnost), `brisk` (palba), `swift` (běh), `fierce` (síla), `leech` (hojení z ran), `rage`, `veil` (mlha), `mire` (brodí se). Co leží na zemi, je `Zone` (tavba, past, nova, mlha, lod).
+- Vzhled: `render/heroes.ts` (modely, i loď mrtvých a polní výheň), `render/feats.ts` (efekty schopností, kruh pod velitelem, příchod, pád, úroveň); disk 9 = láva, 10 = trychtýř. Velitel s úrovní roste (`Vis.k`). Zvuky `CAST`, `LAND` v `audio/sound.ts`.
+- Ovládání: obrázek velitele v rohu (vybere, podruhé ukáže), pod ním schopnosti (klepnout a ukázat, nebo přetáhnout z tlačítka na místo; podržet = nechat na něm), pás nad rozkazy vysvětluje, co umí. Mac: Tab, X, C, D.
+- Zkoušky: `test/hrdina.mjs a= b= games=` (kdy přijdou úrovně, pády, podíl na zkáze), `test/umeni.mjs SKILLS=` (obrázky schopností), `test/velitel.mjs` (obrazovky), `test/postavy.mjs KEYS=` (modely dokola).

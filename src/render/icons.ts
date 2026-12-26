@@ -48,6 +48,7 @@ const SH: [(g: G) => void, ((g: G) => void)?][] = [
   /* 37 rank 3     */ [g => poly(g, [32, 4, 40, 23, 60, 24, 44, 37, 50, 57, 32, 45, 14, 57, 20, 37, 4, 24, 24, 23])],
   /* 38 vent       */ [g => { g.beginPath(); for (const x of [14, 28, 42]) { g.rect(x, 14, 8, 36); } }],
   /* 39 node       */ [g => poly(g, [32, 10, 51, 21, 51, 43, 32, 54, 13, 43, 13, 21]), g => circ(g, 32, 32, 7)],
+  /* 40 commander  */ [g => poly(g, [4, 16, 19, 30, 32, 6, 45, 30, 60, 16, 54, 54, 10, 54]), g => rect(g, 17, 41, 30, 5)],
 ];
 
 export function drawIcons(): HTMLCanvasElement {
@@ -78,6 +79,7 @@ export function drawIcons(): HTMLCanvasElement {
 }
 
 const KEYI: Record<string, number> = {
+  hutmistr: 40, mravkolev: 40, svetlonos: 40, prevoznik: 40, odraz: 9,
   mravenec: 5, bagr: 5, svarec: 6, stitonos: 26, cvrcek: 2, kladivo: 0, dikobraz: 3, hmozdir: 4, rejnok: 8, kovadlina: 1, salamandr: 7, perlik: 4, prubojnik: 1,
   blecha: 2, petarda: 34, rosomak: 0, kobra: 1, namraza: 7, jezek: 6, kudlanka: 9, ul: 4, buldok: 1, lisaj: 12, cmelak: 10, uhor: 14, mina: 34, moucha: 11,
   ostnac: 3, golem: 9, pavouk: 9, hrom: 4, vazka: 10, sokol: 11, krkavec: 12, srsen: 10, sup: 12, stika: 13, jeseter: 14, sumec: 14,

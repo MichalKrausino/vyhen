@@ -1,7 +1,7 @@
 // Everything outside a match: title, match set-up, arsenal, settings, help. Plus the panels shown over a match.
 import { COLORS, css } from '../render/looks.js';
 import { DEFS, Def, KEY, TPS } from '../sim/defs.js';
-import { CARDS } from '../sim/doctrine.js';
+import { HEROES, OPENS, SKILLS, Skill } from '../sim/heroes.js';
 import { STYLES } from '../sim/ai.js';
 import { BIOMES, BIOME_NAMES, MapCfg, SHAPES, makeMap } from '../sim/map.js';
 import type { MatchCfg, SlotCfg } from '../sim/world.js';
@@ -11,7 +11,7 @@ import { group, seg, slider, toggle } from './forms.js';
 import { overlay } from './over.js';
 import { paintMap } from './minimap.js';
 import { S, save } from './settings.js';
-import { ARMOR, ARMS, CARD_IC, DIFFS, SURV, dps, extras, moves, reach, short, versus } from './texts.js';
+import { ARMOR, ARMS, DIFFS, SKILL_IC, SURV, dps, extras, moves, reach, short, versus } from './texts.js';
 import type { Stage } from './stage.js';
 import { PATH_IC, mine, order, pathInfo } from './tree.js';
 import { PERKS, Path, RACES } from '../sim/tree.js';
@@ -191,11 +191,11 @@ export class Screens {
   private arsenal(): void {
     const sh = this.sh;
     let cat = 0, race = raceOk(S.race), cats: [string, (d: Def) => boolean][] = [];
-    const shown = (d: Def): boolean => d.race === race && (d.tab !== '' || (!d.b && !d.wild));
+    const shown = (d: Def): boolean => d.race === race && !d.hero && d.key !== 'odraz' && (d.tab !== '' || (!d.b && !d.wild));
     const all = (): [string, (d: Def) => boolean][] => ([
-      ['Směry', () => false], ['Pozemní', d => !d.b && !d.giant && !d.alt && d.nav !== 2], [race ? 'Létající' : 'Letadla', d => !d.b && !d.giant && d.alt > 0], ['Lodě', d => !d.b && !d.giant && d.nav === 2], ['Kolosy', d => d.giant],
+      ['Směry', () => false], ['Velitel', () => false], ['Pozemní', d => !d.b && !d.giant && !d.alt && d.nav !== 2], [race ? 'Létající' : 'Letadla', d => !d.b && !d.giant && d.alt > 0], ['Lodě', d => !d.b && !d.giant && d.nav === 2], ['Kolosy', d => d.giant],
       ['Základna', d => d.b && (d.tab === 'eko' || d.tab === 'vyroba') && !d.sup], ['Obrana', d => d.b && d.tab === 'obrana'], ['Superzbraně', d => d.b && !!d.sup],
-    ] as [string, (d: Def) => boolean][]).filter((c, i) => !i || DEFS.some(d => shown(d) && c[1](d)));
+    ] as [string, (d: Def) => boolean][]).filter((c, i) => i < 2 || DEFS.some(d => shown(d) && c[1](d)));
     const list = h('div', 'a-list'), tabs = h('div', 'a-tabs'), info = h('section', 'a-info'), hd = h('header', 'a-head', btn('back', () => { sh.click(); this.open('titul'); }, icon('zpet'), h('span', '', 'Zpět')), h('h2', '', 'Arzenál'));
     const who = h('div', 'a-rasy', ...RACES.map(r => btn('', () => { sh.click(); race = r.id; fill(); }, h('span', '', r.name))));
     who.setAttribute('role', 'tablist');
@@ -227,6 +227,16 @@ export class Screens {
       if (v.good.length && D.filter(x => x > 0).length > 1) info.append(h('p', 'txt t-ok', 'Silný proti ' + v.good.join(', ') + '.'));
       this.layout();
     };
+    /** What the commander can learn. */
+    const pickSkill = (k: Skill, slot: number): void => {
+      sh.stage.inspect(KEY[HEROES[race].key], S.color);
+      for (const b of list.children) { const on = (b as HTMLElement).dataset.k === 'um-' + k.key; flag(b, 'on', on); b.setAttribute('aria-current', String(on)); }
+      const row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b)), two = HEROES[race].can[slot].map(q => SKILLS[q]).find(q => q !== k), g = h('div', 't-g', row('Kdy', slot ? 'od ' + OPENS[slot] + '. úrovně' : 'od začátku'));
+      if (k.how === 'aura') g.append(row('Působí', 'pořád'), row('Dosah', num1(k.r))); else { g.append(row('Dobíjí se', k.cd + ' s')); if (k.range) g.append(row('Dosah', num1(k.range))); g.append(row('Kolem dokola', num1(k.r))); }
+      info.replaceChildren(h('h3', '', k.name), h('p', 'role', k.how === 'aura' ? 'Co z něj má armáda' : slot === 3 ? 'Nejsilnější schopnost' : 'Schopnost velitele'), h('p', 'txt', k.desc), g);
+      if (two) info.append(h('p', 'txt', 'Buď tahle, anebo ' + two.name + '. Obě najednou mít nemůže.'));
+      this.layout();
+    };
     const show = (i: number, d?: Def): void => {
       cat = i;
       [...tabs.children].forEach((b, j) => { flag(b, 'on', j === cat); b.setAttribute('aria-selected', String(j === cat)); });
@@ -234,6 +244,14 @@ export class Screens {
         const a = order(race), have = mine(race, S.dirs);
         list.replaceChildren(...a.map(q => { const b = btn('a-it', () => { sh.click(); pickPath(q); }, h('b', '', q.name), h('span', '', have.includes(q) ? q.motto : 'Zatím zamčený')); b.dataset.k = 'smer-' + q.key; return b; }));
         pickPath(a[0]);
+        return;
+      }
+      if (i === 1) {
+        const hd = KEY[HEROES[race].key], l: HTMLButtonElement[] = [btn('a-it', () => { sh.click(); pick(hd); }, h('b', '', hd.name), h('span', '', hd.role))];
+        l[0].dataset.k = hd.key;
+        HEROES[race].can.forEach((c, slot) => c.forEach(id => { const k = SKILLS[id], b = btn('a-it', () => { sh.click(); pickSkill(k, slot); }, h('b', '', k.name), h('span', '', slot ? 'Od ' + OPENS[slot] + '. úrovně' : 'Umí od začátku')); b.dataset.k = 'um-' + k.key; l.push(b); }));
+        list.replaceChildren(...l);
+        pick(hd);
         return;
       }
       const some = DEFS.filter(q => shown(q) && cats[i][1](q));
@@ -349,7 +367,7 @@ export function settings(sh: Pick<Shell, 'apply' | 'click' | 'test'>, inGame = f
       !touch && seg('Pravé tlačítko na zem', [{ v: 'presun', name: 'Přesun' }, { v: 'postup', name: 'Postup' }] as const, () => S.right, set(v => { S.right = v; }), v => v === 'presun' ? 'Stroje jen jedou. Bojovat je pošleš klávesou A.' : 'Stroje cestou bojují.'),
       !touch && seg('Kolečko a dva prsty', [{ v: 'auto', name: 'Automaticky' }, { v: 'posun', name: 'Posouvá' }, { v: 'zoom', name: 'Přibližuje' }] as const, () => S.wheel, set(v => { S.wheel = v; }), v => v === 'auto' ? 'Trackpad posouvá, kolečko myši přibližuje.' : v === 'posun' ? 'Přiblížíš sevřením prstů.' : 'Mapu posuneš šipkami nebo pravým tlačítkem.'),
       !touch && toggle('Posun u okraje', 'Mapa jede, když najedeš kurzorem na kraj.', () => S.edge, set(v => { S.edge = v; })),
-      toggle('Pauza při rozhodování', 'Hra pro jednoho počká, než vybereš směr nebo posilu.', () => S.autopause, set(v => { S.autopause = v; }))),
+      toggle('Pauza při rozhodování', 'Hra pro jednoho počká, než vybereš směr nebo schopnost velitele.', () => S.autopause, set(v => { S.autopause = v; }))),
   );
 }
 
@@ -358,12 +376,13 @@ export function help(): HTMLElement {
   const touch = matchMedia('(pointer:coarse)').matches;
   const T = group('Dotykem', t([['Jeden prst', 'Posouvá mapu'], ['Dva prsty', 'Přiblíží nebo oddálí, až do velitelského pohledu s ikonami'], ['Podržet a táhnout', 'Vybere stroje, přes které přejedeš nebo které zakroužkuješ'], ['Tlačítko Vybrat', 'Jeden prst teď vybírá a každý tah přidává další stroje. Klepnutím na zem je pošleš'], ['Klepnutí na stroj', 'Vybere ho. Podruhé všechny stejné na obrazovce, potřetí na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Klepnutí na zem', 'Pošle tam vybrané stroje, cestou bojují'], ['Dvojité klepnutí na zem', 'Rychlý přesun bez boje'], ['Klepnutí na nepřítele', 'Zaútočí na něj'], ['Podržet tlačítko stavby', 'Ukáže, co umí a proti čemu je dobrá']]));
   const M = group('Na počítači', t([['Levé tlačítko', 'Vybere, tažením vybere rámečkem. S Alt z výběru ubírá'], ['Dvojklik na stroj', 'Vybere všechny stejné na obrazovce, trojklik na celé mapě'], ['Obrázky strojů nad panelem', 'Nechají ve skupině jen druhy, které chceš'], ['Pravé tlačítko', 'Přesun, na nepříteli útok, na poškozené stavbě oprava'], ['Dva prsty na trackpadu', 'Posouvají mapu, sevřením přiblíží'], ['Shift', 'Přidá k výběru, řetězí rozkazy a staví víc kusů'], ['A, M', 'Postup s bojem, přesun'], ['S, H, P, G', 'Stát, držet pozici, hlídka, doprovod'], ['B, V, N', 'Stavby po záložkách, výroba strojů, strom vývoje'], ['Q až L', 'Karty ve spodním panelu zleva'], ['F', 'Další nečinný stavitel, u Rzi všechny Hyeny'], ['Cmd + A', 'Celá armáda'], ['Shift + 1 až 9', 'Uloží skupinu, číslo ji vyvolá'], ['Mezerník', 'Skočí na poslední hlášení'], ['Esc', 'Zruší, nebo otevře nabídku']]));
-  const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Stroje bez rozkazu jedou bránit základnu samy a pak se vrátí. Mají-li zůstat stát, dej jim rozkaz Držet.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i tavírny.'), h('li', '', 'Za zničené stroje rosteš v hodnosti a vybíráš si posily.')));
+  const R = group('Co se vyplatí vědět', h('ul', 'tips', h('li', '', 'Stavitele nemusíš hledat. Když žádného nevybereš, stavbu vezme nejbližší volný.'), h('li', '', 'Stroje bez rozkazu jedou bránit základnu samy a pak se vrátí. Mají-li zůstat stát, dej jim rozkaz Držet.'), h('li', '', 'Z vyvýšeniny vidíš dál a kdo stojí dole, nahoru nevidí. Radar a letadla ano.'), h('li', '', 'Vraky jsou kov. Stavitelé je sbírají, Svarog je rovnou polyká.'), h('li', '', 'Když dojde elektřina, zpomalí výroba, štíty i tavírny.')));
   const V = group('Vývoj', h('ul', 'tips', h('li', '', 'Až bude stát první Dílna, vybereš si hlavní směr ze tří. Po jeho druhém stupni si přibereš ještě jeden.'), h('li', '', 'Každý stupeň nabídne dvojici a vyvineš jedno z ní. Rozdělaný vývoj jde zrušit a kov se vrátí.'), h('li', '', 'S hlavním směrem roste i základna: přibývají stavby a doly s továrnami se přestaví samy.'), h('li', '', 'Vývoj zrychlí Konstrukční kancelář o polovinu a každá laboratoř na mapě o 35 %. Laboratoř je tvoje, když u ní osm vteřin stojí jen tvoje stroje.'), h('li', '', 'Zásilku z oběžné dráhy sebere první stroj, který k ní dojede.'), h('li', '', 'Od dvacáté minuty stavby pomalu slábnou, takže bitva vždycky skončí.')));
+  const H = group('Velitel', h('ul', 'tips', h('li', '', touch ? 'Jeho obrázek je vpravo nahoře. Klepnutím ho vybereš, druhým tě obraz vezme k němu.' : 'Jeho obrázek je vpravo nahoře. Kliknutím nebo klávesou Tab ho vybereš, podruhé tě obraz vezme k němu.'), h('li', '', 'Sílí s každým nepřítelem, který padne. Když je u toho, učí se o dost rychleji.'), h('li', '', 'Na 2., 3. a 5. úrovni mu vybereš jednu ze dvou schopností. Na 4. a 6. zesílí všechny.'), h('li', '', touch ? 'Schopnosti máš pod jeho obrázkem. Když potřebují místo, klepni pak na mapu, nebo na něj z tlačítka rovnou přetáhni prst.' : 'Schopnosti máš pod jeho obrázkem a na klávesách X, C a D. Když potřebují místo, klikni pak na mapu.'), h('li', '', touch ? 'Podržením tlačítka mu schopnost svěříš a používá ji sám. Stejně ji zase vezmeš zpátky.' : 'Pravým tlačítkem myši mu schopnost svěříš a používá ji sám. Stejně ji zase vezmeš zpátky.'), h('li', '', 'Když padne, za chvíli se vrátí k tvé hlavní stavbě i se vším, co umí.')));
   const J = group('Roj', h('ul', 'tips', h('li', '', 'Staví jen na vosku. Vosk šíří Hnízdo a Voskovky; sosák postavíš na žíle kdekoli a rozlije si kolem sebe vlastní.'), h('li', '', 'Dělnice stavbu jen zasadí a jde dál. Rostoucí stavba nic nevydrží, tak ji nesázej na ránu.'), h('li', '', 'Na vlastním vosku se hojí a běhá rychleji. Bojuj radši doma.'), h('li', '', 'Kdo umí žrát, najde si vraky sám. Kov z nich jde rovnou tobě.')));
   const X = group('Krystaly', h('ul', 'tips', h('li', '', 'Nemají stavitele. Vybereš stavbu, ukážeš místo ve světle a ona tam vyroste sama.'), h('li', '', 'Světlo šíří Zřídlo a Obelisky. Obelisk sešleš kamkoli, kam zrovna vidíš, třeba i za frontu.'), h('li', '', 'Když Obelisk padne, všechno v jeho světle zhasne. Hlídej si je a u soupeře na ně miř.'), h('li', '', 'Nové stroje se zhmotní u Obelisku, který je nejblíž srazu.'), h('li', '', 'Štít rozptýlí část kulek a po pěti vteřinách bez zásahu se začne dobíjet. Vyplatí se stroje na chvíli stáhnout. Stavby se ve světle samy i zacelí.')));
   const Z = group('Rez', h('ul', 'tips', h('li', '', 'Nestaví, vozí. Vybereš stavbu, ukážeš místo a z Vrakoviště s ní vyjede tahač. Cestou ho může někdo zničit, tak ho neposílej kolem nepřítele.'), h('li', '', 'Hotovou stavbu vyber a dej Přestěhovat. Složí se, odjede a jinde se zase rozloží. Nic to nestojí.'), h('li', '', 'Pohřebák postaví vraky kolem sebe zpátky na kola, i nepřátelské. Mají necelou polovinu síly a za tři čtvrtě minuty se rozpadnou, proto ho drž hned za armádou.'), h('li', '', 'Tlačítko Hyeny vybere všechny sběrače. Pošli je po bitvě mezi vraky, zbytek udělají samy.'), h('li', '', 'Hraješ-li proti Rzi, rozebírej vraky dřív než ona. Jinak ti vlastní stroje vstanou za zády.')));
-  return h('div', 'cols', ...(touch ? [T, V, R, J, X, Z, M] : [M, V, R, J, X, Z, T]));
+  return h('div', 'cols', ...(touch ? [T, H, V, R, J, X, Z, M] : [M, H, V, R, J, X, Z, T]));
 }
 
 /* ───────────── Panels over a match ───────────── */
@@ -375,21 +394,23 @@ export function news(stale: boolean, close: () => void): HTMLElement {
   const touch = matchMedia('(pointer:coarse)').matches;
   if (!touch) go.dataset.first = '1';
   return overlay('b-news', 'Nová verze hry', h('ul', 'tips',
-    li('Nová rasa Rez.', 'Vraky, které zase vstaly. Co na bojišti padne, to její Pohřebák postaví na kola a pošle zpátky, klidně i tvoje vlastní stroje.'),
-    li('Stavby na kolech.', 'Nic nestaví, všechno vozí. Stavba přijede na tahači a kdykoli ji sbalíš a odvezeš jinam.'),
-    li('Žije z bitev.', 'Hyeny sbírají po boji kov a každý zásah nechává na nepříteli rez, která ho užírá dál.'),
-    li('Pět vlastních směrů.', 'Kostlivci, kteří vstanou sami, žíravý mrak, základna na cestách, přízraky, kterými kulky proletí, nebo stroje rostoucí z vraků.'),
-    li('Přežití se všemi rasami.', 'Každá vlna teď může přivést jinou rasu. Která přijde příště, uvidíš nahoře předem.')),
+    li('Velitelé.', 'Každá rasa má svého: Hutmistr s parním bucharem, Mravkolev, který skáče přes celou bitvu, Světlonoš a Převozník mrtvých.'),
+    li('Roste s bitvou.', 'Sílí s každým nepřítelem, který padne. Třikrát za bitvu mu vybereš jednu ze dvou schopností, druhá propadne.'),
+    li('Úder, skok, supernova, loď mrtvých.', touch ? 'Schopnosti máš pod jeho obrázkem vpravo nahoře. Klepneš na tlačítko a pak na mapu, nebo z něj rovnou přetáhneš prst.' : 'Schopnosti máš pod jeho obrázkem vpravo nahoře a na klávesách X, C a D.'),
+    li('Nechceš ho řídit?', touch ? 'Podrž tlačítko schopnosti a použije ji sám, když se to hodí.' : 'Klikni na schopnost pravým tlačítkem a použije ji sám, když se to hodí.'),
+    li('Když padne, vrátí se.', 'Za chvíli je zpátky u základny. Má ho i každý soupeř.')),
     stale && h('p', 'sub', 'Rozehranou bitvu ze starší verze už bohužel nejde dohrát.'), h('div', 'row', go));
 }
 
-/** Choice of a commander card. */
-export function cardPick(offer: readonly number[], left: number, take: (id: number) => void, later: () => void): HTMLElement {
-  const row = h('div', 'picks', ...offer.map(id => {
-    const c = CARDS[id];
-    return btn('pick power', () => take(id), h('span', 'p-ic', icon(CARD_IC[c.key])), h('b', '', c.name), h('span', 'p-d', c.desc), h('span', 'p-k', 'Odpaluješ sám, dobíjí ' + c.cd + ' s'));
+/** What the commander learns: one of two. */
+export function skillPick(P: Portraits, race: number, color: number, slot: number, take: (i: number) => void, later: () => void): HTMLElement {
+  const d = KEY[HEROES[race].key], cv = h('canvas');
+  P.draw(cv, d, color, true);
+  const row = h('div', 'picks two', ...HEROES[race].can[slot].map((id, i) => {
+    const k = SKILLS[id];
+    return btn('pick power', () => take(i), h('span', 'p-ic', icon(SKILL_IC[k.key])), h('b', '', k.name), h('span', 'p-d', k.desc), h('span', 'p-k', k.how === 'aura' ? 'Působí pořád' : 'Dobíjí se ' + k.cd + ' s'));
   }));
-  return overlay('b-pick', left > 1 ? 'Vyber posilu, zbývají ' + left : 'Vyber posilu', row, btn('link', later, 'Vybrat později'));
+  return overlay('b-pick b-hero', d.name + ' se učí', h('div', 'uci', h('span', 'uci-p', cv), h('p', 'sub', slot === 2 ? 'Co z něj má mít armáda, když stojí poblíž?' : slot === 3 ? 'Jeho nejsilnější schopnost. Vyber jednu.' : 'Vyber jednu ze dvou, druhá v téhle bitvě propadne.')), row, btn('link', later, 'Vybrat později'));
 }
 
 /** The same battle against an easier or a tougher opponent. */

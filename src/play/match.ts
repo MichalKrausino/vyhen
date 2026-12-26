@@ -2,7 +2,7 @@
 import type { Camera } from '../render/camera.js';
 import type { Renderer } from '../render/renderer.js';
 import type { Scene, View } from '../render/scene.js';
-import { CARDS } from '../sim/doctrine.js';
+import { SKILLS } from '../sim/heroes.js';
 import { EK, World } from '../sim/world.js';
 import { Guide } from '../ui/guide.js';
 import { Hud } from '../ui/hud.js';
@@ -54,7 +54,7 @@ export class Match {
       touch: () => { hk.wake(); this.hud.touched(); this.hud.touch = !this.input.mouse; },
     });
     this.hud.touch = matchMedia('(pointer:coarse)').matches;
-    this.view = { team: s.team, sel: this.ctl.sel, pre: this.ctl.pre, hover: 0, ghost: null, aim: null, rally: [], dpr: 1, bars: S.bars, overlay: true };
+    this.view = { team: s.team, sel: this.ctl.sel, pre: this.ctl.pre, hover: 0, ghost: null, aim: null, from: null, rally: [], dpr: 1, bars: S.bars, overlay: true };
     s.hooks.push(() => {
       sc.events(s.team);
       hk.sound(w, s.team);
@@ -77,7 +77,9 @@ export class Match {
     view.hover = input.hover;
     view.ghost = ctl.ghosts();
     const m = ctl.mode;
-    view.aim = (m.k === 'sila' || m.k === 'zbran') && m.set ? { x: m.x, y: m.y, r: ctl.aimR(), hostile: m.k === 'zbran' || !['opravy', 'druzice', 'stit', 'vysadek'].includes(cardKey(m.card)) } : null;
+    const um = m.k === 'um' ? SKILLS[s.p.hs[m.slot]] : undefined, he = um && ctl.hero();
+    view.aim = (m.k === 'um' || m.k === 'zbran') && m.set ? { x: m.x, y: m.y, r: ctl.aimR(), hostile: !um || !KIND.has(um.key) } : null;
+    view.from = um && he ? { x: he.x, y: he.y, r: um.range, line: um.key === 'lod' } : null;
     view.rally = ctl.rallies();
     view.marks = ctl.marks.map(q => ({ x: q.x, y: q.y, k: q.k, t: Math.min(1, (s.w.tick + s.alpha - q.t) / 12) }));
     view.plans = ctl.units().some(e => e.def.bp > 0) || m.k === 'stavba' ? ctl.plans() : [];
@@ -106,4 +108,5 @@ export class Match {
   }
   dispose(): void { this.input.dispose(); this.hud.root.remove(); }
 }
-const cardKey = (id: number): string => CARDS[id].key;
+/** Skills that help instead of hurting. */
+const KIND = new Set(['vyhen', 'klenba', 'mlha', 'vstavejte']);

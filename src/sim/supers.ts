@@ -118,7 +118,7 @@ export function supersTick(w: World): void {
   for (const z of w.zones) if (z.k === 'mrak' && z.t % 5 === 0 && z.t0 - z.t > 30) for (const o of w.around(z.x, z.y, z.r + 4.3)) {
     if (o.dead || o.team === z.team) continue;
     const g = w.edge(o, z.x, z.y);
-    if (g <= z.r) w.hurt(o, (o.def.b ? 210 : 105) * (1 - (0.4 * g) / z.r) * (5 / TPS), Dmg.Bite, null, z.owner);
+    if (g <= z.r) w.hurt(o, (o.def.b ? 210 : 105) * (z.n || 1) * (1 - (0.4 * g) / z.r) * (5 / TPS), Dmg.Bite, null, z.owner);
   }
 
   for (const z of w.zones) if (z.k === 'krtek' && z.t === 12) {

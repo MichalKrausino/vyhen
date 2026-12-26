@@ -7,7 +7,8 @@ import { think } from './orders.js';
 import { moveAll } from './move.js';
 import { area, weapons, shots, fires, auras, feast, addFire, Shot, Fire } from './combat.js';
 import { Fog } from './fog.js';
-import { CARDS, LEVELS, Mods, baseMods, powersTick, usePower, Zone, offerCards } from './doctrine.js';
+import { Mods, baseMods, powersTick, Zone } from './doctrine.js';
+import { HEROES, arrive, asks, fallen, fee, heroDmg, heroHp, heroTick, heroZones, learn, useSkill } from './heroes.js';
 import { supersTick, useSuper } from './supers.js';
 import { AiState, SKILL, aiTick, newAi } from './ai.js';
 import { Life, lifeTick, newLife, onLab } from './events.js';
@@ -15,7 +16,7 @@ import { Horde, callWave, hordeTick, newHorde } from './survival.js';
 import { PERKS, RACES, SECOND, choosePath, devOf, devRate, drawPaths, nextRow, refreshTree } from './tree.js';
 import { crash, grinders, raisers, souls, wither } from './undead.js';
 
-export const enum OT { Move = 1, AMove, Attack, Patrol, Guard, Build, Repair, Reclaim }
+export const enum OT { Move = 1, AMove, Attack, Patrol, Guard, Build, Repair, Reclaim, Cast }
 export interface Order {
   t: number;
   /** Private destination (formation slot, building corner). */
@@ -89,6 +90,11 @@ export class Ent {
   ebb = 0; rust = 0; rusty = 0; fat = 0; back = 0; awe = 0; fear = 1;
   /** Trucks: the building on the back, whether it was paid before and how strong it was. Buildings: ticks since they started to fold, and where they shall go. */
   load = -1; paid = false; lhp = 1; fold = 0; fx = 0; fy = 0;
+  /** Commanders: ticks left of a jump and how many it takes, tick of the last skill. What a commander does for those around him, as the tick until which it lasts: tougher, faster fire, faster legs, harder blows, healing by blows, fury, mist. */
+  fly = 0; flyT = 0; act = -99;
+  firm = 0; brisk = 0; swift = 0; fierce = 0; leech = 0; rage = 0; veil = 0;
+  /** Ticks for which it wades through something. */
+  mire = 0;
   inc = 0;
   q: number[] = [];
   prog = 0;
@@ -134,6 +140,8 @@ export const enum EK {
   Crack, Blink, Split, Pull, Still,
   /** A wreck gets up; a bell tolls, a = reach, b = how many; a building folds up; a raised machine falls apart; a soul flies out; a chain goes tight from x, y to x2, y2; all the dead. */
   Rise, Toll, Pack, Crumble, Soul, Hook, Doom,
+  /** A commander: a = 0 steps out, 1 falls, 2 reaches a new level; b = level. */
+  Hero,
 }
 export interface Ev {
   k: EK;
@@ -144,7 +152,7 @@ export interface Ev {
   o: number;
   pts: number[] | null;
 }
-export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf, NoView, Trucks }
+export const enum Note { NoSpace = 1, Cap, NoMetal, NoPower, NoPath, Req, Ready, NoGeo, NoTurf, NoView, Trucks, Nobody, NoWreck }
 
 export interface SlotCfg {
   kind: 'human' | 'ai' | 'off'; team: number; name: string; color: number; diff: number; style: number; spawn: number;
@@ -180,11 +188,14 @@ export class Player {
   inc = 0; spend = 0;
   sup = 0; dem = 0; eff = 1;
   pop = 0; cap = 200;
-  xp = 0; lvl = 0; pick = 0;
-  offer: number[] = [];
-  cards: number[] = [];
-  /** Cooldown in ticks, parallel to cards. */
-  cd: number[] = [];
+  xp = 0; lvl = 1;
+  /** The commander: which entity he is, 0 while he is away; ticks until he comes back; what he has learned in every slot, -1 for nothing yet; ticks until he can do it again; bit mask of slots he uses without being told. */
+  hero = 0; away = 0;
+  hs: number[] = [-1, -1, -1, -1];
+  hc: number[] = [0, 0, 0, 0];
+  auto = 1;
+  /** How much one learns from weak opponents: small battles shall show everything too. */
+  school = 1;
   /* Development. */
   race = 0;
   mask = 0;
@@ -244,6 +255,8 @@ export const enum C {
   Repeat, Guard, Wall, GiveUp, Cancel, NextWave, Gift,
   /** Fold a building up and set it down elsewhere: x, y, its id. */
   Pack,
+  /** The commander uses the skill in this slot by himself, or no more. */
+  Auto,
 }
 
 const GS = 2;
@@ -342,6 +355,8 @@ export class World {
         p.wit = SKILL[s.diff].wit;
         if (SKILL[s.diff].keep && !SKILL[s.diff].full) p.top = SKILL[s.diff].rich * 1.25;
         p.ai = newAi(this, p, s.diff, s.style);
+        // The commander of a weak opponent is weak as well: he would come back for ever and hold the base alone.
+        if (!cfg.slots.some(o => o.kind === 'human' && o.team === s.team)) { p.m.heroHp = p.m.heroDmg = [0.45, 0.6, 0.8, 1, 1][s.diff]; p.m.heroXp = [0.25, 0.45, 0.75, 1, 1.1][s.diff]; p.m.heroBack = [2.4, 1.8, 1.3, 1, 1][s.diff]; p.m.heroK = [0.5, 0.65, 0.85, 1, 1][s.diff]; }
       }
     }
     if (cfg.mode === 'preziti') {
@@ -367,8 +382,11 @@ export class World {
         this.spawn(KEY[crew[i]], p.id, p.sx + cos(a) * 3.6, p.sy + sin(a) * 3.6, out);
       }
       if (R.cast.scav) this.piles(p);
+      p.hs[0] = HEROES[p.race].can[0][0];
+      arrive(this, p);
     }
     this.rusts = this.cfg.mode === 'preziti' || this.players.some(p => p.race === 3);
+    for (const p of this.players) if (p.kind === 'human') p.school = cfg.mode === 'preziti' ? [2.6, 1.8, 1.4, 1, 0.8][cfg.diff] : Math.min(...this.players.filter(q => q.team !== p.team).map(q => (q.ai ? [4, 2.6, 1.9, 1.15, 1][q.ai.diff] : 1)));
     if (!this.slag && cfg.mode === 'bitva') this.sea = this.findSea();
     if (cfg.events) this.life = newLife(this);
     for (const p of this.players) refreshTree(this, p);
@@ -449,11 +467,14 @@ export class World {
   hpMul(p: Player, d: Def): number {
     if (d.b) return p.m.hpB;
     if (d.arm === Arm.Air) return p.m.hpA;
+    if (d.hero) return p.m.hpV * p.m.heroHp * heroHp(p.lvl);
     return (chip(d) && p.m.chips ? 1.5 : 1) * p.m.hpV * (d.giant ? p.m.hpG : 1) * (d.nav === Nav.Naval || d.nav === Nav.Hover ? p.m.hpN : 1);
   }
 
   /** Most its own shield can hold. */
-  guardOf(p: Player, d: Def): number { return d.shell * (d.b ? p.m.guardB : p.m.guard) * (chip(d) && p.m.chips ? 1.5 : 1); }
+  guardOf(p: Player, d: Def): number { return d.shell * (d.b ? p.m.guardB : p.m.guard) * (chip(d) && p.m.chips ? 1.5 : 1) * (d.hero ? p.m.heroHp * heroHp(p.lvl) : 1); }
+  /** What the commander adds to every blow of his. */
+  blow(p: Player, e: Ent): number { return (e.def.hero ? heroDmg(p.lvl) * p.m.heroDmg : 1) * (e.fierce > this.tick ? 1.14 : 1); }
 
   baseZ(e: Ent): number {
     const g = this.nav.height(e.x, e.y);
@@ -592,21 +613,23 @@ export class World {
     if (kp && kp.team !== t.team) {
       kp.st.killed++;
       kp.st.kv += val;
-      const gain = val * (this.cfg.mode === 'preziti' ? 0.55 : 1);
-      kp.xp += gain;
+      const gain = (d.hero ? 350 + 200 * tp.lvl : val) * (this.cfg.mode === 'preziti' ? 0.55 : 1);
+      learn(this, kp, t, gain);
       // The partner learns from the same battle.
-      for (const q of this.players) if (q.team === kp.team && q !== kp) q.xp += gain * 0.6;
+      for (const q of this.players) if (q.team === kp.team && q !== kp) learn(this, q, t, gain * 0.6);
       if (kp.m.loot > 0) { kp.metal += val * kp.m.loot; }
       if (src && !src.dead) this.addXp(src, val);
     }
     this.emit(EK.Death, t.x, t.y, t.z, d.id, t.dir, t.id, t.owner, quiet ? 1 : 0, t.build);
+    if (d.hero) fallen(this, t);
+    else if (!quiet) fee(this, t, val);
     // Drones fall when nobody leads them any more.
     if (d.brood && KEY[d.brood.key].nav === Nav.Air) for (const o of this.ents) if (o.mom === t.id && !o.dead) this.kill(o, null, -1);
     if (quiet) return;
     if (this.rusts && !d.b && !d.wild && !t.ebb) souls(this, t);
     if (d.crash) crash(this, t);
-    // The raised leave nothing behind.
-    if (t.ebb > 0) return;
+    // The raised leave nothing behind, and nobody shall touch what is left of a commander.
+    if (t.ebb > 0 || d.hero) return;
     if (d.split) this.shatter(t);
     const load = d.weapons[0];
     if (load?.kami) {
@@ -652,7 +675,7 @@ export class World {
   }
 
   addXp(e: Ent, v: number): void {
-    if (!e.def.weapons.length || e.rank >= 3) return;
+    if (!e.def.weapons.length || e.rank >= 3 || e.def.hero) return;
     e.xp += v;
     const c = e.def.cost;
     const r = e.xp >= c * 8 ? 3 : e.xp >= c * 3.5 ? 2 : e.xp >= c * 1.4 ? 1 : 0;
@@ -670,6 +693,9 @@ export class World {
     // Most of what is solid flies through a ghost; rust makes every blow hurt more.
     if (t.def.mist < 1 && type !== Dmg.Laser && type !== Dmg.Flame && type !== Dmg.Arc && type !== Dmg.Acid) d *= t.def.mist;
     if (t.rust > 0 && t.gd <= 0) d *= 1.15;
+    if (t.firm > this.tick) d *= 0.68;
+    if (t.veil > this.tick) d *= 0.5;
+    if (src && src !== t && (src.leech > this.tick || src.rage > this.tick) && !src.dead) src.hp = Math.min(src.hpm, src.hp + d * (src.rage > this.tick ? 0.35 : 0.16));
     if (t.gd > 0) {
       // Light takes the blow first and scatters bullets; a diamond throws part of it back.
       if (t.def.mirror && src && !src.dead && src.team !== t.team) this.hurt(src, raw * t.def.mirror, type, null, t.owner);
@@ -1023,6 +1049,7 @@ export class World {
       for (const s of e.wp) s.pdir = s.dir;
       if (e.emp > 0) e.emp--;
       if (e.cold > 0) e.cold--;
+      if (e.mire > 0) e.mire--;
     }
     this.grid();
     if (this.tick % 10 === 0) this.watch();
@@ -1048,10 +1075,11 @@ export class World {
     weapons(this);
     shots(this);
     fires(this);
-    if (this.tick % 5 === 0) { auras(this); feast(this); if (this.rusts) { raisers(this); grinders(this); wither(this); } }
+    if (this.tick % 5 === 0) { auras(this); feast(this); if (this.rusts) { raisers(this); grinders(this); } wither(this); }
+    heroZones(this);
     powersTick(this);
     supersTick(this);
-    this.levels();
+    heroTick(this);
     this.sweep();
     this.fog.update(this, this.tick);
     for (const p of this.players) if (p.ai && p.alive) aiTick(this, p);
@@ -1077,18 +1105,6 @@ export class World {
       if (!home) continue;
       used.add(k);
       this.alarms.push(e.team, e.x, e.y, a.id);
-    }
-  }
-
-  private levels(): void {
-    for (const p of this.players) {
-      if (p.kind === 'horde') continue;
-      while (p.lvl < LEVELS.length && p.xp >= LEVELS[p.lvl]) {
-        p.lvl++;
-        p.pick++;
-        this.emit(EK.Level, 0, 0, 0, p.lvl, 0, 0, p.id);
-      }
-      if (p.pick > 0 && p.offer.length === 0) offerCards(this, p);
     }
   }
 
@@ -1340,15 +1356,15 @@ export class World {
         break;
       }
       case C.Card: {
-        const i = p.offer.indexOf(c[1]);
-        if (i < 0 || p.pick <= 0) break;
-        p.cards.push(c[1]);
-        p.cd.push(5 * TPS);
-        p.pick--;
-        p.offer = [];
+        // Which of the two the commander learns.
+        const i = asks(p), id = i < 0 ? undefined : HEROES[p.race].can[i][c[1] ? 1 : 0];
+        if (id === undefined) break;
+        p.hs[i] = id;
+        p.hc[i] = 3 * TPS;
         break;
       }
-      case C.Power: usePower(this, p, c[1], c[2] / 8, c[3] / 8); break;
+      case C.Power: if (c[1] >= 0 && c[1] < 4) useSkill(this, p, c[1], c[2] / 8, c[3] / 8); break;
+      case C.Auto: if (c[1] >= 0 && c[1] < 4) p.auto = c[2] ? p.auto | (1 << c[1]) : p.auto & ~(1 << c[1]); break;
       case C.Super: useSuper(this, p, c[1], c[2] / 8, c[3] / 8); break;
       case C.NextWave: if (this.horde) callWave(this, this.horde, p); break;
       case C.Gift: {

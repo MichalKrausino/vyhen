@@ -2,7 +2,7 @@
 import type { Camera } from '../render/camera.js';
 import type { Scene } from '../render/scene.js';
 import { DEFS, Def, KEY, Nav, Site } from '../sim/defs.js';
-import { CARDS } from '../sim/doctrine.js';
+import { SKILLS, asks, heroOf } from '../sim/heroes.js';
 import { CLOUD_R, NUKE_R, QUAKE_R, STILL_R, SUN_R } from '../sim/supers.js';
 import { DOOM_R } from '../sim/undead.js';
 import { PATHS, PERKS, RACES } from '../sim/tree.js';
@@ -19,7 +19,8 @@ export type Mode =
   | { k: 'signal' }
   /** `id`: a finished building that moves house, or a truck that already carries it; 0 for something new. */
   | { k: 'stavba'; def: Def; x: number; y: number; set: boolean; x0: number; y0: number; line: boolean; why: number; id: number }
-  | { k: 'sila'; card: number; x: number; y: number; set: boolean }
+  /** Aiming a skill of the commander. */
+  | { k: 'um'; slot: number; x: number; y: number; set: boolean }
   | { k: 'zbran'; id: number; x: number; y: number; set: boolean }
   | { k: 'paprsek'; id: number; t: number };
 export interface Mark { x: number; y: number; t: number; k: number }
@@ -79,6 +80,7 @@ export class Control {
       else m.why = this.check(m.def, m.x, m.y);
     }
     if (m.k === 'zbran') { const e = this.w.byId[m.id]; if (!e || e.charge < 1) this.mode = NIC; }
+    if (m.k === 'um' && (!this.hero() || this.s.p.hc[m.slot] > 0)) this.mode = NIC;
     if (m.k === 'stavba' && m.id) { const e = this.w.byId[m.id]; if (!e || e.dead || (!e.def.b && e.load < 0)) this.mode = NIC; }
     this.marks = this.marks.filter(q => this.w.tick - q.t < 12);
   }
@@ -439,15 +441,34 @@ export class Control {
     return true;
   }
 
-  /* ───────────── Powers and superweapons ───────────── */
+  /* ───────────── The commander and superweapons ───────────── */
 
-  startPower(card: number): void {
-    const p = this.s.p, i = p.cards.indexOf(card);
-    if (i < 0) return;
-    if (p.cd[i] > 0) { this.say('Posila se ještě nabíjí.'); this.beep('chyba'); return; }
-    this.mode = this.mode.k === 'sila' && this.mode.card === card ? NIC : { k: 'sila', card, x: 0, y: 0, set: false };
-    this.beep('klik');
+  hero(): Ent | undefined { return heroOf(this.w, this.s.p); }
+  /** Select the commander; once more, and the camera goes to him. */
+  callHero(): void {
+    const e = this.hero();
+    if (!e) { this.say(this.away()); this.beep('chyba'); return; }
+    if (this.sel.size === 1 && this.sel.has(e.id)) { this.rig.jump(e.x, e.y); this.beep('klik'); return; }
+    this.choose([e]);
+    if (!this.seen(e)) this.rig.jump(e.x, e.y);
   }
+  private away(): string { const p = this.s.p; return p.away > 0 ? 'Velitel se vrátí za ' + Math.ceil(p.away / 20) + '\u00a0s.' : 'Velitel je pryč.'; }
+
+  /** Pressed the button of a skill. Whatever needs no place happens at once. */
+  startSkill(slot: number): boolean {
+    const p = this.s.p, k = SKILLS[p.hs[slot]];
+    if (!k || k.how === 'aura') return false;
+    if (!this.hero()) { this.say(this.away()); this.beep('chyba'); return false; }
+    if (p.hc[slot] > 0) { this.say(k.name + ' bude za ' + Math.ceil(p.hc[slot] / 20) + '\u00a0s.'); this.beep('chyba'); return false; }
+    if (k.how === 'sam') { this.s.send([C.Power, slot, 0, 0]); this.mode = NIC; this.beep('utok'); return true; }
+    this.mode = this.mode.k === 'um' && this.mode.slot === slot ? NIC : { k: 'um', slot, x: 0, y: 0, set: false };
+    this.beep('klik');
+    return true;
+  }
+  /** Leave a skill to him, or take it back. */
+  autoSkill(slot: number): void { const on = !(this.s.p.auto & (1 << slot)); this.s.send([C.Auto, slot, on ? 1 : 0]); this.beep('klik'); }
+  /** Something to choose for him? */
+  asks(): number { return asks(this.s.p); }
   startSuper(id: number): void {
     const e = this.w.byId[id];
     if (!this.mine(e) || !e.def.sup || e.def.sup === 'destnik') return;
@@ -458,15 +479,15 @@ export class Control {
   }
   aimR(): number {
     const m = this.mode;
-    if (m.k === 'sila') return CARDS[m.card].r;
+    if (m.k === 'um') return SKILLS[this.s.p.hs[m.slot]]?.r ?? 3;
     if (m.k === 'zbran') return SUPER_R[this.w.byId[m.id]?.def.sup ?? ''] ?? 5;
     return 0;
   }
-  moveAim(x: number, y: number): void { const m = this.mode; if (m.k === 'sila' || m.k === 'zbran') { m.x = x; m.y = y; } }
+  moveAim(x: number, y: number): void { const m = this.mode; if (m.k === 'um' || m.k === 'zbran') { m.x = x; m.y = y; } }
   fire(): void {
     const m = this.mode;
-    if (m.k === 'sila') {
-      this.s.send([C.Power, m.card, Math.round(m.x * 8), Math.round(m.y * 8)]);
+    if (m.k === 'um') {
+      this.s.send([C.Power, m.slot, Math.round(m.x * 8), Math.round(m.y * 8)]);
       this.mode = NIC;
       this.beep('utok');
     } else if (m.k === 'zbran') {

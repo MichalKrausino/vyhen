@@ -3,6 +3,7 @@ import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { DEFS, Dmg, KEY, Nav, Proj, Site, TPS, Tgt, WeaponDef } from './defs.js';
 import { acquire, canHit, rangeOf, wet } from './combat.js';
 import { RACES } from './tree.js';
+import { casting } from './heroes.js';
 import { EK, Ent, Note, OT, World } from './world.js';
 
 const REACH = 1.7;
@@ -45,7 +46,7 @@ export function think(w: World, e: Ent): void {
   e.face = 9;
   e.cap = 0;
   if (e.emp > 0) { e.eng = 0; return; }
-  if (e.exit > 0) return;
+  if (e.exit > 0 || e.fly > 0) return;
   const j = leap(w, e);
   if (j) {
     e.bt++;
@@ -111,6 +112,11 @@ export function think(w: World, e: Ent): void {
       if (e.def.bp && t.hp < t.hpm - 1 && g < REACH + 1) work(w, e, t);
       break;
     }
+    case OT.Cast:
+      // The order may already have turned into a jump.
+      if (casting(w, e, o.k, o.x, o.y)) { if (e.orders[0] === o) next(e); }
+      else if (travel(w, e, o.x, o.y, o.gx, o.gy, 0.6, 1)) next(e);
+      break;
     case OT.Build: construct(w, e, o.k, o.x, o.y); break;
     case OT.Repair: {
       const t = w.byId[o.id];

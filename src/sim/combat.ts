@@ -95,14 +95,14 @@ export function acquire(w: World, e: Ent, d: WeaponDef, range: number, mask: num
 export function weapons(w: World): void {
   for (const e of w.ents) {
     const ws = e.wp;
-    if (!ws.length || e.dead || e.build < 1 || e.emp > 0 || e.exit > 0 || e.dark || e.fold > 0) continue;
+    if (!ws.length || e.dead || e.build < 1 || e.emp > 0 || e.exit > 0 || e.dark || e.fold > 0 || e.fly > 0) continue;
     const p = w.players[e.owner];
     for (let i = 0; i < ws.length; i++) one(w, e, p, i, ws[i], e.def.weapons[i]);
   }
 }
 
 function one(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef): void {
-  if (s.rel > 0) s.rel -= p.m.rate * (d.volt ? p.eff : 1) * (e.cold > 0 ? 0.5 : 1) * (e.awe > w.tick ? e.fear : 1);
+  if (s.rel > 0) s.rel -= p.m.rate * (d.volt ? p.eff : 1) * (e.cold > 0 ? 0.5 : 1) * (e.awe > w.tick ? e.fear : 1) * (e.brisk > w.tick ? 1.15 : 1) * (e.rage > w.tick ? 2 : 1);
   if (s.gap > 0) s.gap--;
   const was = s.tgt;
   let t: Ent | undefined = s.tgt ? w.byId[s.tgt] : undefined;
@@ -155,7 +155,7 @@ function one(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef): void
 /** A rolling charge or a mine goes off. */
 function detonate(w: World, e: Ent, p: Player, d: WeaponDef): void {
   w.emit(EK.Boom, e.x, e.y, e.z + 0.3, d.splash, 1);
-  area(w, e.x, e.y, d.splash, d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1), d.type, e.team, e.owner, e, false);
+  area(w, e.x, e.y, d.splash, d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * w.blow(p, e), d.type, e.team, e.owner, e, false);
   if (d.burn) addFire(w, e.x, e.y, d.splash * 0.75, d.burn, 5 * p.m.pool, e.owner, e.team, 1);
   w.kill(e, null, -1, true);
 }
@@ -238,7 +238,7 @@ function fire(w: World, e: Ent, p: Player, i: number, s: Wpn, d: WeaponDef, t: E
   const x = e.x + c * d.m[0] - n * d.m[2] + tc * d.len - ts * off;
   const y = e.y + n * d.m[0] + c * d.m[2] + ts * d.len + tc * off;
   const z = e.z + d.m[1] + d.up;
-  const dmg = d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * (isAir(e) ? p.m.dmgA : 1) * (d.volt ? p.m.volt : 1) * (d.ramp ? 1 + d.ramp * s.heat : 1) * (e.fat ? 1 + e.fat * e.def.bulge!.dmg : 1);
+  const dmg = d.dmg * p.m.dmg[d.type] * (1 + e.rank * 0.1) * w.blow(p, e) * (isAir(e) ? p.m.dmgA : 1) * (d.volt ? p.m.volt : 1) * (d.ramp ? 1 + d.ramp * s.heat : 1) * (e.fat ? 1 + e.fat * e.def.bulge!.dmg : 1);
   if (d.ramp) s.heat = Math.min(1, s.heat + d.reload / 4.5);
   const tx = t ? t.x : s.ax, ty = t ? t.y : s.ay, tz = t ? t.z + (isAir(t) ? 0 : t.def.tall * 0.4) : w.nav.height(tx, ty);
   const g = Math.sqrt((tx - x) * (tx - x) + (ty - y) * (ty - y));

@@ -17,9 +17,9 @@ const walk = (k: Kit, hips: readonly (readonly [number, number, number])[], y: n
   });
 };
 const eyes = (m: Mesh, x: number, y: number, z: number, r: number, mat: Mat = M.oko): void => { m.fine(() => m.both(s => { m.mat(mat).blob(x, y, s * z, r, r * 0.9, r * 0.7, 7); })); };
-const feelers = (m: Mesh, x: number, y: number, z: number, l: number, up = 0.5, r = 0.014): void => { m.fine(() => m.both(s => { m.mat(M.chitin).limb([[x, y, s * z], [x + l * 0.4, y + l * up, s * (z + l * 0.28)], [x + l, y + l * up * 0.7, s * (z + l * 0.62)]], [r, r * 0.8, r * 0.4], { seg: 4 }); })); };
+export const feelers = (m: Mesh, x: number, y: number, z: number, l: number, up = 0.5, r = 0.014): void => { m.fine(() => m.both(s => { m.mat(M.chitin).limb([[x, y, s * z], [x + l * 0.4, y + l * up, s * (z + l * 0.28)], [x + l, y + l * up * 0.7, s * (z + l * 0.62)]], [r, r * 0.8, r * 0.4], { seg: 4 }); })); };
 /** Pair of jaws that snap when the first weapon bites. */
-const jaws = (k: Kit, x: number, y: number, z: number, l: number, r: number, curve = 0.3, mat: Mat = M.rohovina, teeth = 0): void => {
+export const jaws = (k: Kit, x: number, y: number, z: number, l: number, r: number, curve = 0.3, mat: Mat = M.rohovina, teeth = 0): void => {
   for (const s of [1, -1]) k.claw(s, x, y, s * z, m => {
     const at = (t: number): V3 => [l * t, l * 0.1 * sin(t * pi), s * l * curve * sin(t * pi * 0.94)];
     m.mat(mat).limb([at(0), at(0.3), at(0.6), at(0.85), at(1)], [r, r * 0.92, r * 0.66, r * 0.4, r * 0.1], { seg: 7 });
@@ -36,7 +36,7 @@ const belly = (m: Mesh, x0: number, x1: number, y: number, h: number, w: number,
   m.loft(Array.from({ length: n + 1 }, (_, i) => { const t = i / n, f = Math.pow(sin(Math.min(1, t * 0.93 + 0.07) * pi), 0.62) * (0.72 + 0.28 * sin(t * pi)); return [x0 + (x1 - x0) * t, y + drop * t * t, Math.max(0.004, h * f), Math.max(0.004, w * f)] as const; }), { band: [a, b], seg: 14 });
 };
 /** Insect wing as an outline: length, width at the widest place, sweep back. */
-const wing = (m: Mesh, side: number, l: number, w: number, sweep: number, mat: Mat = M.blana, rise = 0.12): void => {
+export const wing = (m: Mesh, side: number, l: number, w: number, sweep: number, mat: Mat = M.blana, rise = 0.12): void => {
   const o = ([[0.0, 0.04], [0.16, 0.5], [0.42, 0.86], [0.7, 1], [0.92, 0.82], [1, 0.42], [0.94, 0.0], [0.7, -0.2], [0.36, -0.2], [0.1, -0.1]] as const).map(([t, q]) => [-t * l * sweep - q * w * 0.62 + (1 - t) * w * 0.1, side * t * l] as [number, number]);
   m.mat(mat).sheet(o, 0, rise * l);
   m.fine(() => { m.mat(M.chitin); for (const [q, e] of [[0.1, 0.94], [-0.36, 0.86], [0.42, 0.7]] as const) m.limb([[0, 0.014, side * 0.02], [-0.5 * l * sweep + q * w * 0.1 - w * 0.12, rise * l * 0.5 + 0.018, side * l * 0.5], [-e * l * sweep - (0.34 - q * 0.5) * w, rise * l * e + 0.016, side * l * e]], [l * 0.016, l * 0.011, l * 0.004], { seg: 4 }); });
@@ -424,7 +424,7 @@ BUILD.muska = k => {
 /* ───────────── Giants ───────────── */
 
 /** Heavy leg with two joints, reaching for the ground by itself. */
-const leg = (k: Kit, hx: number, hy: number, hz: number, fx: number, fz: number, l1: number, l2: number, ph: number, r: number, spikes = true): void => k.leg({ hx, hy, hz, fx, fz, l1, l2, ph }, m => {
+export const leg = (k: Kit, hx: number, hy: number, hz: number, fx: number, fz: number, l1: number, l2: number, ph: number, r: number, spikes = true): void => k.leg({ hx, hy, hz, fx, fz, l1, l2, ph }, m => {
   m.mat(M.krunyr).limb([[-0.05, 0, 0], [l1 * 0.3, 0.06 * l1, 0], [l1 * 0.75, 0.03 * l1, 0], [l1, 0, 0]], [r * 0.86, r * 1.16, r * 0.92, r * 0.78], { seg: 9, caps: true });
   m.fine(() => { m.mat(M.chitin).blob(l1, 0, 0, r * 0.92, r * 0.92, r * 0.92, 9); if (spikes) { m.mat(M.slonovina); for (const t of [0.35, 0.65]) m.limb([[l1 * t, r * 0.9, 0], [l1 * t - r * 0.4, r * 2.0, 0]], [r * 0.34, r * 0.04], { seg: 5 }); } });
 }, m => {

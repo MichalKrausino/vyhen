@@ -133,7 +133,8 @@ export class Input {
       if (m.set && this.near(m.x + m.def.w / 2, m.y + m.def.h / 2, x, y, m.def.w / 2)) this.drag = 'duch';
       return;
     }
-    if (m.k === 'sila' || m.k === 'zbran') { if (m.set && this.near(m.x, m.y, x, y, Math.min(4, c.aimR()))) this.drag = 'cil'; return; }
+    if (m.k === 'um') return;
+    if (m.k === 'zbran') { if (m.set && this.near(m.x, m.y, x, y, Math.min(4, c.aimR()))) this.drag = 'cil'; return; }
     if (m.k === 'paprsek') { this.drag = 'paprsek'; c.steer(g.x, g.y); return; }
     if (m.k === 'ramecek' || S.drag === 'vyber') return;
     this.hold = window.setTimeout(() => {
@@ -155,7 +156,7 @@ export class Input {
       this.x = x; this.y = y; this.mouse = true;
       if (!q && this.on) {
         if (m.k === 'stavba') { const g = this.ray(x, y); c.moveBuild(g.x, g.y); m.set = true; }
-        else if (m.k === 'sila' || m.k === 'zbran') { const g = this.ray(x, y); c.moveAim(g.x, g.y); m.set = true; }
+        else if (m.k === 'um' || m.k === 'zbran') { const g = this.ray(x, y); c.moveAim(g.x, g.y); m.set = true; }
         else if (m.k === 'paprsek') { const g = this.ray(x, y); c.steer(g.x, g.y); }
       }
     }
@@ -251,7 +252,9 @@ export class Input {
         if (m.set && this.near(m.x + m.def.w / 2, m.y + m.def.h / 2, x, y, m.def.w / 2)) c.confirmBuild(false);
         else { c.moveBuild(g.x, g.y); m.set = true; c.beep('klik'); }
         return;
-      case 'sila': case 'zbran':
+      // A skill of the commander goes off where the finger touches.
+      case 'um': c.moveAim(g.x, g.y); c.fire(); return;
+      case 'zbran':
         if (m.set && Math.hypot(m.x - g.x, m.y - g.y) < Math.max(1.6, c.aimR() * 0.5)) c.fire();
         else { c.moveAim(g.x, g.y); m.set = true; c.beep('klik'); }
         return;
@@ -292,7 +295,7 @@ export class Input {
     this.tapT = twice ? 0 : ev.timeStamp; this.tapX = x; this.tapY = y;
     switch (m.k) {
       case 'stavba': { const g = this.ray(x, y); c.moveBuild(g.x, g.y); m.set = true; c.confirmBuild(q); return; }
-      case 'sila': case 'zbran': { const g = this.ray(x, y); c.moveAim(g.x, g.y); c.fire(); return; }
+      case 'um': case 'zbran': { const g = this.ray(x, y); c.moveAim(g.x, g.y); c.fire(); return; }
       case 'rozkaz': c.finishOrder(X, Y, q, R); return;
       case 'signal': { const g = this.ray(x, y); c.signal(g.x, g.y); c.mode = { k: 'nic' }; return; }
       case 'paprsek': return;
@@ -360,6 +363,11 @@ export class Input {
       case 'KeyS': c.stop(); break;
       case 'KeyH': c.hold(); break;
       case 'KeyF': c.nextIdle(); break;
+      // The commander and the three things he can do.
+      case 'Tab': c.callHero(); e.preventDefault(); break;
+      case 'KeyX': c.startSkill(0); break;
+      case 'KeyC': c.startSkill(1); break;
+      case 'KeyD': c.startSkill(3); break;
       case 'Space': e.preventDefault(); this.hk.alertJump(); break;
       case 'Home': { const q = c.w.ents.find(o => c.mine(o) && o.def.hq); if (q) c.rig.jump(q.x, q.y); break; }
       case 'Equal': case 'NumpadAdd': c.rig.zoom(0.8, (this.cv.width / 2), this.cv.height / 2); break;

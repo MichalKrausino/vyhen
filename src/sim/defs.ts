@@ -3,6 +3,7 @@ import { PI } from '../core/math.js';
 import { roj } from './roj.js';
 import { krystaly } from './krystaly.js';
 import { rez } from './rez.js';
+import { herodefs } from './herodefs.js';
 
 export const TPS = 20;
 
@@ -188,6 +189,8 @@ export interface Def {
   crash: { dmg: number; r: number } | null;
   /** Share of the damage that shells and blades do to a ghost. */
   mist: number;
+  /** Commander of an army: only one, he grows, and he comes back. */
+  hero: boolean;
 }
 
 const list: Def[] = [];
@@ -196,7 +199,7 @@ const BASE: Omit<Def, 'id' | 'key' | 'name' | 'role' | 'desc'> = {
   plane: false, vision: 8, w: 0, h: 0, tall: 0.7, power: 0, income: 0, weapons: [], builds: [], pace: 1, up: [], bp: 0,
   shield: null, heal: null, site: Site.Any, wall: false, gate: false, eye: false, giant: false, eats: false, boom: 0,
   sup: '', charge: 0, shot: 0, tab: '', hidden: false, litter: 1, brood: null, stealth: 0, sniff: 0, digs: false, mend: 0, wild: false, reach: 0, maw: 0, shell: 0, ripen: null, blink: null, split: null, mirror: 0, juice: null,
-  raise: null, grind: null, again: null, bulge: null, awe: null, soul: null, crash: null, mist: 1,
+  raise: null, grind: null, again: null, bulge: null, awe: null, soul: null, crash: null, mist: 1, hero: false,
 };
 
 function unit(key: string, name: string, role: string, desc: string, o: Partial<Def>): void {
@@ -630,6 +633,7 @@ bld('krtek', 'Krtek', 'Seismická zbraň', 'Otřes pod zemí srovná útesy, zbo
 roj(unit, bld, W);
 krystaly(unit, bld, W);
 rez(unit, bld, W);
+herodefs(unit, W);
 
 /*
  * Pace of the big battles. Mines give far more and factories work far faster than a classic strategy would allow,

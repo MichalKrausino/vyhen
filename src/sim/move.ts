@@ -2,6 +2,7 @@
 import { atan2, clamp, cos, sin, turnTo, wrap } from '../core/math.js';
 import { Dmg, Nav, TPS } from './defs.js';
 import { LIQ_Y } from './map.js';
+import { soar } from './heroes.js';
 import { EK, Ent, World } from './world.js';
 
 let PX = new Float64Array(4096), PY = new Float64Array(4096), IX = new Int32Array(1 << 16);
@@ -15,7 +16,8 @@ export function moveAll(w: World): void {
     IX[e.id] = i;
     PX[i] = PY[i] = 0;
     if (e.def.b || e.dead || e.def.speed === 0) continue;
-    if (e.exit > 0) leave(w, e);
+    if (e.fly > 0) soar(w, e);
+    else if (e.exit > 0) leave(w, e);
     else if (e.def.plane) plane(w, e);
     else drive(w, e);
   }
@@ -24,7 +26,7 @@ export function moveAll(w: World): void {
   const { gs, gi, gw, gh } = w;
   for (let i = 0; i < n; i++) {
     const e = ents[i], d = e.def;
-    if (d.b || e.exit > 0 || e.dead || d.plane || d.speed === 0) continue;
+    if (d.b || e.exit > 0 || e.dead || d.plane || d.speed === 0 || e.fly > 0) continue;
     const air = d.nav === Nav.Air, big = e.size === 2, R = d.r + (big ? 2.5 : 1.1);
     const x0 = clamp(Math.floor((e.x - R) / 2), 0, gw - 1), x1 = clamp(Math.floor((e.x + R) / 2), 0, gw - 1);
     const y0 = clamp(Math.floor((e.y - R) / 2), 0, gh - 1), y1 = clamp(Math.floor((e.y + R) / 2), 0, gh - 1);
@@ -33,7 +35,7 @@ export function moveAll(w: World): void {
       const s = gs[b * gw + x0 + 1], q = b * gw + x1 + 2 < gs.length ? gs[b * gw + x1 + 2] : gi.length;
       for (let k = s; k < q; k++) {
         const o = gi[k];
-        if (o === e || o.def.b || o.exit > 0 || o.dead || o.def.plane || o.def.speed === 0 || (o.def.nav === Nav.Air) !== air) continue;
+        if (o === e || o.def.b || o.exit > 0 || o.dead || o.def.plane || o.def.speed === 0 || o.fly > 0 || (o.def.nav === Nav.Air) !== air) continue;
         if (o.size === 2 && !big) continue;
         const rr = d.r + o.def.r + 0.05;
         let dx = e.x - o.x, dy = e.y - o.y;
@@ -66,7 +68,7 @@ export function moveAll(w: World): void {
 
   for (let i = 0; i < n; i++) {
     const e = ents[i], d = e.def;
-    if (d.b || e.exit > 0 || e.dead || d.plane || d.speed === 0) continue;
+    if (d.b || e.exit > 0 || e.dead || d.plane || d.speed === 0 || e.fly > 0) continue;
     let ax = PX[i], ay = PY[i];
     const l = Math.sqrt(ax * ax + ay * ay);
     if (l > 0.0005) {
@@ -104,8 +106,10 @@ function drive(w: World, e: Ent): void {
   let max = d.speed * (air ? p.m.spdA * w.wind : p.m.spd);
   if (!air && p.turf && w.home(e)) max *= 1.2;
   if (e.load >= 0) max *= p.m.haul;
+  if (e.swift > w.tick) max *= 1.15;
+  if (e.rage > w.tick) max *= 1.33;
   if (e.cap > 0 && e.cap < max) max = e.cap;
-  if (e.cold > 0) max *= d.giant ? 0.6 : 0.5;
+  if (e.cold > 0 || e.mire > 0) max *= d.giant ? 0.6 : 0.5;
   let dx = 0, dy = 0, want = 0;
   if (e.mv && e.emp <= 0) {
     dx = e.mx - e.x; dy = e.my - e.y;

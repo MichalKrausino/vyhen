@@ -1,5 +1,6 @@
 // Two scripted people shared by novice.mjs and trace.mjs: a beginner, and somebody who knows the game.
 import { DEFS, KEY, TPS } from '../dist/js/sim/defs.js';
+import { asks } from '../dist/js/sim/heroes.js';
 import { COSTS, RACES, nextRow } from '../dist/js/sim/tree.js';
 export const C = { Move: 1, AMove: 2, Attack: 4, Build: 7, Produce: 8, Morph: 10, Card: 15, Path: 17, Dev: 18 };
 const FIGHT = d => !d.b && !d.wild && d.weapons.length && !d.weapons[0].kami && !d.weapons[0].emp;
@@ -9,7 +10,7 @@ function look(w, p, st) {
   const T = w.tick / TPS, own = w.ents.filter(e => e.owner === p.id), b = own.filter(e => e.def.b), R = RACES[p.race];
   const plan = k => own.filter(e => e.orders.some(o => o.t === 6 && o.k === KEY[k].id)).length, num = (...ks) => b.filter(e => ks.includes(e.def.key)).length + ks.reduce((s, k) => s + plan(k), 0);
   // Whoever builds without builders only points at places.
-  const self = R.way !== 'stavi', open = b.filter(e => e.build < 1).length + own.filter(e => e.load >= 0).length, idle = self ? (open < 3 ? { id: 0 } : undefined) : own.find(e => e.def.bp && !e.orders.length && !e.auto) ?? own.find(e => e.def.bp && !e.orders.length), who = self ? [] : [idle?.id], foe = w.players.find(q => q.team !== p.team && q.kind !== 'horde' && q.alive), hq = b.find(e => e.def.hq);
+  const self = R.way === 'sama' || R.way === 'veze', open = b.filter(e => e.build < 1).length + own.filter(e => e.load >= 0).length, idle = self ? (open < 3 ? { id: 0 } : undefined) : own.find(e => e.def.bp && !e.orders.length && !e.auto) ?? own.find(e => e.def.bp && !e.orders.length), who = self ? [] : [idle?.id], foe = w.players.find(q => q.team !== p.team && q.kind !== 'horde' && q.alive), hq = b.find(e => e.def.hq);
   const mines = b.filter(e => e.def.site === 1).length + plan(R.mine), works = b.filter(e => e.build >= 1 && !e.def.hq && e.def.builds.length), pick = a => a[Math.floor(st.r() * a.length)];
   const go = (k, cx, cy, r0, r1) => { if (!idle || !w.allowed(p, KEY[k]) || p.metal < KEY[k].cost * .5) return false; for (let i = 0; i < 80; i++) { const a = st.r() * 6.283, r = r0 + st.r() * (r1 - r0), x = Math.round(cx + Math.cos(a) * r), y = Math.round(cy + Math.sin(a) * r); if (!w.canPlace(KEY[k], x, y, p.id)) { w.apply(p.id, [C.Build, 0, KEY[k].id, x, y, ...who]); return true; } } return false; };
   const ore = far => { if (!idle || p.metal < KEY[R.mine].cost * .5) return false; let q = null, bd = far; for (let i = 0; i < w.map.ores.length; i++) { const o = w.map.ores[i], d = Math.hypot(o.x - p.sx, o.y - p.sy); if (!w.oreUse[i] && d < bd && !own.some(e => e.orders.some(r => r.t === 6 && r.x === o.x - 1 && r.y === o.y - 1))) { bd = d; q = o; } } if (q && R.fade && w.canPlace(KEY[R.mine], q.x - 1, q.y - 1, p.id)) return lamp(q); if (q) w.apply(p.id, [C.Build, 0, KEY[R.mine].id, q.x - 1, q.y - 1, ...who]); return !!q; };
@@ -26,7 +27,7 @@ function look(w, p, st) {
 export function novice(w, p, st, mode) {
   const L = look(w, p, st), { T, num, go } = L, surv = mode === 'preziti';
   if (!surv && !L.foe) return;
-  if (p.pick > 0 && p.offer.length) { w.apply(p.id, [C.Card, p.offer[0]]); return; }
+  if (asks(p) >= 0) { w.apply(p.id, [C.Card, Math.floor(st.r() * 2)]); return; }
   if (L.mines < Math.min(14, 2 + T / 75) && L.ore(34)) return;
   if (L.K.scav && L.hq && L.own.filter(e => e.def.key === L.K.scav).length + L.hq.q.length < 3 && T > 50 && p.metal > 90) { w.apply(p.id, [C.Produce, KEY[L.K.scav].id, 1, L.hq.id]); return; }
   if (L.R.power && p.sup < p.dem + 8 && L.plan(L.K.plant) < 1 && T > 40 && go(L.K.plant, p.sx, p.sy, 5, 12)) return;
@@ -43,7 +44,7 @@ export function learned(w, p, st, mode) { for (let k = 0; k < 2; k++) act(w, p, 
 function act(w, p, st, mode) {
   const L = look(w, p, st), { T, num, go } = L, surv = mode === 'preziti', men = L.own.filter(e => e.def.bp > 0);
   if (!surv && !L.foe) return;
-  if (p.pick > 0 && p.offer.length) { w.apply(p.id, [C.Card, p.offer[0]]); return; }
+  if (asks(p) >= 0) { w.apply(p.id, [C.Card, Math.floor(st.r() * 2)]); return; }
   if (L.hq && L.R.worker && men.length + L.hq.q.length < Math.min(7, 3 + T / 60) && p.metal > 60) { w.apply(p.id, [C.Produce, KEY[L.R.worker].id, 1, L.hq.id]); return; }
   if (L.mines < Math.min(20, 3 + T / 32) && L.ore(46)) return;
   if (L.K.scav && L.hq && L.own.filter(e => e.def.key === L.K.scav).length + L.hq.q.length < 5 && T > 50 && p.metal > 90) { w.apply(p.id, [C.Produce, KEY[L.K.scav].id, 1, L.hq.id]); return; }

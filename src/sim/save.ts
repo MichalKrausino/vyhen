@@ -7,7 +7,7 @@ import { refreshTree } from './tree.js';
 import { Ent, MatchCfg, Player, World } from './world.js';
 
 /** Grows whenever an older battle could not be played on. */
-export const V = 6;
+export const V = 7;
 const r5 = (v: number): number => v;
 
 /** Entity fields that hold plain numbers or booleans. */
@@ -15,11 +15,12 @@ const EF = [
   'id', 'owner', 'team', 'x', 'y', 'z', 'dir', 'spd', 'vx', 'vy', 'hp', 'hpm', 'build', 'morph', 'morphTo', 'mv', 'mx', 'my', 'cap', 'wx', 'wy', 'wt', 'stuck', 'lx', 'ly', 'hx', 'hy', 'eng', 'face',
   'hold', 'xp', 'rank', 'emp', 'sh', 'shm', 'shOff', 'inc', 'prog', 'rep', 'rx', 'ry', 'made', 'charge', 'beam', 'bmx', 'bmy', 'btx', 'bty', 'hit', 'hitBy', 'seen', 'known', 'exit',
   'bx', 'by', 'phase', 'pt', 'born', 'auto', 'size', 'cold', 'numb', 'mom', 'bt', 'since', 'gd', 'gdm', 'dark',
-  'ebb', 'rust', 'rusty', 'fat', 'back', 'awe', 'fear', 'load', 'paid', 'lhp', 'fold', 'fx', 'fy',
+  'ebb', 'rust', 'rusty', 'fat', 'back', 'awe', 'fear', 'load', 'paid', 'lhp', 'fold', 'fx', 'fy', 'fly', 'flyT', 'act',
+  'firm', 'brisk', 'swift', 'fierce', 'leech', 'rage', 'veil', 'mire',
 ] as const;
 const WF = ['dir', 'rel', 'bl', 'gap', 'tgt', 'side', 'last', 'ax', 'ay', 'heat'] as const;
 const OF = ['t', 'x', 'y', 'gx', 'gy', 'id', 'k', 'v', 'a'] as const;
-const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'pick', 'offer', 'cards', 'cd', 'race', 'mask', 'draw', 'pre', 'rolls', 'want', 'main', 'side', 'tree', 'tree2', 'got', 'got2', 'devW', 'devA', 'devP', 'devF', 'boost', 'wit', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai'] as const;
+const PF = ['id', 'team', 'kind', 'name', 'color', 'metal', 'inc', 'spend', 'sup', 'dem', 'eff', 'pop', 'cap', 'xp', 'lvl', 'hero', 'away', 'hs', 'hc', 'auto', 'school', 'race', 'mask', 'draw', 'pre', 'rolls', 'want', 'main', 'side', 'tree', 'tree2', 'got', 'got2', 'devW', 'devA', 'devP', 'devF', 'boost', 'wit', 'alive', 'rate', 'hq', 'mercy', 'sx', 'sy', 'under', 'st', 'ai'] as const;
 
 const b64 = (u: Uint8Array): string => {
   let s = '';

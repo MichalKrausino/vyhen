@@ -104,7 +104,7 @@ export function wither(w: World): void {
     if (e.dead) continue;
     if (e.ebb > 0) {
       e.hp -= e.ebb * 5;
-      if (e.hp <= 0) { w.emit(EK.Crumble, e.x, e.y, e.z, e.def.id, 0, e.id, e.owner); w.gone(e); continue; }
+      if (e.hp <= 0) { w.emit(EK.Crumble, e.x, e.y, e.z, e.def.id, e.mom < 0 ? 1 : 0, e.id, e.owner); w.gone(e); continue; }
     }
     if (e.rust > 0) {
       e.rust = Math.max(0, e.rust - 5);

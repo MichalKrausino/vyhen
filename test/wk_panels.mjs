@@ -12,7 +12,7 @@ export default async ({ js, shot, wait, call, S }) => {
     await js(async () => { const s = await import('/dist/js/ui/screens.js'); vyhen.start(s.survival({ biome: 0, size: 128, seed: 7, diff: 0, metal: 900, army: 1, fog: true })); step(20); vyhen.pause(); }); await say(n, 'pauza'); await shot(`wkp-${n}-pauza`);
     console.log(await tap('Nastavení')); await say(n, 'pauza: nastavení'); await shot(`wkp-${n}-pn`); console.log(await tap('Zpět'));
     console.log(await tap('Ovládání')); await say(n, 'pauza: ovládání'); await shot(`wkp-${n}-po`); console.log(await tap('Zpět')); console.log(await tap('Pokračovat'));
-    await js(async () => { const M = vyhen.match; M.s.p.offer = ['palba', 'turbo', 'veterani'].map(k => k); M.s.p.pick = 1; const D = await import('/dist/js/sim/doctrine.js'); M.s.p.offer = D.CARDS.slice(0, 3).map(c => c.id ?? c.key); vyhen.pick(); }).catch(e => console.log('výběr', e.message)); await say(n, 'posila'); await shot(`wkp-${n}-posila`);
+    await js(async () => { const M = vyhen.match; M.s.p.lvl = Math.max(2, M.s.p.lvl); vyhen.pick(); }).catch(e => console.log('výběr', e.message)); await say(n, 'schopnost'); await shot(`wkp-${n}-schopnost`);
     await js(async () => { vyhen.closePanel(); const M = vyhen.match; for (let i = 0; i < 12; i++) M.s.hist.push({ t: 100 * i, v: M.s.w.players.map((p, j) => 1000 + i * 300 * (j + 1)) }); M.s.w.endAt = 5000; vyhen.wonTeam = 0; vyhen.finish(); }).catch(e => console.log('konec', e.message)); await say(n, 'konec'); await shot(`wkp-${n}-konec`);
     await js(async () => { vyhen.menu(); });
   }

@@ -1,7 +1,7 @@
 // The computer opponent. It sees only what its team sees, remembers it, and issues the same commands a player would.
 import { atan2, clamp, cos, dist, sin } from '../core/math.js';
 import { Arm, DEFS, DMG_TABLE, Def, Dmg, KEY, Nav, Site, TPS, Tgt } from './defs.js';
-import { CARDS } from './doctrine.js';
+import { asks, consider, heroOf, prefer } from './heroes.js';
 import { COSTS, PATHS, PERKS, Path, Perk, RACES, nextRow } from './tree.js';
 import { C, Ent, OT, Player, World } from './world.js';
 
@@ -137,6 +137,17 @@ export function aiTick(w: World, p: Player): void {
   if (t % Math.round(22 * slow) === 11) produce(w, p, s);
   if (t % Math.round(20 * slow) === 15) command(w, p, s);
   if (t % Math.round(30 * slow) === 9) special(w, p, s);
+  if (t % Math.round(12 * slow) === 7) chief(w, p, s);
+}
+
+/** The commander uses what he knows and does not die for nothing. Easy opponents let him do only the simplest thing. */
+function chief(w: World, p: Player, s: AiState): void {
+  const e = heroOf(w, p), K = skill(s);
+  if (!e || e.exit > 0 || e.fly > 0) return;
+  const top = K.full || s.diff === 2 ? 4 : 1;
+  for (let i = 0; i < top; i++) if (consider(w, p, e, i)) return;
+  const life = (e.hp + e.gd) / (e.hpm + e.gdm);
+  if (life < (K.full ? 0.42 : 0.24) && w.tick - e.hit < 60 && dist(e.x, e.y, s.bx, s.by) > 14) w.apply(p.id, [C.Move, 0, Math.round(s.bx * 8), Math.round((s.by + 3) * 8), e.id]);
 }
 
 /** First look: where is the enemy, where does the road lead. */
@@ -733,7 +744,7 @@ function command(w: World, p: Player, s: AiState): void {
 
   /* Careful players pull badly damaged heavy machines out. */
   if (skill(s).full) {
-    const hurt = land.filter(e => e.def.tier >= 2 && !e.def.giant && e.hp < e.hpm * 0.24 && T - e.hit < 40 && dist(e.x, e.y, s.bx, s.by) > 20);
+    const hurt = land.filter(e => e.def.tier >= 2 && !e.def.giant && !e.def.hero && e.hp < e.hpm * 0.24 && T - e.hit < 40 && dist(e.x, e.y, s.bx, s.by) > 20);
     if (hurt.length) send(C.Move, hurt, s.bx, s.by + 4);
   }
 
@@ -742,7 +753,7 @@ function command(w: World, p: Player, s: AiState): void {
   errands(w, p, s, land);
   if (T > skill(s).raid * TPS && T > s.raidT && s.def === 0) {
     s.raidT = T + (s.style === 1 ? 65 : 120) * TPS;
-    const fast = land.filter(e => e.def.speed >= 2.7 && armed(e) && DPS[e.def.id][Arm.Build] > 5 && dist(e.x, e.y, s.fx, s.fy) < 14).slice(0, 6);
+    const fast = land.filter(e => e.def.speed >= 2.7 && !e.def.hero && armed(e) && DPS[e.def.id][Arm.Build] > 5 && dist(e.x, e.y, s.fx, s.fy) < 14).slice(0, 6);
     if (fast.length >= 3) {
       let best: Ent | null = null, bs = 0;
       for (const e of w.ents) if (e.team !== p.team && e.def.b && e.known & bit && (e.def.income > 0 || e.def.power > 0) && !armed(e)) {
@@ -917,7 +928,7 @@ function errands(w: World, p: Player, s: AiState, land: readonly Ent[]): void {
   const L = w.life, K = skill(s);
   if (!L || !K.greed || s.def > 0 || w.tick < Math.max(100, K.calm * 0.5) * TPS || land.length < 7) return;
   const go = (x: number, y: number, n: number, fast: boolean): void => {
-    const a = land.filter(e => !e.orders.length && !s.errand.includes(e.id) && !e.def.giant && e.def.weapons[0]?.min === 0 && !e.def.weapons[0].kami && e.def.tier < 3 && (!fast || e.def.speed >= 2.3));
+    const a = land.filter(e => !e.orders.length && !s.errand.includes(e.id) && !e.def.giant && !e.def.hero && e.def.weapons[0]?.min === 0 && !e.def.weapons[0].kami && e.def.tier < 3 && (!fast || e.def.speed >= 2.3));
     if (a.length < n) return;
     a.sort((q, r) => (fast ? r.def.speed - q.def.speed : 0) || dist(q.x, q.y, x, y) - dist(r.x, r.y, x, y) || q.id - r.id);
     const ids = a.slice(0, n).map(e => e.id);
@@ -933,16 +944,12 @@ function errands(w: World, p: Player, s: AiState, land: readonly Ent[]): void {
   if (best) go(best.x, best.y, s.diff > 2 ? 6 : 4, false);
 }
 
-/* ───────────── Cards, powers, superweapons ───────────── */
+/* ───────────── The commander, superweapons ───────────── */
 
 function special(w: World, p: Player, s: AiState): void {
   const bit = 1 << p.team;
-  if (p.pick > 0 && p.offer.length) {
-    const like: Record<string, number> = { palba: 3, vysadek: 3, emp: 2.4, opravy: 2, druzice: 0.6, stit: 1.5, nalet: 3 };
-    let best = p.offer[0], bs = -1;
-    for (const c of p.offer) { const v = like[CARDS[c].key] + w.rng.next(); if (v > bs) { bs = v; best = c; } }
-    w.apply(p.id, [C.Card, best]);
-  }
+  const learn = asks(p);
+  if (learn >= 0) w.apply(p.id, [C.Card, prefer(w, p, learn, airy(s))]);
   develop(w, p, s);
 
   /** Densest visible or known enemy cluster. */
@@ -961,29 +968,6 @@ function special(w: World, p: Player, s: AiState): void {
     }
     return [bx, by, bv];
   };
-  if (skill(s).full || (s.diff === 2 && w.tick > 600 * TPS)) for (let i = 0; i < p.cards.length; i++) {
-    const c = CARDS[p.cards[i]];
-    if (p.cd[i] > 0) continue;
-    const use = (x: number, y: number): void => w.apply(p.id, [C.Power, c.id, Math.round(x * 8), Math.round(y * 8)]);
-    if (c.key === 'palba' || c.key === 'nalet') { const q = cluster(5, true, 0.8); if (q[2] > 700) use(q[0], q[1]); }
-    else if (c.key === 'emp') { const q = cluster(6, true, 0.6); if (q[2] > 1100 && (s.mode === 1 || s.def > 0)) use(q[0], q[1]); }
-    else if (c.key === 'opravy' || c.key === 'stit') {
-      let best: Ent | null = null, bv = 0;
-      for (const e of w.ents) {
-        if (e.owner !== p.id || w.tick - e.hit > 40) continue;
-        let v = 0;
-        for (const o of w.around(e.x, e.y, c.r)) if (o.team === p.team) v += o.def.cost * (c.key === 'opravy' ? 1 - o.hp / o.hpm : 0.35);
-        if (v > bv) { bv = v; best = e; }
-      }
-      if (best && bv > 420) use(best.x, best.y);
-    } else if (c.key === 'vysadek') {
-      if (s.def > 0) use(s.fx, s.fy);
-      else if (s.mode === 1 && w.tick - s.t > 15 * TPS) {
-        const e = w.ents.find(o => o.owner === p.id && o.orders.length > 0 && o.orders[0].t === OT.AMove && w.tick - o.hit < 60);
-        if (e) use(e.x, e.y);
-      }
-    } else if (c.key === 'druzice' && w.tick % 3 === 0) use(s.ex, s.ey);
-  }
   for (const e of w.ents) {
     if (e.owner !== p.id || !e.def.sup || e.def.sup === 'destnik' || e.build < 1) continue;
     if (e.beam > 0) {
