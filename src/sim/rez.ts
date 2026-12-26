@@ -26,7 +26,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     weapons: [nails(4.4, 0.55, 5.1, { burst: 2, gap: 0.08, turn: 7, m: [-0.05, 0.44, 0], len: 0.3 })],
   });
   u('plechac', 'Plecháč', 'Tank ze šrotu', 'Snýtovaný z toho, co se zrovna našlo. Moc nevydrží, ale z jeho vraku udělá Pohřebák nový stroj.', {
-    cost: 94, time: 7.4, hp: 365, arm: Arm.Heavy, speed: 2.4, turn: 3, r: 0.64, vision: 8.5, tall: 0.95,
+    cost: 94, time: 7.4, hp: 352, arm: Arm.Heavy, speed: 2.4, turn: 3, r: 0.64, vision: 8.5, tall: 0.95,
     weapons: [W({ proj: Proj.Shell, dmg: 35, type: Dmg.Shell, range: 6.7, reload: 1.75, turn: 2.8, m: [-0.05, 0.62, 0], len: 0.85, rust: 2 })],
   });
   u('hrebik', 'Hřebík', 'Proti letadlům', 'Prská k obloze hrsti hřebíků, po kterých letadla rezaví za letu. Po zemi střílí jen slabě.', {

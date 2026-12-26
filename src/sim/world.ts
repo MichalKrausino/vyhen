@@ -392,7 +392,7 @@ export class World {
   /** Old wrecks around a junkyard, the first thing its people live from. */
   private piles(p: Player): void {
     const d = KEY.srot;
-    for (let i = 0, n = 0; i < 60 && n < 7; i++) {
+    for (let i = 0, n = 0; i < 60 && n < 6; i++) {
       const a = i * 2.4 + p.id, r = 11.5 + (i % 5) * 1.9, x = p.sx + cos(a) * r, y = p.sy + sin(a) * r;
       if (!this.nav.free(x, y, Nav.Ground, p.team) || this.map.ores.some(o => dist(o.x, o.y, x, y) < 2) || this.wrecks.some(q => dist(q.x, q.y, x, y) < 4)) continue;
       this.wrecks.push({ id: this.nextId++, x, y, z: this.nav.height(x, y), dir: a, def: d.id, owner: p.id, metal: 80, max: 80, t: 0, life: 900 * TPS });
