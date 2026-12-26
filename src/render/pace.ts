@@ -12,7 +12,12 @@ export class Pace {
   private wait = 20000;
   private drop: { from: number; ms: number; n: number } | null = null;
   private leave = 0;
+  /** Until when a slow start may still be the reason for late frames. */
+  private young = 0;
   constructor(public scale: number) {}
+
+  /** A battle has just begun. Its first seconds are slow because everything is being prepared, which says nothing about the picture. */
+  fresh(t: number): void { this.leave = Math.max(this.leave, t + 3500); this.young = t + 16000; this.reset(); }
 
   /** A frame took `ms`, the clock says `t`. True when the resolution should change. */
   frame(ms: number, t: number): boolean {
@@ -32,14 +37,14 @@ export class Pace {
       else {
         this.drop = d ? { from: d.from, ms: Math.max(d.ms, now), n: d.n + 1 } : { from: this.scale, ms: now, n: 1 };
         this.top = this.scale;
-        this.until = t + this.wait;
-        this.wait = Math.min(240000, this.wait * 2);
+        if (t < this.young) this.until = t + 5000; else { this.until = t + this.wait; this.wait = Math.min(240000, this.wait * 2); }
         this.scale = Math.max(MIN, this.scale - (this.late > 0.5 ? 0.15 : 0.1));
       }
       return this.reset();
     }
-    if (this.late < 0.01 && this.since > 420 && this.scale < 1) {
-      const n = Math.min(1, this.scale + 0.05);
+    // One late frame in twenty is the work of the processor, not of the picture.
+    if (this.late < 0.055 && this.since > 420 && this.scale < 1) {
+      const n = Math.min(1, this.scale + (this.scale < 0.8 ? 0.1 : 0.05));
       if (n > this.top - 0.001 && t < this.until) return false;
       this.scale = n;
       this.drop = null;

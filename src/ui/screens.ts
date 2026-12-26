@@ -11,11 +11,13 @@ import { group, seg, slider, toggle } from './forms.js';
 import { overlay } from './over.js';
 import { paintMap } from './minimap.js';
 import { S, save } from './settings.js';
+import { waveNo } from '../sim/survival.js';
 import { ARMOR, ARMS, DIFFS, SKILL_IC, SURV, dps, extras, moves, reach, short, versus } from './texts.js';
 import type { Stage } from './stage.js';
 import { PATH_IC, mine, order, pathInfo } from './tree.js';
 import { PERKS, Path, RACES } from '../sim/tree.js';
 import { foePick, raceOk, racePick } from './races.js';
+import { loadCamp } from '../camp/store.js';
 import type { Portraits } from './portraits.js';
 
 /** What the screens need from the application. */
@@ -33,13 +35,14 @@ export interface Shell {
   /** Twenty seconds of a giant battle to measure the device. */
   test(): void;
   duo(root: HTMLElement, back: () => void): () => void;
+  planet(root: HTMLElement, back: () => void): () => void;
   /** Who has the game open right now, and a match that waits for our return. */
   mate(): string | null;
   waiting(): { name: string; go: () => void } | null;
   /** Install or share hint, when the platform offers it. */
   extras(): HTMLElement | null;
 }
-export type Name = 'titul' | 'bitva' | 'preziti' | 'dva' | 'arzenal' | 'nastaveni' | 'napoveda';
+export type Name = 'titul' | 'bitva' | 'preziti' | 'planeta' | 'dva' | 'arzenal' | 'nastaveni' | 'napoveda';
 
 export interface Setup { biome: number; /** Plan of the map, see SHAPES. */ shape: number; size: number; seed: number; sides: '1v1' | '2v2' | 'ffa'; diff: number; style: number; metal: number; army: number; fog: boolean; /** Supplies, laboratories, weather. */ events: boolean; /** Race of the computer, below zero any. */ foe?: number }
 const BASE: Setup = { biome: 0, shape: 0, size: 144, seed: 1, sides: '1v1', diff: 0, style: -1, metal: 900, army: 1, fog: true, events: true, foe: -1 };
@@ -84,9 +87,13 @@ export class Screens {
   private off: (() => void) | null = null;
   constructor(readonly sh: Shell) {}
 
+  /** Where the screen for two was opened from. */
+  private from: Name = 'titul';
+
   open(n: Name): void {
     this.off?.();
     this.off = null;
+    this.from = this.now === 'planeta' ? 'planeta' : 'titul';
     this.now = n;
     this.root.className = 'menu m-' + n;
     this.root.replaceChildren();
@@ -100,11 +107,14 @@ export class Screens {
       case 'arzenal': this.arsenal(); break;
       case 'nastaveni': this.root.append(this.sheet('Nastavení', settings(this.sh), () => this.open('titul'))); break;
       case 'napoveda': this.root.append(this.sheet('Ovládání', help(), () => this.open('titul'))); break;
-      case 'dva': this.off = this.sh.duo(this.root, () => this.open('titul')); break;
+      case 'dva': this.off = this.sh.duo(this.root, () => this.open(this.from)); break;
+      case 'planeta': this.off = this.sh.planet(this.root, () => this.open('titul')); break;
     }
     this.layout();
   }
-  back(): void { if (this.now !== 'titul') { this.sh.click(); this.open('titul'); } }
+  /** A battle begins: whatever ran on the screen stops. */
+  leave(): void { this.off?.(); this.off = null; }
+  back(): void { if (this.now !== 'titul') { this.sh.click(); this.open(this.now === 'dva' ? this.from : 'titul'); } }
 
   /** Tell the scene which part of the screen stays free. */
   layout(): void {
@@ -135,7 +145,7 @@ export class Screens {
     const fill = (sv: { title: string; sub: string } | null): void => {
       const wt = sh.waiting(), first = !S.guided && !sv && !wt, ex = sh.extras();
       // Rebuild only when something changed, or a click on its way would get lost.
-      const now = [sh.mate(), wt?.name, sv?.title, sv?.sub, first, S.best.preziti, ex?.textContent].join('|');
+      const cp = loadCamp(), now = [sh.mate(), wt?.name, sv?.title, sv?.sub, first, S.best.preziti, cp?.seed, cp?.turn, ex?.textContent].join('|');
       if (now === seen) return;
       seen = now;
       list.replaceChildren();
@@ -143,6 +153,7 @@ export class Screens {
       if (sv) item('Pokračovat', sv.title + ', ' + sv.sub, 'hrat', () => sh.resume(), !wt);
       if (first) item('První bitva', 'S průvodcem, asi deset minut', 'vlajka', () => sh.start(guideCfg(), true), true);
       item('Rychlá bitva', 'Proti počítači', 'tank', () => this.open('bitva'), !sv && !first && !wt);
+      item('Dobývání planety', !cp ? 'Velké tažení, asi 25 bitev' : cp.done ? 'Planeta je tvoje' : cp.threat ? 'Soupeř útočí na tvoje území' : 'Tah ' + cp.turn + ', držíš ' + cp.lands.filter(l => l.own === 0).length + '\u00a0území', 'planeta', () => this.open('planeta'));
       item('Přežití', S.best.preziti ? 'Nejlepší výsledek: vlna ' + S.best.preziti : 'Braň pevnost proti vlnám', 'vez', () => this.open('preziti'));
       item('Ve dvou', sh.mate() ? sh.mate() + ' je teď tady' : 'S kamarádem, spolu i proti sobě', 'dva', () => this.open('dva'));
       const small = h('div', 'small');
@@ -415,17 +426,18 @@ export function skillPick(P: Portraits, race: number, color: number, slot: numbe
 
 /** The same battle against an easier or a tougher opponent. */
 export const restep = (c: MatchCfg, diff: number): MatchCfg => ({ ...c, map: { ...c.map }, diff, slots: c.slots.map(s => (s.kind === 'ai' ? { ...s, diff: s.team === c.slots[0].team ? Math.max(1, Math.min(3, diff)) : diff } : { ...s })) });
-export interface EndInfo { /** A direction this battle has just opened. */ opened: Path | null; win: boolean; draw: boolean; s: Session; best: number; newBest: boolean; again: (() => void) | null; /** Offer of the next level up or down. */ step: { diff: number; go: () => void } | null; menu: () => void; look: () => void }
+export interface EndInfo { /** A direction this battle has just opened. */ opened: Path | null; win: boolean; draw: boolean; s: Session; best: number; newBest: boolean; again: (() => void) | null; /** Offer of the next level up or down. */ step: { diff: number; go: () => void } | null; menu: () => void; look: () => void; /** Battle of a conquest: what was fought for, and the way back to the planet. */ camp: { name: string; go: (() => void) | null } | null }
 export function endPanel(q: EndInfo): HTMLElement {
   const { w } = q.s, surv = w.cfg.mode === 'preziti', ps = w.players.filter(p => p.kind !== 'horde'), t = clock(w.endAt / TPS), wave = w.horde?.wave ?? 0;
   const us = ps.filter(p => p.team === q.s.team).length > 1;
   const hq = (r = 0): string => KEY[RACES[r].hq].name;
-  const title = surv ? (wave ? (us ? 'Vydrželi jste do vlny ' : 'Vydržel jsi do vlny ') + wave : 'Konec před první vlnou') : q.win ? 'Vítězství' : 'Porážka';
-  const sub = surv ? (q.newBest ? 'Tvůj nový rekord, čas ' : q.best ? 'Rekord je vlna ' + q.best + ', čas ' : 'Čas ') + t : (q.win ? 'Poslední nepřátelské ' + hq(ps.find(p => p.team !== q.s.team)?.race) + ' padlo v čase ' : us ? 'Vaše poslední základna padla v čase ' : 'Tvoje ' + hq(q.s.p.race) + ' padlo v čase ') + t;
+  const C = q.camp, hold = w.cfg.hold ?? 0;
+  const title = C ? (hold ? (q.win ? 'Ubráněno' : 'Území padlo') : q.win ? 'Území dobyto' : 'Útok se nepovedl') : surv ? (wave ? (us ? 'Vydrželi jste do vlny ' : 'Vydržel jsi do vlny ') + wave : 'Konec před první vlnou') : q.win ? 'Vítězství' : 'Porážka';
+  const sub = C ? C.name + (hold ? (q.win ? ', všechny vlny odražené v čase ' : ', padlo ve vlně ' + waveNo(w, w.horde!)[0] + ' z ' + hold + ' v čase ') : ', čas ') + t : surv ? (q.newBest ? 'Tvůj nový rekord, čas ' : q.best ? 'Rekord je vlna ' + q.best + ', čas ' : 'Čas ') + t : (q.win ? 'Poslední nepřátelské ' + hq(ps.find(p => p.team !== q.s.team)?.race) + ' padlo v čase ' : us ? 'Vaše poslední základna padla v čase ' : 'Tvoje ' + hq(q.s.p.race) + ' padlo v čase ') + t;
   const LV = surv ? SURV : DIFFS, level = surv || ps.some(p => p.kind === 'ai') ? ', obtížnost ' + LV[w.cfg.diff].name : '';
   const cols: [string, (p: (typeof ps)[number]) => string][] = [['Vyrobeno', p => num(p.st.made)], ['Ztraceno', p => num(p.st.lost)], ['Zničeno', p => num(p.st.killed)], ['Staveb', p => num(p.st.built)], ['Vytěženo', p => num(p.st.metal)]];
   const tb = h('table', '', h('thead', '', h('tr', '', h('th', '', 'Hráč'), ...cols.map(c => h('th', '', c[0])))), h('tbody', '', ...ps.map(p => { const d = h('span', 'dot'); d.style.background = css(COLORS[p.color].hex); return h('tr', '', h('td', '', d, p.name), ...cols.map(c => h('td', '', c[1](p)))); })));
-  const acts = h('div', 'row', q.again && btn('go', q.again, h('span', '', surv ? 'Zkusit znovu' : 'Hrát znovu')), q.step && btn('plain', q.step.go, h('span', '', 'Zkusit obtížnost ' + LV[q.step.diff].name)), btn(q.again ? 'plain' : 'go', q.menu, h('span', '', 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště')));
+  const acts = C ? h('div', 'row', btn('go', C.go ?? q.menu, h('span', '', C.go ? 'Zpět na planetu' : 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště'))) : h('div', 'row', q.again && btn('go', q.again, h('span', '', surv ? 'Zkusit znovu' : 'Hrát znovu')), q.step && btn('plain', q.step.go, h('span', '', 'Zkusit obtížnost ' + LV[q.step.diff].name)), btn(q.again ? 'plain' : 'go', q.menu, h('span', '', 'Do nabídky')), btn('plain', q.look, h('span', '', 'Prohlédnout bojiště')));
   const got = q.opened && h('div', 'novy', h('span', 'pk-p ikona', icon(PATH_IC[q.opened.key])), h('span', 'pk-t', h('b', '', 'Nový směr: ' + q.opened.name), h('span', 'pk-d', q.opened.motto + '. ' + q.opened.plus)));
   return overlay('b-end' + (q.win ? ' win' : ''), title, h('p', 'sub', sub + level), got, chart(q.s), h('div', 'tw', tb), acts);
 }

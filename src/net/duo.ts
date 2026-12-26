@@ -13,6 +13,7 @@ import { Setup, battle, mapPick, roll, survival } from '../ui/screens.js';
 import { foePick, raceOk, racePick } from '../ui/races.js';
 import { RACES } from '../sim/tree.js';
 import type { Portraits } from '../ui/portraits.js';
+import type { Job } from '../ui/planet.js';
 import { Solo } from '../play/session.js';
 import type { Match } from '../play/match.js';
 import { Lockstep } from './lockstep.js';
@@ -22,6 +23,8 @@ import { WEB, WebWire, room, tidy } from './web.js';
 
 type Kind = 'spolu' | 'preziti' | 'proti';
 interface DuoSetup extends Setup { kind: Kind }
+/** What the host shows to the guest while he chooses. */
+type Offer = Partial<DuoSetup> & { job?: { name: string; rows: [string, string][] } };
 /** First name from the account, until the player types another one. */
 let account = '';
 const netName = (): string => S.name.trim() || account || 'Spoluhráč';
@@ -44,8 +47,11 @@ export interface DuoShell {
   resumed(): void;
 }
 const KEY = 'vyhen.dva';
+interface SavedPair { v?: number; name: string; sub: string; me: number; z: string; tour?: { seed: number; land: number } }
 const NAMES: Record<Kind, string> = { spolu: 'Spolu proti počítači', preziti: 'Spolu přežít', proti: 'Proti sobě' };
 const clean = (v: unknown): string => String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, 18) || 'Spoluhráč';
+
+const clean2 = (v: unknown): string => String(v ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').slice(0, 40);
 
 export class Duo {
   wire: Wire | null = null;
@@ -64,6 +70,8 @@ export class Duo {
   private lostAt = 0;
   private pingN = 0; private pingSeen = 0;
   onChange: () => void = () => {};
+  /** A battle of my conquest that waits for the friend. */
+  job: Job | null = null;
 
   constructor(readonly sh: DuoShell) {
     this.q = { kind: 'spolu', biome: 0, shape: 0, size: 144, seed: roll(), sides: '2v2', diff: 1, style: -1, metal: 900, army: 1, fog: true, events: true, foe: -1, ...(S.last.dva as Partial<DuoSetup> | undefined) };
@@ -145,11 +153,11 @@ export class Duo {
   }
   private host(seen: Peer): void {
     // The page was painted a while ago: the partner may have changed colour or race since then.
-    const mate = this.others().find(p => p.id === seen.id) ?? seen;
-    const q = this.q, id = Math.random().toString(36).slice(2, 10), hc = tint(S.color, Number(mate.bag.c));
-    S.last.dva = { ...q };
-    save();
-    const cfg = this.cfg(q, clean(mate.bag.n), hc, raceOk(Number(mate.bag.r)));
+    const mate = this.others().find(p => p.id === seen.id) ?? seen, J = this.job;
+    const q = this.q, id = Math.random().toString(36).slice(2, 10), hc = tint(J ? J.color : S.color, Number(mate.bag.c));
+    if (!J) { S.last.dva = { ...q }; save(); }
+    const cfg = J ? J.make({ name: clean(mate.bag.n), color: hc, race: raceOk(Number(mate.bag.r)) }) : this.cfg(q, clean(mate.bag.n), hc, raceOk(Number(mate.bag.r)));
+    this.job = null;
     this.wire!.set({ go: { id, h: this.myId(), g: mate.id, cfg }, g: null });
     this.done.add(id);
     void this.enter(id, 0, mate.id, new World(cfg), clean(mate.bag.n));
@@ -245,12 +253,13 @@ export class Duo {
   autosave(): void {
     const m = this.sh.match;
     if (!m || !this.ls || m.over || m.s.w.tick < TPS * 30) return;
-    const w = m.s.w, hd = { v: RULES, t: Date.now(), name: this.name, sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    const w = m.s.w, hd = { v: RULES, t: Date.now(), name: this.name, sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS), tour: w.cfg.tour };
     void pack(saveWorld(w)).then(z => store.set(KEY, JSON.stringify({ ...hd, me: this.me, z })));
   }
   dropSave(): void { store.del(KEY); }
+  savedTour(): { seed: number; land: number } | undefined { return this.saved()?.tour; }
   /** Only from this version of the rules: an older match could not be played on. */
-  private saved(): { name: string; sub: string; me: number; z: string } | null { try { const d = JSON.parse(store.get(KEY) ?? 'null') as { v?: number; name: string; sub: string; me: number; z: string } | null; return d?.v === RULES ? d : null; } catch { return null; } }
+  private saved(): SavedPair | null { try { const d = JSON.parse(store.get(KEY) ?? 'null') as SavedPair | null; return d?.v === RULES ? d : null; } catch { return null; } }
   private async resume(mate: Peer): Promise<void> {
     const s = this.saved();
     if (!s) return;
@@ -270,29 +279,30 @@ export class Duo {
     let key = '';
     const paint = (force = false): void => {
       const o = this.others().sort((a, b) => Number(b.bag.at ?? 0) - Number(a.bag.at ?? 0)), mate = o.find(p => Number(p.bag.at) > 0) ?? null, near = o.find(p => !p.own) ?? o[0] ?? null;
-      const host = !!mate && (this.at < Number(mate.bag.at) || (this.at === Number(mate.bag.at) && this.myId() < mate.id)), g = mate?.bag.g as Partial<DuoSetup> | undefined;
-      const k = this.keyless() ? 'kod' : mate && mate.bag.b !== SIM ? 'verze' + mate.id : !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near ? near.own ? 'ja' : near.id : '') : host ? 'host' + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
-      if (host && mate) this.wire!.set({ g: { ...this.q } });
+      const J = this.job, first = !!mate && (this.at < Number(mate.bag.at) || (this.at === Number(mate.bag.at) && this.myId() < mate.id)), host = !!mate && (!!J === !!mate.bag.J ? first : !!J), g = mate?.bag.g as Offer | undefined;
+      const k = this.keyless() ? 'kod' : mate && mate.bag.b !== SIM ? 'verze' + mate.id : !this.tried || (!this.wire && !this.gone) ? 'spojuji' : !this.wire ? 'nejde' : !mate ? 'sam' + (near ? near.own ? 'ja' : near.id : '') : host ? 'host' + (J ? 'J' : '') + mate.id + clean(mate.bag.n) : 'guest' + mate.id + JSON.stringify(g ?? null);
+      if (host && mate) this.wire!.set({ g: J ? { job: { name: J.name, rows: J.rows } } : { ...this.q } });
       if (k === key && !force) { if (mate) { this.tints?.(Number(mate.bag.c)); this.theirs(mate); } return; }
       key = k;
       this.tints = null;
-      s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || k === 'kod' || k.startsWith('verze') || !mate || (!host && typeof g?.seed !== 'number'));
-      body.replaceChildren(); foot.replaceChildren();
+      s.classList.toggle('mala', k === 'spojuji' || k === 'nejde' || k === 'kod' || k.startsWith('verze') || !mate || (host ? !!J : typeof g?.seed !== 'number'));
+      body.replaceChildren(J && (!mate || host) ? h('p', 'pl-job', icon('planeta'), h('span', '', 'Bitva o území ', h('b', '', J.name))) : ''); foot.replaceChildren();
       foot.hidden = false;
       if (k === 'kod') { this.startPage(body, () => { this.at = Date.now(); open(); paint(true); }); foot.hidden = true; return; }
       if (k.startsWith('verze')) { body.append(h('p', 'lead', up(label(mate!)) + ' má jinou verzi hry.'), h('p', 'txt', 'Hru zavřete a znovu otevřete na obou zařízeních. Stáhne se nejnovější verze a můžete začít.'), btn('go', () => { this.sh.click(); location.reload(); }, h('span', '', 'Načíst hru znovu'))); foot.hidden = true; return; }
       if (k === 'spojuji') { body.append(h('p', 'lead', 'Spojuji se…')); foot.hidden = true; return; }
       if (k === 'nejde') { body.append(h('p', 'lead', 'Tady se spojit nejde.'), h('p', 'txt', 'Hra ve dvou běží jen na stránce otevřené přes claude.ai, když jsou oba hráči přihlášení. Otevři ji ze svého účtu a zkus to znovu.')); foot.hidden = true; return; }
       if (!mate) { this.alonePage(body, near); foot.hidden = true; return; }
-      if (host) this.hostPage(body, foot, mate, () => paint(true));
+      if (host && J) this.jobPage(body, foot, mate, J);
+      else if (host) this.hostPage(body, foot, mate, () => paint(true));
       else this.guestPage(body, foot, mate, g);
     };
     this.gone = false;
     this.draw = paint;
-    const open = (): void => { void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: S.color, r: raceOk(S.race) }); paint(true); }); };
+    const open = (): void => { void this.connect().then(w => { this.gone = !w; w?.set({ at: this.at, n: netName(), c: this.job?.color ?? S.color, r: this.job?.race ?? raceOk(S.race), J: this.job ? 1 : null }); paint(true); }); };
     paint();
     open();
-    return () => { this.draw = null; if (!this.ls) { this.at = 0; this.wire?.set({ at: null, g: null, go: null }); } };
+    return () => { this.draw = null; this.job = null; if (!this.ls) { this.at = 0; this.wire?.set({ at: null, g: null, go: null, J: null, c: S.color, r: raceOk(S.race) }); } };
   }
   private gone = false;
   private keyless(): boolean { return WEB && !room.get() && !new URLSearchParams(location.search).get('dva'); }
@@ -355,6 +365,13 @@ export class Duo {
   private theirs(p: Peer): void { if (this.raceE) put(this.raceE, ' Hraje za rasu ' + RACES[raceOk(Number(p.bag.r))].name + '.'); }
   private myRace(): HTMLElement { return racePick(this.sh.P, S.color, () => raceOk(S.race), v => { S.race = v; save(); this.wire!.set({ r: v }); }); }
 
+  /** A battle of my conquest: everything is given, only the friend chooses his race. */
+  private jobPage(body: HTMLElement, foot: HTMLElement, mate: Peer, J: Job): void {
+    const who = this.who(mate, tint(J.color, Number(mate.bag.c)));
+    this.tints = c => { (who.firstChild as HTMLElement).style.background = css(COLORS[tint(J.color, c)].hex); };
+    body.append(who, h('div', 't-g', ...J.rows.map(([a, b]) => h('div', 'tr', h('span', '', a), h('b', '', b)))), h('p', 'txt dim', 'Proti dvěma hráčům stojí dva soupeři. Do obrany nastoupí silnější vlny.'));
+    foot.append(h('span', 'f-note', up(label(mate)) + ' si vybírá rasu a barvu.'), btn('go', () => { this.sh.click(); this.host(mate); }, h('span', '', 'Začít bitvu')));
+  }
   private hostPage(body: HTMLElement, foot: HTMLElement, mate: Peer, again: () => void): void {
     const q = this.q, surv = q.kind === 'preziti', form = h('div', 'form'), sv = this.saved(), send = (): void => this.wire!.set({ g: { ...q } });
     const D = surv ? SURV : DIFFS;
@@ -376,16 +393,21 @@ export class Duo {
     else foot.append(h('span', 'f-note', up(label(mate)) + ' vidí, co vybíráš.'));
     foot.append(btn('go', () => { this.sh.click(); this.host(mate); }, h('span', '', 'Začít hru')));
   }
-  private guestPage(body: HTMLElement, foot: HTMLElement, mate: Peer, g: Partial<DuoSetup> | undefined): void {
+  private guestPage(body: HTMLElement, foot: HTMLElement, mate: Peer, g: Offer | undefined): void {
     let hc = Number(mate.bag.c);
-    const who = this.who(mate, hc);
+    const who = this.who(mate, hc), J = g?.job;
     body.append(who);
-    if (g && typeof g.seed === 'number' && typeof g.biome === 'number' && BIOME_NAMES[g.biome] && SHAPES[g.shape ?? 0]) {
+    const paintMe = (after: () => void): HTMLElement => seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); after(); }, v => v === hc ? `${COLORS[v].name}. Tu má ${label(mate)}, dostaneš jinou.` : COLORS[v].name, 'colors');
+    if (J && Array.isArray(J.rows)) {
+      this.tints = c => { if (c === hc || !COLORS[c]) return; hc = c; (who.firstChild as HTMLElement).style.background = css(COLORS[c].hex); };
+      body.append(h('p', 'txt', up(label(mate)) + ' dobývá planetu a zve tě na pomoc. Až bitvu spustí, naskočí ti sama.'), h('p', 'pl-job', icon('planeta'), h('span', '', 'Bitva o území ', h('b', '', clean2(J.name)))),
+        h('div', 't-g', ...J.rows.slice(0, 8).filter(r => Array.isArray(r)).map(r => h('div', 'tr', h('span', '', clean2(r[0])), h('b', '', clean2(r[1]))))), this.myRace(), paintMe(() => {}));
+    } else if (g && typeof g.seed === 'number' && typeof g.biome === 'number' && BIOME_NAMES[g.biome] && SHAPES[g.shape ?? 0]) {
       const q: DuoSetup = { ...this.q, ...g, kind: g.kind && NAMES[g.kind] ? g.kind : 'spolu' }, surv = q.kind === 'preziti', row = (a: string, b: string): HTMLElement => h('div', 'tr', h('span', '', a), h('b', '', b));
       const mp = mapPick(q, () => (surv ? 1 : q.kind === 'spolu' ? 4 : 2), surv, { me: 1, mate: surv ? -1 : 0, mine: () => tint(hc, S.color), color: () => hc });
       this.tints = c => { if (c === hc || !COLORS[c]) return; hc = c; (who.firstChild as HTMLElement).style.background = css(COLORS[c].hex); mp.dispatchEvent(new Event('barva')); };
       body.append(h('div', 'form', mp, h('div', 'opts', h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'), h('div', 't-g', row('Hra', NAMES[q.kind]), row('Krajina', BIOME_NAMES[q.biome]), row('Typ mapy', SHAPES[q.shape].name), q.kind !== 'proti' ? row('Obtížnost', (surv ? SURV : DIFFS)[q.diff]?.name ?? '') : '', q.kind === 'spolu' ? row('Rasa soupeřů', RACES[q.foe ?? -1]?.name ?? 'Náhodná') : surv ? row('Kdo útočí', RACES[q.foe ?? -1]?.name ?? 'Pokaždé jiní') : '', row('Zásoby kovu', num(q.metal)), row('Mlha války', q.fog ? 'Ano' : 'Ne'), row('Dění na mapě', q.events ? 'Ano' : 'Ne')),
-        this.myRace(), seg('Tvoje barva', COLORS.slice(0, 9).map((c, i) => { const p = h('span', 'sw-c'); p.style.background = css(c.hex); return { v: i, name: c.name, pic: p }; }), () => S.color, v => { S.color = v; save(); this.wire!.set({ c: v }); mp.dispatchEvent(new Event('barva')); }, v => v === hc ? `${COLORS[v].name}. Tu má ${label(mate)}, dostaneš jinou.` : COLORS[v].name, 'colors'))));
+        this.myRace(), paintMe(() => mp.dispatchEvent(new Event('barva'))))));
     } else body.append(h('p', 'txt', 'Hru vybírá ' + label(mate) + '. Až ji spustí, naskočí ti sama.'));
     foot.hidden = true;
     void flag;

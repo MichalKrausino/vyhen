@@ -15,6 +15,8 @@ import { TPS } from './sim/defs.js';
 import { BIOME_NAMES } from './sim/map.js';
 import { V as RULES, loadWorld, pack, saveWorld, unpack } from './sim/save.js';
 import type { SaveHead } from './net/cloud.js';
+import { report } from './camp/store.js';
+import { planetScreen } from './ui/planet.js';
 import { C, MatchCfg, World } from './sim/world.js';
 import { drawAppIcon } from './ui/appicon.js';
 import { btn, clock, h, icon, num } from './ui/dom.js';
@@ -117,7 +119,8 @@ class App implements Shell {
   /** The browser threw the graphics away (common on phones after a while in the background). */
   private restore(): void {
     this.graphics();
-    if (this.match) this.mount(this.match.s, true); else this.menu();
+    const at = this.screens.now;
+    if (this.match) this.mount(this.match.s, true); else { this.menu(); if (at === 'planeta') this.screens.open(at); }
   }
   /** An iPhone held sideways whose page reaches under the notch, but is not told about it because it runs inside another page. */
   private notch(): void {
@@ -157,8 +160,10 @@ class App implements Shell {
     this.P.tick(this.match ? 2 : 1);
     if (this.pair.active) this.pair.tick();
     if (this.match) this.match.frame(dt, this.dpr);
+    else if (this.globe) this.globe(dt);
     else this.stage.frame(dt);
     this.snd.tick(dt, this.sc.steps, this.match ? this.sc.show : undefined);
+    if (this.globe && !this.match) return;
     this.r.render(this.cam, dt, true);
     if (!calm) this.pace(raw * 1000);
     if (this.bench) { this.benchBar!.style.transform = `scaleX(${this.bench.part.toFixed(3)})`; const q = this.bench.frame(raw * 1000, performance.now() - c0); if (q) this.benchEnd(q); return; }
@@ -167,14 +172,14 @@ class App implements Shell {
   /** Menus and pauses do not need every frame, least of all when nobody touches them. Shortest time between two frames in ms. */
   private calm(t: number): number {
     if (this.bench || (this.match && !this.panel && !this.veilE)) return 0;
-    const idle = t - this.touched, live = !this.match && (this.screens.now === 'titul' || this.screens.now === 'arzenal');
+    const idle = t - this.touched, live = !this.match && ['titul', 'arzenal', 'planeta'].includes(this.screens.now);
     return idle > 60000 ? 95 : idle > 12000 || !live ? 30 : 0;
   }
   private touched = 0;
   /** Lower the internal resolution when frames take too long, raise it when there is room. */
   private pace(ms: number): void {
     if (S.quality === 2 || document.hidden) return;
-    if (this.pacer?.of !== this.r) this.pacer = { of: this.r, p: new Pace(this.r.scale) };
+    if (this.pacer?.of !== this.r) { this.pacer = { of: this.r, p: new Pace(this.r.scale) }; this.pacer.p.fresh(this.last); }
     if (this.pacer.p.frame(ms, this.last)) { this.r.scale = this.pacer.p.scale; this.size(); }
   }
   private pacer: { of: Renderer; p: Pace } | null = null;
@@ -271,6 +276,22 @@ class App implements Shell {
   duo(root: HTMLElement, back: () => void): () => void {
     return this.pair.screen(root, back);
   }
+  /** The planet has a renderer of its own; the one of the menu rests meanwhile. */
+  private globe: ((dt: number) => void) | null = null;
+  planet(root: HTMLElement, back: () => void): () => void {
+    const q = planetScreen(root, {
+      P: this.P, click: () => this.click(), sound: (k, v, r) => this.snd.ui(k, v, r), me: () => S.name.trim() || 'Ty',
+      start: cfg => this.start(cfg), resume: () => this.resume(), duo: () => this.screens.open('dva'),
+      invite: job => { this.pair.job = job; this.screens.open('dva'); },
+      left: async c => {
+        const same = (t: { seed: number; land: number } | undefined): boolean => !!t && t.seed === c.seed && t.land === c.fight?.land;
+        await this.saved();
+        return same(this.found?.tour) ? 'sam' : same(this.pair.savedTour()) ? 'dva' : '';
+      },
+    }, back);
+    this.globe = q.frame;
+    return () => { this.globe = null; q.off(); };
+  }
   mate(): string | null { return this.pair.online(); }
   waiting(): { name: string; go: () => void } | null { const g = this.pair.waiting(); return g ? { name: g.n, go: () => this.pair.rejoin() } : null; }
 
@@ -286,6 +307,8 @@ class App implements Shell {
   }
   play(w: World, me: number, src: Source): void {
     awake(true);
+    this.pacer?.p.fresh(performance.now());
+    this.screens.leave();
     this.stage.close();
     this.match?.dispose();
     this.closePanel();
@@ -391,7 +414,10 @@ class App implements Shell {
   private over(team: number): void {
     const m = this.match!;
     if (m.s.src.solo) this.cloud.drop(); else this.pair.dropSave();
-    if (m.s.w.cfg.mode === 'preziti') { const n = m.s.w.horde?.wave ?? 0; this.newBest = n > (S.best.preziti ?? 0); if (this.newBest) { S.best.preziti = n; save(); } }
+    const tour = m.s.w.cfg.tour;
+    this.campOf = tour ? { name: tour.name, mine: report(tour, team === m.s.team, m.s.w.tick / TPS) } : null;
+    this.newBest = false;
+    if (m.s.w.cfg.mode === 'preziti' && !tour) { const n = m.s.w.horde?.wave ?? 0; this.newBest = n > (S.best.preziti ?? 0); if (this.newBest) { S.best.preziti = n; save(); } }
     this.wonTeam = team;
     // Every battle that was really fought opens one more direction.
     const w = m.s.w, race = m.s.p.race, a = next(race, S.dirs);
@@ -400,6 +426,7 @@ class App implements Shell {
     setTimeout(() => { if (this.match === m) this.finish(); }, 2600);
   }
   private opened: Path | null = null;
+  private campOf: { name: string; mine: boolean } | null = null;
   private newBest = false;
   private wonTeam = -1;
   private finish(): void {
@@ -408,7 +435,8 @@ class App implements Shell {
     const to = c ? c.diff + ((surv ? (m.s.w.horde?.wave ?? 0) >= 12 : win) ? 1 : -1) : -1;
     this.sc.open = true;
     this.show(endPanel({
-      step: m.s.src.solo && c && !this.lesson && to >= 0 && to < DIFFS.length ? {
+      camp: this.campOf && { name: this.campOf.name, go: this.campOf.mine ? () => { this.click(); this.menu(); this.screens.open('planeta'); } : null },
+      step: m.s.src.solo && c && !this.campOf && !this.lesson && to >= 0 && to < DIFFS.length ? {
         diff: to, go: () => { this.click(); const k = surv ? 'preziti' : 'bitva'; S.last[k] = { ...(S.last[k] as object | undefined), diff: to }; save(); this.start(restep(c, to)); },
       } : null,
       opened: this.opened, win, draw: false, s: m.s, best: S.best.preziti ?? 0, newBest: this.newBest,
@@ -421,7 +449,7 @@ class App implements Shell {
 
   private head(w: World, me: number): SaveHead {
     const surv = w.cfg.mode === 'preziti', foes = w.players.filter(p => p.team !== w.players[me].team && p.kind === 'ai').length;
-    return { v: RULES, t: Date.now(), me, h: this.match?.s.hist, title: surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
+    return { v: RULES, t: Date.now(), me, h: this.match?.s.hist, tour: w.cfg.tour, title: w.cfg.tour ? w.cfg.tour.name : surv ? (w.horde?.wave ? 'Přežití, vlna ' + w.horde.wave : 'Přežití, první vlna se blíží') : foes > 1 ? 'Bitva proti ' + foes + ' soupeřům' : 'Bitva', sub: BIOME_NAMES[w.cfg.map.biome] + ', ' + clock(w.tick / TPS) };
   }
   private writing: Promise<void> = Promise.resolve();
   /** `asked`: the player wants to leave, so even a battle that has just begun is kept. */
