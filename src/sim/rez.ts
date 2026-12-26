@@ -47,7 +47,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
   /* ───────────── What the directions bring at once ───────────── */
 
   u('kostlivec', 'Kostlivec', 'Vstane i sám', 'Holá kostra stroje. Když padne, za pár vteřin se poskládá a jde dál. Napodruhé už zůstane ležet.', {
-    tier: 2, cost: 260, time: 13, hp: 950, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.7, again: { after: 4, share: 0.6 },
+    tier: 2, cost: 260, time: 13, hp: 890, arm: Arm.Heavy, pop: 2, speed: 2.5, turn: 3.4, r: 0.72, vision: 9, tall: 1.7, again: { after: 4, share: 0.6 },
     weapons: [W({ proj: Proj.Shell, dmg: 44, type: Dmg.Shell, range: 6.6, reload: 1.5, burst: 2, gap: 0.16, turn: 3, m: [0.1, 1.15, 0], len: 0.7, sep: 0.3, rust: 2 })],
   });
   u('rezavec', 'Rezavec', 'Rozežere pancíř', 'Stříká žíravou rez. Co zasáhne, to se rozpadá ještě dlouho potom a každý další zásah bolí víc.', {
@@ -84,7 +84,7 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     tier: 2, cost: 300, time: 13, hp: 780, arm: Arm.Heavy, pop: 2, speed: 2.4, turn: 3, r: 0.72, vision: 9, tall: 2.3, awe: { r: 7.5, k: 0.68 },
   });
   u('pila', 'Pila', 'Řeže zdi a věže', 'Kotouč vysoký jako dům projede zdí, věží i tankem. Jen se k nim musí dostat.', {
-    tier: 2, cost: 330, time: 15, hp: 1400, arm: Arm.Heavy, pop: 3, speed: 2.4, turn: 2.6, r: 0.86, vision: 8, tall: 1.5,
+    tier: 2, cost: 330, time: 15, hp: 1250, arm: Arm.Heavy, pop: 3, speed: 2.4, turn: 2.6, r: 0.86, vision: 8, tall: 1.5,
     weapons: [hit(24, 0.2, 1.2, { arc: 0.8, splash: 0.7, m: [0.75, 0.6, 0], len: 0.3, rust: 1 })],
   });
   u('lucerna', 'Lucerna', 'Chytá duše', 'Pluje nad armádou. Za každý stroj, který padne v jejím světle, vyletí Dušička a bojuje za tebe.', {
@@ -96,8 +96,8 @@ export function rez(unit: Add, bld: Add, W: Arms): void {
     weapons: [ghost(12, 0.55, 4.2, { arc: 1.5, m: [0, 0, 0], len: 0.15 })],
   });
   u('vrakoplan', 'Vrakoplán', 'Když spadne, spadne na nepřítele', 'Bombardér z plechu a drátu. Vysype sudy a když ho sestřelí, vybuchne mezi těmi, kdo stříleli.', {
-    tier: 2, cost: 305, time: 14, hp: 500, arm: Arm.Air, pop: 2, speed: 5.9, turn: 2.0, r: 0.74, nav: Nav.Air, alt: 3.2, plane: true, vision: 9, tall: 0.7, crash: { dmg: 250, r: 2.5 },
-    weapons: [W({ proj: Proj.Bomb, dmg: 72, type: Dmg.HE, range: 1.7, reload: 3.8, burst: 4, gap: 0.14, speed: 8, splash: 1.8, turn: 0, m: [0, -0.18, 0], len: 0, sep: 0.16, rust: 4, skin: 'sud' })],
+    tier: 2, cost: 305, time: 14, hp: 500, arm: Arm.Air, pop: 2, speed: 5.9, turn: 2.0, r: 0.74, nav: Nav.Air, alt: 3.2, plane: true, vision: 9, tall: 0.7, crash: { dmg: 200, r: 2.4 },
+    weapons: [W({ proj: Proj.Bomb, dmg: 64, type: Dmg.HE, range: 1.7, reload: 3.8, burst: 4, gap: 0.14, speed: 8, splash: 1.8, turn: 0, m: [0, -0.18, 0], len: 0, sep: 0.16, rust: 4, skin: 'sud' })],
   });
 
   /* ───────────── Heavy ones ───────────── */

@@ -11,29 +11,81 @@ export interface Horde {
   next: number;
   /** Machines still waiting to enter: [def id, gate]. */
   queue: number[][];
-  /** Preview of the coming wave. */
+  /** Preview of the coming wave: what kind and whose machines. */
   kind: number;
+  race: number;
   gates: number[];
   best: number;
   scale: number;
   cleared: number;
 }
 
-export interface WaveKind { name: string; hint: string; from: number; mix: readonly (readonly [string, number, number])[] }
-/** mix: unit, weight, first wave in which it appears. */
+type Mix = readonly (readonly [string, number, number])[];
+export interface WaveKind { name: string; hint: string; from: number; /** Who comes, for each race: unit, weight, first wave in which it appears. */ mix: readonly [Mix, Mix, Mix, Mix]; /** Advice that fits only one race. */ own?: Readonly<Record<number, string>> }
 export const WAVES: readonly WaveKind[] = [
-  { name: 'Hlídka', hint: 'Lehké stroje, stačí kulomety.', from: 1, mix: [['cvrcek', 3, 1], ['blecha', 2, 2], ['kladivo', 1, 2]] },
-  { name: 'Obrněná kolona', hint: 'Tanky. Postav dělové věže.', from: 3, mix: [['kladivo', 4, 1], ['kovadlina', 3, 9], ['hmozdir', 1, 5], ['buldok', 1, 21]] },
-  { name: 'Roj', hint: 'Desítky lehkých strojů. Pomůžou plameny a Bleskojem.', from: 5, mix: [['cvrcek', 4, 1], ['blecha', 4, 1], ['petarda', 1, 7], ['salamandr', 1, 12]] },
-  { name: 'Letka', hint: 'Letadla. Zkontroluj protiletadlovou obranu.', from: 6, mix: [['vazka', 3, 1], ['krkavec', 3, 7], ['lisaj', 0.7, 11], ['srsen', 3, 13], ['cmelak', 1.2, 19], ['sup', 2, 22]] },
-  { name: 'Obléhání', hint: 'Dělostřelectvo střílí zdaleka. Vyjeď mu naproti.', from: 8, mix: [['hmozdir', 3, 1], ['kladivo', 2, 1], ['perlik', 3, 12], ['ul', 1.2, 16], ['hrom', 2, 20]] },
-  { name: 'Mechové', hint: 'Těžké kráčející stroje, někteří přelezou útes.', from: 15, mix: [['golem', 3, 1], ['pavouk', 3, 1], ['kudlanka', 3, 1], ['kovadlina', 2, 1]] },
-  { name: 'Nálože', hint: 'Výbušná vozítka. Odstřel je dřív, než dojedou ke zdi.', from: 4, mix: [['petarda', 4, 1], ['cvrcek', 1, 1], ['blecha', 1, 6], ['rosomak', 1, 13]] },
-  { name: 'Lovci', hint: 'Rychlá kola a lasery. Drž pohromadě a nenech se obejít.', from: 12, mix: [['rosomak', 4, 1], ['kobra', 2, 1], ['kudlanka', 1, 17], ['namraza', 0.8, 14]] },
-  { name: 'Smíšený útok', hint: 'Všechno najednou.', from: 10, mix: [['kladivo', 3, 1], ['cvrcek', 2, 1], ['srsen', 1, 14], ['kovadlina', 2, 11], ['prubojnik', 1, 14], ['kobra', 1, 15], ['rosomak', 1.5, 12], ['namraza', 0.5, 17], ['stitonos', 0.6, 16], ['golem', 1, 19]] },
-  { name: 'Kolos', hint: 'Obří stroj s doprovodem. Drž ho pod palbou všeho, co máš.', from: 10, mix: [['kladivo', 2, 1], ['kovadlina', 3, 1], ['ostnac', 1, 1]] },
+  { name: 'Hlídka', hint: 'Lehké stroje, stačí kulomety.', from: 1, mix: [
+    [['cvrcek', 3, 1], ['blecha', 2, 2], ['kladivo', 1, 2]],
+    [['saranc', 3, 1], ['larva', 2, 2], ['skvor', 1, 2]],
+    [['jiskra', 3, 1], ['ametyst', 1, 2]],
+    [['krysa', 3, 1], ['plechac', 1, 2]],
+  ] },
+  { name: 'Obrněná kolona', hint: 'Tanky. Postav dělové věže.', from: 3, mix: [
+    [['kladivo', 4, 1], ['kovadlina', 3, 9], ['hmozdir', 1, 5], ['buldok', 1, 21]],
+    [['skvor', 4, 1], ['rohac', 3, 9], ['prskavec', 1, 5], ['nosorozik', 1, 21]],
+    [['ametyst', 4, 1], ['topaz', 3, 9], ['granat', 0.7, 8], ['diamant', 1, 21]],
+    [['plechac', 4, 1], ['kostlivec', 3, 9], ['pohrebak', 0.7, 5], ['drtikol', 1, 21]],
+  ], own: { 1: 'Pancéřovaní brouci. Postav dělové věže, ať se nedostanou ke zdi.', 2: 'Tanky se štítem ze světla. Štít padne nejdřív, když pálí všichni na jednoho.', 3: 'Padlé stroje křísí Pohřebák. Sestřel ho jako prvního.' } },
+  { name: 'Záplava', hint: 'Desítky lehkých strojů. Pomůže všechno, co zasahuje plochu.', from: 5, mix: [
+    [['cvrcek', 4, 1], ['blecha', 4, 1], ['petarda', 1, 7], ['salamandr', 1, 12]],
+    [['larva', 4, 1], ['saranc', 4, 1], ['klistek', 1, 7], ['stonozka', 1, 12]],
+    [['jiskra', 6, 1], ['druza', 1, 8], ['opal', 1, 12]],
+    [['krysa', 7, 1], ['retezak', 1, 9], ['pohrebak', 0.5, 7]],
+  ] },
+  { name: 'Letka', hint: 'Letadla. Zkontroluj protiletadlovou obranu.', from: 6, mix: [
+    [['vazka', 3, 1], ['krkavec', 3, 7], ['lisaj', 0.7, 11], ['srsen', 3, 13], ['cmelak', 1.2, 19], ['sup', 2, 22]],
+    [['vosa', 3, 1], ['ovad', 2, 9], ['svetluska', 3, 13], ['trubec', 1.2, 19], ['mura', 2, 22]],
+    [['kometa', 4, 1], ['bolid', 2, 9], ['aurora', 3, 13], ['kvazar', 1, 19], ['souhvezdi', 1.2, 22]],
+    [['bludicka', 4, 1], ['vrakoplan', 2, 8], ['lucerna', 0.8, 13], ['mrakota', 1.6, 19]],
+  ], own: { 1: 'Létající hmyz. Zkontroluj protiletadlovou obranu.', 3: 'Přízraky. Kulky jimi z části proletí, protiletadlové věže stavěj po víc kusech.' } },
+  { name: 'Obléhání', hint: 'Dělostřelectvo střílí zdaleka. Vyjeď mu naproti.', from: 8, mix: [
+    [['hmozdir', 3, 1], ['kladivo', 2, 1], ['perlik', 3, 12], ['ul', 1.2, 16], ['hrom', 2, 20]],
+    [['prskavec', 3, 1], ['skvor', 2, 1], ['stir', 2, 12], ['skarab', 2, 17]],
+    [['granat', 3, 1], ['ametyst', 2, 1], ['rubin', 2, 12], ['obsidian', 2, 17]],
+    [['dymak', 3, 1], ['plechac', 2, 1], ['harpuna', 2, 11], ['pohrebak', 0.7, 1]],
+  ] },
+  { name: 'Těžká váha', hint: 'Těžké stroje, někteří přelezou útes.', from: 15, mix: [
+    [['golem', 3, 1], ['pavouk', 3, 1], ['kudlanka', 3, 1], ['kovadlina', 2, 1]],
+    [['krtonozka', 3, 1], ['sklipkan', 3, 1], ['rohac', 3, 1], ['nosorozik', 1.5, 18]],
+    [['topaz', 3, 1], ['druza', 3, 1], ['onyx', 2, 1], ['diamant', 1.5, 18]],
+    [['kostlivec', 3, 1], ['slatanina', 3, 1], ['pila', 2, 1], ['umiracek', 1, 18]],
+  ], own: { 1: 'Krtonožky se podhrabou i pod zdí. Měj uvnitř zálohu.', 2: 'Těžké krystaly. Některé se po zničení rozpadnou na další.', 3: 'Kostlivci po zničení vstanou ještě jednou.' } },
+  { name: 'Nálože', hint: 'Výbušná vozítka. Odstřel je dřív, než dojedou ke zdi.', from: 4, mix: [
+    [['petarda', 4, 1], ['cvrcek', 1, 1], ['blecha', 1, 6], ['rosomak', 1, 13]],
+    [['klistek', 4, 1], ['larva', 1, 1], ['saranc', 1, 6], ['stonozka', 1, 13]],
+    [['opal', 3, 1], ['jiskra', 2, 1], ['onyx', 1, 13]],
+    [['retezak', 3, 1], ['krysa', 2, 1], ['pila', 1, 13]],
+  ], own: { 2: 'Čepele, které skočí rovnou k cíli. Drž obranu pohromadě.', 3: 'Řetězy a pily, které se ženou ke zdi. Odstřel je dřív, než dojedou.' } },
+  { name: 'Lovci', hint: 'Rychlá kola a lasery. Drž pohromadě a nenech se obejít.', from: 12, mix: [
+    [['rosomak', 4, 1], ['kobra', 2, 1], ['kudlanka', 1, 17], ['namraza', 0.8, 14]],
+    [['stonozka', 4, 1], ['sklipkan', 2, 1], ['ovad', 1, 14]],
+    [['opal', 4, 1], ['onyx', 2, 1], ['safir', 1, 14]],
+    [['retezak', 4, 1], ['harpuna', 2, 1], ['slatanina', 1, 14]],
+  ], own: { 1: 'Rychlý hmyz a sítě. Drž pohromadě a nenech se obejít.', 2: 'Skáčou a mrazí. Drž pohromadě a nenech se obejít.', 3: 'Harpuny tahají stroje z řady. Drž je za zdí.' } },
+  { name: 'Smíšený útok', hint: 'Všechno najednou.', from: 10, mix: [
+    [['kladivo', 3, 1], ['cvrcek', 2, 1], ['srsen', 1, 14], ['kovadlina', 2, 11], ['prubojnik', 1, 14], ['kobra', 1, 15], ['rosomak', 1.5, 12], ['namraza', 0.5, 17], ['stitonos', 0.6, 16], ['golem', 1, 19]],
+    [['skvor', 3, 1], ['saranc', 2, 1], ['svetluska', 1, 14], ['rohac', 2, 11], ['stir', 1, 14], ['stonozka', 1.5, 12], ['krtonozka', 1, 15], ['hrobarik', 0.5, 16], ['nosorozik', 1, 19]],
+    [['ametyst', 3, 1], ['jiskra', 2, 1], ['aurora', 1, 14], ['topaz', 2, 11], ['rubin', 1, 14], ['druza', 1.5, 12], ['malachit', 0.5, 16], ['diamant', 1, 19]],
+    [['plechac', 3, 1], ['krysa', 2, 1], ['bludicka', 1, 14], ['kostlivec', 2, 11], ['rezavec', 1, 14], ['pila', 1, 12], ['pohrebak', 0.8, 6], ['strasak', 0.4, 16], ['drtikol', 1, 19]],
+  ] },
+  { name: 'Kolos', hint: 'Obří stroj s doprovodem. Drž ho pod palbou všeho, co máš.', from: 10, mix: [
+    [['kladivo', 2, 1], ['kovadlina', 3, 1], ['ostnac', 1, 1]],
+    [['skvor', 2, 1], ['rohac', 3, 1], ['knezice', 1, 1]],
+    [['ametyst', 2, 1], ['topaz', 3, 1], ['beryl', 1, 1]],
+    [['plechac', 2, 1], ['kostlivec', 3, 1], ['hrebik', 1, 1]],
+  ] },
 ];
-const BOSS = ['svarog', 'jaga', 'triglav', 'perun', 'veles', 'vodnik', 'stribog', 'radegast'];
+const BOSS: readonly (readonly string[])[] = [['svarog', 'jaga', 'triglav', 'perun', 'veles', 'vodnik', 'stribog', 'radegast'], ['kralovna', 'san', 'martinac'], ['hvezda', 'monolit', 'zula'], ['kostej', 'moloch', 'holandan']];
+export const advice = (h: Horde): string => WAVES[h.kind].own?.[h.race] ?? WAVES[h.kind].hint;
 /** The last kind is the giant that comes every tenth wave. */
 export const KOLOS = WAVES.length - 1;
 const BREAK = 62;
@@ -58,7 +110,7 @@ export function harden(w: World, me: Player, wave: number): void {
 }
 
 export function newHorde(w: World, pid: number): Horde {
-  const h: Horde = { pid, wave: 0, next: EASE[w.cfg.diff].first * TPS, queue: [], kind: 0, gates: [0], best: 0, scale: EASE[w.cfg.diff].size, cleared: 0 };
+  const h: Horde = { pid, wave: 0, next: EASE[w.cfg.diff].first * TPS, queue: [], kind: 0, race: w.rng.int(4), gates: [0], best: 0, scale: EASE[w.cfg.diff].size, cleared: 0 };
   plan(w, h);
   return h;
 }
@@ -71,6 +123,9 @@ function plan(w: World, h: Horde): void {
     for (let i = 0; i < KOLOS; i++) if (q >= WAVES[i].from && i !== h.kind) c.push(i);
     h.kind = n <= 2 || !c.length ? 0 : c[w.rng.int(c.length)];
   }
+  // Somebody else every time, unless the player asked for one race only.
+  const who = w.cfg.foe ?? -1;
+  h.race = who >= 0 && who < 4 ? who : (h.race + 1 + w.rng.int(3)) % 4;
   const g = [0, 1, 2, 3], k = q < 4 ? 1 : q < 12 ? 1 + w.rng.int(2) : 1 + w.rng.int(4);
   h.gates = [];
   for (let i = 0; i < k; i++) h.gates.push(g.splice(w.rng.int(g.length), 1)[0]);
@@ -92,7 +147,7 @@ export function hordeTick(w: World, h: Horde): void {
   if (w.tick >= h.next) {
     h.wave++;
     launch(w, h, me);
-    w.emit(EK.Wave, 0, 0, 0, h.wave, h.kind);
+    w.emit(EK.Wave, 0, 0, 0, h.wave, h.kind, h.race);
     h.next = w.tick + (BREAK + EASE[w.cfg.diff].gap + (h.kind === KOLOS ? 45 : 0) + Math.min(20, h.wave)) * TPS;
     plan(w, h);
   }
@@ -109,12 +164,12 @@ function launch(w: World, h: Horde, me: Player): void {
   const n = h.wave, humans = w.players.filter(p => p.kind !== 'horde' && p.alive).length;
   let budget = grow(n) * h.scale * (humans > 1 ? 1.75 : 1);
   harden(w, me, n);
-  const k = WAVES[h.kind], mix = k.mix.filter(m => n >= 1 + (m[2] - 1) * EASE[w.cfg.diff].late);
+  const mix = WAVES[h.kind].mix[h.race].filter(m => n >= 1 + (m[2] - 1) * EASE[w.cfg.diff].late);
   let g = 0;
   if (h.kind === KOLOS) {
     const c = Math.max(1, Math.floor(n / 20) + (h.scale > 1.5 ? 1 : 0));
     for (let i = 0; i < c; i++) {
-      const b = BOSS[(n / 10 - 1 + i) % BOSS.length];
+      const l = BOSS[h.race], b = l[(n / 10 - 1 + i) % l.length];
       h.queue.push([KEY[b].id, h.gates[i % h.gates.length]]);
     }
     budget *= 0.45;
@@ -124,7 +179,7 @@ function launch(w: World, h: Horde, me: Player): void {
   while (budget > 0 && h.queue.length < 700) {
     let r = w.rng.next() * sum, d: Def = KEY[mix[0][0]];
     for (const m of mix) { r -= m[1]; if (r <= 0) { d = KEY[m[0]]; break; } }
-    budget -= d.cost;
+    budget -= d.cost / d.litter;
     h.queue.push([d.id, h.gates[g++ % h.gates.length]]);
   }
 }

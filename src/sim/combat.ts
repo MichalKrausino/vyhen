@@ -2,7 +2,7 @@
 import { atan2, clamp, cos, sin, turnTo, wrap } from '../core/math.js';
 import { DEFS, DMG_TABLE, Dmg, KEY, Nav, Proj, Site, TPS, Tgt, WeaponDef } from './defs.js';
 import { LIQ_Y } from './map.js';
-import { fatten, hook, stain } from './undead.js';
+import { SCRAP, fatten, hook, stain } from './undead.js';
 import { Dome, EK, Ent, OT, Player, World, Wpn, order } from './world.js';
 
 export interface Shot {
@@ -528,10 +528,9 @@ export function feast(w: World): void {
       // The scavenger pulls wrecks closer from afar, the others have to stand right there.
       const near = e.def.weapons.length ? e.def.r + 0.95 : 3.4;
       if ((q.x - e.x) * (q.x - e.x) + (q.y - e.y) * (q.y - e.y) > near * near) continue;
-      // The Rust wastes nothing, but it leaves alone what somebody is just raising or what will get up by itself.
-      const mine = e.def.race === 3;
-      if (mine && ((q.hold ?? 0) >= w.tick || (q.up && q.owner === e.owner))) continue;
-      const p = w.players[e.owner], take = Math.min(q.metal, (e.def.maw * 5) / TPS), v = take * (mine ? 0.7 : 0.5) * p.m.glut;
+      // The Rust leaves alone what somebody is just raising or what will get up by itself.
+      if (e.def.race === 3 && ((q.hold ?? 0) >= w.tick || (q.up && q.owner === e.owner))) continue;
+      const p = w.players[e.owner], take = Math.min(q.metal, (e.def.maw * 5) / TPS), v = take * SCRAP * p.m.glut;
       q.metal -= take;
       p.metal += v;
       p.st.metal += v;

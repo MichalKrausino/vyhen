@@ -15,8 +15,9 @@ export function racePick(P: Portraits, color: number, get: () => number, set: (v
   f.classList.add('f-rasa');
   return f;
 }
-export function foePick(get: () => number, set: (v: number) => void, label = 'Rasa soupeře'): HTMLElement {
-  const f = seg(label, [{ v: -1, name: 'Náhodná' }, ...RACES.map(r => ({ v: r.id, name: r.name }))], get, set, v => v < 0 ? 'Dozvíš se ji na začátku bitvy.' : RACES[v].motto + '.');
+/** `waves`: attackers of survival, who may change with every wave. */
+export function foePick(get: () => number, set: (v: number) => void, label = 'Rasa soupeře', waves = false): HTMLElement {
+  const f = seg(label, [{ v: -1, name: waves ? 'Pokaždé jiní' : 'Náhodná' }, ...RACES.map(r => ({ v: r.id, name: r.name }))], get, set, v => v < 0 ? (waves ? 'Každá vlna přivede jinou rasu. Kdo přijde příště, uvidíš předem.' : 'Dozvíš se ji na začátku bitvy.') : RACES[v].motto + '.');
   f.classList.add('f-foe');
   return f;
 }

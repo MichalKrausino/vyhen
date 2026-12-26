@@ -7,8 +7,8 @@ import { EK, Ent, OT, World, Wreck, order } from './world.js';
 
 /** Rust lasts at most this many ticks. */
 const MOST = 16 * TPS;
-/** Share of its strength a machine gets back, and seconds until it falls apart again. */
-export const WAKE = 0.42, STAY = 42, DOOM_R = 9, DOOM_T = Math.round(3.4 * TPS);
+/** Share of its strength a machine gets back, and seconds until it falls apart again. Share of the metal in a wreck that jaws get out of it. */
+export const WAKE = 0.36, STAY = 36, SCRAP = 0.5, DOOM_R = 9, DOOM_T = Math.round(3.4 * TPS);
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air && !e.def.b;
 /** Can this wreck get up? Not buildings, giants and creatures without a will, nor what is half eaten, nor what will rise by itself. */
@@ -134,7 +134,7 @@ export function grinders(w: World): void {
     const p = w.players[e.owner];
     for (const q of [a, b]) {
       if (!q) continue;
-      const take = Math.min(q.metal, (g.rate * 5) / TPS), v = take * 0.7 * p.m.glut;
+      const take = Math.min(q.metal, (g.rate * 5) / TPS), v = take * SCRAP * p.m.glut;
       q.metal -= take;
       p.metal += v; p.st.metal += v;
       if ((w.tick + q.id * 5) % 10 === 0) w.emit(EK.Eat, q.x, q.y, q.z, g.rate, 1, e.id, e.owner, e.x, e.y, e.z);

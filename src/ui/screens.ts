@@ -66,7 +66,7 @@ export function battle(q: Setup): MatchCfg {
 }
 export function survival(q: Setup, friends = 1): MatchCfg {
   return {
-    map: mapOf({ ...q, size: 128 }, 1), mode: 'preziti', metal: q.metal, cap: 500, fog: q.fog, diff: q.diff, events: q.events !== false,
+    map: mapOf({ ...q, size: 128 }, 1), mode: 'preziti', metal: q.metal, cap: 500, fog: q.fog, diff: q.diff, events: q.events !== false, foe: q.foe ?? -1,
     slots: Array.from({ length: friends }, (_, i) => ({ kind: 'human' as const, team: 0, name: i ? 'Spoluhráč' : myName(), color: i ? (S.color === 1 ? 0 : 1) : S.color, diff: 1, style: 0, spawn: i, race: i ? 0 : raceOk(S.race) })),
   };
 }
@@ -170,7 +170,7 @@ export class Screens {
     let row = pathRow(raceOk(S.race));
     form.append(mapPick(q, () => (surv ? 1 : q.sides === '1v1' ? 2 : 4), surv), h('div', 'opts',
       racePick(this.sh.P, S.color, () => raceOk(S.race), v => { S.race = v; save(); const n = pathRow(v); row.replaceWith(n); row = n; }),
-      !surv && foePick(() => q.foe ?? -1, v => { q.foe = v; }, 'Rasa soupeře'),
+      foePick(() => q.foe ?? -1, v => { q.foe = v; }, surv ? 'Kdo útočí' : 'Rasa soupeře', surv),
       !surv && seg('Kdo proti komu', [{ v: '1v1', name: 'Jeden na jednoho' }, { v: '2v2', name: 'Dva na dva' }, { v: 'ffa', name: 'Každý sám' }] as const, () => q.sides, v => { q.sides = v; form.dispatchEvent(new Event('mapa')); }, v => v === '1v1' ? 'Ty proti jednomu soupeři.' : v === '2v2' ? 'Počítač hraje i tvého spojence.' : 'Čtyři hráči, vyhraje poslední základna.'),
       seg('Obtížnost', (surv ? SURV : DIFFS).map((d, i) => ({ v: i, name: d.name })), () => q.diff, v => { q.diff = v; }, v => (surv ? SURV : DIFFS)[v].desc),
       !surv && seg('Povaha soupeře', [{ v: -1, name: 'Náhodná' }, ...STYLES.map((s, i) => ({ v: i, name: s.name }))], () => q.style, v => { q.style = v; }, v => v < 0 ? 'Poznáš ji až podle toho, co na tebe přijede.' : STYLES[v].desc),
@@ -379,7 +379,7 @@ export function news(stale: boolean, close: () => void): HTMLElement {
     li('Stavby na kolech.', 'Nic nestaví, všechno vozí. Stavba přijede na tahači a kdykoli ji sbalíš a odvezeš jinam.'),
     li('Žije z bitev.', 'Hyeny sbírají po boji kov a každý zásah nechává na nepříteli rez, která ho užírá dál.'),
     li('Pět vlastních směrů.', 'Kostlivci, kteří vstanou sami, žíravý mrak, základna na cestách, přízraky, kterými kulky proletí, nebo stroje rostoucí z vraků.'),
-    li('Rasy jsou kompletní.', 'Huť, Roj, Krystaly a Rez. Každá se hraje úplně jinak.')),
+    li('Přežití se všemi rasami.', 'Každá vlna teď může přivést jinou rasu. Která přijde příště, uvidíš nahoře předem.')),
     stale && h('p', 'sub', 'Rozehranou bitvu ze starší verze už bohužel nejde dohrát.'), h('div', 'row', go));
 }
 

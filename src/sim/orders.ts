@@ -469,8 +469,8 @@ function danger(w: World, e: Ent, x: number, y: number, r: number): boolean {
 }
 
 /** Under fire without orders: run for the nearest gun or headquarters. */
-function flee(w: World, e: Ent): boolean {
-  if (w.tick - e.hit < 12 && e.phase === 0) {
+function flee(w: World, e: Ent, scared = false): boolean {
+  if ((scared || w.tick - e.hit < 12) && e.phase === 0) {
     let bd = 1e9;
     for (const o of w.ents) if (o.owner === e.owner && o.def.b && o.build >= 1 && (o.def.weapons.length || o.def.eye)) {
       const g = dist(o.x, o.y, e.x, e.y);
@@ -489,7 +489,8 @@ function flee(w: World, e: Ent): boolean {
 
 /** A collector without orders looks for wrecks around the place where it was sent last. */
 function scavenge(w: World, e: Ent): void {
-  if (flee(w, e)) return;
+  // It runs before anybody shoots at it.
+  if (flee(w, e, (w.tick + e.id) % 12 === 0 && e.phase === 0 && danger(w, e, e.x, e.y, 8.5))) return;
   let q = e.auto ? w.wrecks.find(r => r.id === e.auto) : undefined;
   if (q && (q.metal <= 0 || q.up || (q.hold ?? 0) >= w.tick)) q = undefined;
   if (!q || (w.tick + e.id) % 60 === 0) {
@@ -500,7 +501,7 @@ function scavenge(w: World, e: Ent): void {
       const g = dist(r.x, r.y, e.x, e.y);
       if (r.metal < 3 || r.up || (r.hold ?? 0) >= w.tick || dist(r.x, r.y, e.hx, e.hy) > 21) continue;
       const v = (r.metal + 14) / (5 + g) * (r.id === e.auto ? 1.3 : 1);
-      if (v > bs && !danger(w, e, r.x, r.y, 10)) { bs = v; q = r; }
+      if (v > bs && !danger(w, e, r.x, r.y, 12)) { bs = v; q = r; }
     }
     e.auto = q ? q.id : 0;
   }

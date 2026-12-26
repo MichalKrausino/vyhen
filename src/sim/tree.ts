@@ -169,7 +169,7 @@ path(2, 'bazalt', 'Bazalt', 'Kámen, který se nedá prolomit', 'Stavby se ští
 }, [['malachit', 'granat', 'safir'], ['silnepole', 'cocka', 'ohnisko', 'tvrdykamen'], ['obsidian', 'diamant'], ['zula', 'zatmeni', 'monolit']]);
 
 path(3, 'hrbitov', 'Hřbitov', 'Kdo padl, ten vstane', 'Každá bitva mu armádu přidává. Soupeř ho musí porazit dvakrát.', 'Bez vraků pod nohama je slabý, začátek musí ustát.', {
-  open: ['kostlivec'], text: 'Hned dostaneš Kostlivce, který po zničení sám vstane, a vzkříšené stroje vydrží o čtvrtinu déle.', mod: m => { m.stay *= 1.25; },
+  open: ['kostlivec'], text: 'Hned dostaneš Kostlivce, který po zničení sám vstane. Vzkříšené stroje mají o čtvrtinu víc síly a vydrží o třetinu déle.', mod: m => { m.wake *= 1.25; m.stay *= 1.33; },
 }, [['strasak', 'harpuna', 'pila'], ['bdeni', 'silamrtvych', 'zvonice', 'pametnici'], ['umiracek', 'drtikol'], ['kostej', 'soudnyden']]);
 path(3, 'koroze', 'Koroze', 'Počkat, až se rozpadnou', 'Rez užírá procenta síly, takže nejvíc bolí ty největší. Tanky, věže i kolosy.', 'Na hejna levných strojů a na štíty ze světla nestačí.', {
   open: ['rezavec'], text: 'Odemkne Rezavce a rez užírá všechno o čtvrtinu rychleji.', mod: m => { m.rot *= 1.25; },

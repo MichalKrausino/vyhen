@@ -724,7 +724,7 @@ function command(w: World, p: Player, s: AiState): void {
   if (jobless.length && w.wrecks.length) {
     let best = null, bv = 0;
     for (const q of w.wrecks) {
-      if (q.metal < 12 || q.up || !w.fog.exp[p.team][Math.floor(q.y) * w.map.w + Math.floor(q.x)] || at(s, s.thr, q.x, q.y, 0) > 260) continue;
+      if (q.metal < 12 || q.up || !w.fog.exp[p.team][Math.floor(q.y) * w.map.w + Math.floor(q.x)] || at(s, s.thr, q.x, q.y, 0) > 130) continue;
       const v = q.metal / (24 + dist(q.x, q.y, s.bx, s.by));
       if (v > bv && !pick.some(e => dist(e.hx, e.hy, q.x, q.y) < 12 || (e.orders.length > 0 && dist(e.orders[0].x, e.orders[0].y, q.x, q.y) < 12))) { bv = v; best = q; }
     }

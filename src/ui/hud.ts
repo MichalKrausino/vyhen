@@ -6,7 +6,7 @@ import { HK } from '../sim/events.js';
 import { PATHS, PERKS, Path, RACES, Race, Say, devOf, devRate, nextRow } from '../sim/tree.js';
 import { CARDS, LEVELS } from '../sim/doctrine.js';
 import { SUN_T } from '../sim/supers.js';
-import { WAVES, early } from '../sim/survival.js';
+import { WAVES, advice, early } from '../sim/survival.js';
 import { C, EK, Ent, FOLD, Note, OT, World } from '../sim/world.js';
 import type { Control, Mode, OrderKind } from '../play/control.js';
 import type { Rig } from '../play/rig.js';
@@ -291,7 +291,7 @@ export class Hud {
         case EK.Vein: this.news('dobre', 'Otevřela se nová rudná žíla.', at, 'zila'); break;
         case EK.Heat: this.news('pozor', e.a ? 'Žár sílí. Stavby praskají o ' + e.a + ' % snáz.' : 'Planeta se rozžhavila. Stavby odteď každou minutou slábnou, je čas to dotáhnout.', undefined, 'zar'); break;
         case EK.Level: if (mine) this.news('dobre', 'Povýšení. Vyber si posilu.', undefined, 'lvl'); break;
-        case EK.Wave: this.news('pozor', 'Vlna ' + e.a + ': ' + WAVES[e.b].name, w.map.gates[w.horde?.gates[0] ?? 0] ? undefined : undefined, 'vlna'); break;
+        case EK.Wave: this.news('pozor', 'Vlna ' + e.a + ': ' + WAVES[e.b].name + '. Útočí ' + RACES[e.id].name + '.', undefined, 'vlna'); break;
         case EK.Launch: {
           const foe = w.players[e.o].team !== T, sec = Math.round(e.a / TPS);
           this.news(foe ? 'zle' : 'info', foe ? 'Soupeř odpálil Moranu. Dopad za ' + sec + ' s.' : 'Morana letí. Dopad za ' + sec + ' s.', { x: e.x2, y: e.y2 }, 'morana' + w.tick);
@@ -360,9 +360,9 @@ export class Hud {
     const hd = this.s.w.horde;
     if (!hd) return;
     const left = Math.max(0, (hd.next - this.s.w.tick) / TPS), n = hd.wave + 1, k = WAVES[hd.kind], bonus = early(hd.next - this.s.w.tick, hd.wave);
-    put(this.wN, 'Vlna ' + n + ' · ' + k.name);
+    put(this.wN, 'Vlna ' + n + ' · ' + k.name + ' · ' + RACES[hd.race].name);
     put(this.wT, clock(left));
-    put(this.wH, k.hint);
+    put(this.wH, advice(hd));
     flag(this.wave, 'near', left < 12);
     const can = left > 4 && !hd.queue.length;
     this.wB.hidden = !can;

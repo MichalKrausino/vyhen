@@ -165,6 +165,8 @@ export interface MatchCfg {
   diff: number;
   /** Supply drops, laboratories, storms and meteors. */
   events?: boolean;
+  /** Survival: race of the attackers, -1 or nothing for another one in every wave. */
+  foe?: number;
 }
 
 export interface Stats { made: number; lost: number; killed: number; built: number; metal: number; dmg: number; kv: number; lv: number }
@@ -347,7 +349,7 @@ export class World {
       p.id = this.players.length;
       p.team = 7;
       p.kind = 'horde';
-      p.name = 'Rez';
+      p.name = 'Nájezdníci';
       p.color = 9;
       p.cap = 9999;
       this.players.push(p);
@@ -366,7 +368,7 @@ export class World {
       }
       if (R.cast.scav) this.piles(p);
     }
-    this.rusts = this.players.some(p => p.race === 3);
+    this.rusts = this.cfg.mode === 'preziti' || this.players.some(p => p.race === 3);
     if (!this.slag && cfg.mode === 'bitva') this.sea = this.findSea();
     if (cfg.events) this.life = newLife(this);
     for (const p of this.players) refreshTree(this, p);
