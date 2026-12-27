@@ -66,13 +66,13 @@ export const MILES: readonly Mile[] = [
   M(2, 3, 'fenix', 'Druhý život', 'zar', 'Když padne tvoje hlavní stavba, jednou za bitvu vstane z popela a přikryje ji štít.', g => { g.second = true; }),
   M(2, 3, 'delostrelci', 'Dlouhé hlavně', 'cil', 'Věže i děla dostřelí o 15 % dál.', (_, m) => { by(m, 'rT', 1.15); by(m, 'rA', 1.15); }),
 
-  M(3, 0, 'ostrileny', 'Ostřílený velitel', 'hvezda', 'Velitel začíná každou bitvu na druhé úrovni.', g => { g.lvl = (g.lvl ?? 1) + 1; }),
+  M(3, 0, 'ostrileny', 'Náskok velitele', 'hvezda', 'Velitel začíná každou bitvu o úroveň výš a o jednu schopnost bohatší.', g => { g.lvl = (g.lvl ?? 1) + 1; }),
   M(3, 0, 'povolani', 'Povolání', 'koruna', 'Velitel se na zavolání objeví tam, kam ukážeš, a je mu líp. I když zrovna padl. Jednou za necelé tři minuty.', undefined, 'povolani'),
   M(3, 1, 'oboji', 'Umí obojí', 'plus', 'Na druhé úrovni se nemusí rozhodovat. Naučí se obě schopnosti.', g => { g.both = true; }),
   M(3, 1, 'mocne', 'Mocné ruce', 'buchar', 'Všechny jeho schopnosti jsou o 30 % silnější.', (_, m) => by(m, 'heroK', 1.3)),
   M(3, 2, 'brzy', 'Předčasná síla', 'nahoru', 'Nejsilnější schopnost se mu otevře už na třetí úrovni, ne až na páté.', g => { g.early = true; }),
   M(3, 2, 'aury', 'Obě znamení', 'hvezdy', 'Armáda kolem něj má dvě výhody najednou. Naučí se obě schopnosti třetí úrovně.', g => { g.auras = true; }),
-  M(3, 3, 'nesmrtelny', 'Nesmrtelný', 'srdce', 'Když padne, je za pár vteřin zpátky.', (_, m) => by(m, 'heroBack', 0.18)),
+  M(3, 3, 'nesmrtelny', 'Nezdolný', 'srdce', 'Když padne, je za pár vteřin zpátky.', (_, m) => by(m, 'heroBack', 0.18)),
   M(3, 3, 'bourlivak', 'Bouřlivák', 'cas', 'Schopnosti se mu dobíjejí o třetinu rychleji a zraňuje o čtvrtinu víc.', (_, m) => { by(m, 'heroCd', 0.67); by(m, 'heroDmg', 1.25); }),
 ];
 export const MILE: Readonly<Record<string, Mile>> = Object.fromEntries(MILES.map(q => [q.id, q]));

@@ -16,10 +16,10 @@ const FLESH = 0.75;
 /** Can this wreck get up? Not buildings, giants and creatures without a will, nor what is half eaten, nor what will rise by itself. */
 export const able = (q: Wreck): boolean => { const d = DEFS[q.def]; return !d.b && !d.giant && !d.wild && !q.up && q.metal > q.max * 0.35; };
 
-/** A hit that leaves rust. Light keeps it out, and whoever is made of rust minds it less. */
+/** A hit that leaves rust. Light keeps it out, whoever is made of rust minds it less, and so does horn. */
 export function stain(t: Ent, sec: number, owner: number): void {
   if (t.dead || t.gd > 0 || t.ebb > 0) return;
-  t.rust = Math.min(MOST, t.rust + Math.round(sec * TPS * (t.def.race === 3 ? 0.5 : 1)));
+  t.rust = Math.min(MOST, t.rust + Math.round(sec * TPS * (t.def.race === 3 ? 0.5 : t.def.race === 1 ? 0.55 : 1)));
   t.rusty = owner;
 }
 
