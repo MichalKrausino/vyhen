@@ -252,7 +252,8 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       if (!g || g.dead) { next(); return; }
       // A pylon rises in front of his capital before anything else happens.
       let went = false;
-      const go = (): void => { if (went || dead) return; went = true; rise = null; next(); };
+      const was = g.zoom, go = (): void => { if (went || dead) return; went = true; rise = null; zoomTo = was; next(); };
+      zoomTo = Math.max(was, 1.55);
       g.face(cap); g.raise(m.way * 4 + m.step); rise = { cap, hex: WAYS[m.way].hex, t: 0 }; paint();
       fill([tone(h('div', 'pl-h', h('h3', '', m.name), h('p', 'pl-who', WAYS[m.way].name + ', nová věž u tvého hlavního města')), WAYS[m.way]), h('p', 'txt', m.desc)], [btn('plain', () => { sh.click(); go(); }, 'Dál')]);
       size();
@@ -262,6 +263,8 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   };
   /** Light around the capital while its new pylon grows. */
   let rise: { cap: number; hex: number; t: number } | null = null;
+  /** Where the camera is slowly coming closer to, or going back from. */
+  let zoomTo: number | null = null;
 
   /* ───────────── Moves of both sides ───────────── */
 
@@ -314,7 +317,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
 
   const P = new Map<number, { x: number; y: number }>();
   let moved = 0, lt = 0, pinch = 0;
-  const zoom = (z: number): void => { if (g) g.zoom = Math.max(0.85, Math.min(2.2, z)); };
+  const zoom = (z: number): void => { zoomTo = null; if (g) g.zoom = Math.max(0.85, Math.min(2.2, z)); };
   ov.addEventListener('pointerdown', e => { ov.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) moved = 0; lt = e.timeStamp; pinch = 0; g?.hold(); idle = 0; });
   ov.addEventListener('pointermove', e => {
     const q = P.get(e.pointerId);
@@ -419,6 +422,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     }
     for (const a of arcs) a.t += dt;
     if (rise) rise.t += dt;
+    if (g && zoomTo !== null) { g.zoom += (zoomTo - g.zoom) * (1 - Math.exp(-dt * 4.5)); if (Math.abs(zoomTo - g.zoom) < 0.004) { g.zoom = zoomTo; zoomTo = null; } }
     arcs = arcs.filter(a => a.t < STEP - 0.1);
     settle(1 - Math.exp(-dt * 8));
     if (g && !g.dead) { g.draw(dt, sel < 0 && !show.length && !P.size && (young || idle > 5) && over.hidden && !still.matches ? 0.05 : 0); marks(); }
