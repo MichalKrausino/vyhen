@@ -132,6 +132,8 @@ Rozhodnutí z dotazníku: asi 25 bitev na jedno dobývání; po prohře nic nezt
   - Kořist `loot`: elitní stroj poražené rasy přistane ve třetí minutě každé bitvy.
   - Další planeta (`onward`): o půl stupně těžší, velitel, výcvik a kořist letí s sebou.
   - Hlavní města mají od střední obtížnosti vlastní podporu (`SUPPORT`, počítač ji používá přes `considerAid`).
+- Každá velká odměna postaví věž u vlastního hlavního města na planetě (`CellLook.pylons`, `Globe.raise`), pohled se k ní na chvíli přiblíží.
+- Vyvážení po kole h10 (27. 12.): rohovina nerezaví jako železo (`stain` 0,55, `FLESH` 0,75 pro kov i vzkříšené), Krunýř a Ocel +25 % výdrže. Výsledek všech šesti dvojic dohromady 50 % ± 3 %.
 - `ui/empire.ts`: desky zisku z bitvy, velké odměny a „Moje říše“. Pořadí po bitvě: výsledek na glóbu → zisk → velké odměny → vylepšení → tahy soupeřů (`next()` v `ui/planet.ts`).
 - `render/orbit.ts`: přistávající moduly, salva, bedna s kovem, horečka, vzkříšení hlavní stavby.
 - Bitva z dobývání se ukládá zvlášť (`vyhen.boj`), aby ji nepřepsala rychlá bitva (`vyhen.hra`). „Pokračovat“ v nabídce vezme tu novější.
