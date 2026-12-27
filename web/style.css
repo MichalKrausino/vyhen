@@ -588,3 +588,4 @@ input[type=range]::-webkit-slider-thumb{width:28px;height:30px;border-radius:0;b
 @media (orientation:portrait) and (max-width:700px){.pws{flex-flow:column wrap;align-items:flex-end;align-content:flex-end;direction:rtl;max-height:calc(100vh - 400px)} .right,.orbit{display:contents}}
 .c-tr{position:absolute;left:0;right:0;bottom:3px;display:flex;justify-content:center;gap:3px;pointer-events:none} .c-tr i{width:6px;height:6px;transform:rotate(45deg);background:var(--zar-2);box-shadow:0 0 0 1px rgb(20 12 4/.75)}
 @media (max-width:460px){.seg.cesty{display:grid;grid-template-columns:repeat(4,1fr)} .seg.cesty button{flex-direction:column;gap:5px;padding:8px 2px 7px;min-height:72px}}
+.pl-over:has(.b-pick){background:rgb(9 10 13/.84)}

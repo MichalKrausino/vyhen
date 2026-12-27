@@ -127,8 +127,10 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     placed = false;
     try { g = new Globe(gl, c.lands.map(l => l.biome), matchMedia('(pointer:coarse)').matches ? 640 : 1024); } catch { g = null; }
     if (!g) return;
-    gl.addEventListener('webglcontextlost', e => { if (!g?.dead) { e.preventDefault(); g!.dead = true; } });
-    gl.addEventListener('webglcontextrestored', () => { if (!dead) { const y = g!.yaw, p = g!.pitch; fresh(); make(); if (g) { g.yaw = y; g.pitch = p; } paint(); size(); } });
+    // A globe thrown away loses its context a moment later, when the next one is already on the screen: each listens only for itself.
+    const me = g;
+    gl.addEventListener('webglcontextlost', e => { if (!me.dead) { e.preventDefault(); me.dead = true; } });
+    gl.addEventListener('webglcontextrestored', () => { if (!dead && g === me) { const y = me.yaw, p = me.pitch; fresh(); make(); if (g) { g.yaw = y; g.pitch = p; } paint(); size(); } });
     g.face(c.news[0]?.land ?? c.threat?.land ?? c.fight?.land ?? c.lands.find(l => l.cap === 0)!.id, true);
   };
   /** A used canvas cannot start again. */
