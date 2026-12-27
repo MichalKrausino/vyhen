@@ -3,7 +3,7 @@
 import { Rng } from '../core/math.js';
 import type { Gift, Twist } from '../sim/gift.js';
 import { CELLS, V3, dot, steps } from './globe.js';
-import { BOON, BOONS, Boon, DRILL, GAINS, Gain, HEAD, HOME, MILE, MILES, Mul, PRIDE, RANK, STEPS, WAYS, lesson, prize, rankOf, trained } from './ways.js';
+import { BOON, BOONS, Boon, DRILL, GAINS, Gain, HEAD, HOME, MILE, MILES, Mul, PRIDE, RANK, STEPS, SUPPORT, WAYS, lesson, prize, rankOf, trained } from './ways.js';
 export { BOON, GAINS, WAYS } from './ways.js';
 export type { Boon, Gain } from './ways.js';
 
@@ -335,6 +335,7 @@ export function fightAt(c: Camp, l: Land): Fight {
   const kind = kindOf(c, l), n = kind === 'branit' ? Math.max(2, Math.min(4, 2 + Math.floor(c.turn / 9))) : stars(c, l), G = GUARD[n - 1], me = giftOf(c), by2 = c.threat?.by ?? -1;
   const want = c.diff + G.up + 0.5 * (c.planet - 1), diff = Math.max(0, Math.min(4, Math.floor(want))), more = want - diff, hp = 1 + 0.1 * more;
   const foe: Gift = { metal: G.metal, army: G.army, towers: G.towers, lvl: G.lvl, mul: { ore: 1 + 0.3 * more, hpV: hp, hpA: hp, dmg: hp } };
+  if (kind === 'dobyt' && l.cap > 0 && l.own > 0 && diff > 1) foe.aid = [SUPPORT[c.who[l.own].race]];
   if (kind === 'srazka') {
     // Two armies and whatever they can make of what they brought.
     me.army = (me.army ?? 0) + 2600; me.works = true; me.towers = Math.max(1, me.towers ?? 0);

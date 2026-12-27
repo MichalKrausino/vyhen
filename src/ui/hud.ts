@@ -334,6 +334,7 @@ export class Hud {
           const q = w.players[e.o], foe = q.team !== T, key = Object.keys(AIDS)[e.a];
           if (e.b) { const g = DEFS[e.b - 1]; this.news(foe ? 'zle' : 'dobre', foe ? 'Soupeři letí z oběžné dráhy ' + g.name + '.' : (mine ? 'Z oběžné dráhy letí ' + (g.giant ? 'tvůj kolos ' : '') : q.name + ': z oběžné dráhy letí ') + g.name + '.', at, 'dar' + e.b); }
           else if (foe && key === 'salva') this.news('zle', 'Míří na tebe salva z oběžné dráhy. Uhni z kruhu.', at, 'salva');
+          else if (foe && key === 'vysadek' && this.sc.lit(T, e.x, e.y)) this.news('pozor', 'Soupeři přistává oddíl z oběžné dráhy.', at, 'vysadek');
           else if (mine && key === 'horecka') this.news('dobre', 'Horečka: půl minuty se všechno staví a vyrábí dvakrát rychleji.', undefined, 'horecka');
           break;
         }

@@ -7,7 +7,7 @@ import { drop } from './doctrine.js';
 import { troop } from './gift.js';
 import { HEROES, arrive, heroOf } from './heroes.js';
 import { EK, Note } from './world.js';
-import type { Player, World } from './world.js';
+import type { Ent, Player, World } from './world.js';
 
 export interface Aid {
   key: string; name: string; short: string; desc: string; ic: string;
@@ -71,11 +71,42 @@ export function useAid(w: World, p: Player, i: number, x: number, y: number): vo
   w.emit(EK.Aid, x, y, w.nav.height(x, y), LIST.indexOf(a), 0, 0, p.id, a.r);
 }
 
+/** A computer presses its button when it is worth it. It only counts on what it can see. */
+export function considerAid(w: World, p: Player, i: number): boolean {
+  const a = AIDS[p.gift.aid?.[i] ?? ''];
+  if (!a || (p.ac[i] ?? 0) > 0 || !p.alive) return false;
+  const go = (x: number, y: number): boolean => { useAid(w, p, i, x, y); return true; };
+  const sees = (e: Ent): boolean => !w.cfg.fog || w.fog.vis[p.team][Math.floor(e.y) * w.map.w + Math.floor(e.x)] > 0;
+  const foes = (x: number, y: number, r: number): number => { let v = 0; for (const o of w.around(x, y, r)) if (o.team !== p.team && !o.dead && !o.def.wall && !o.def.wild && sees(o)) v += o.def.cost; return v; };
+  if (a.key === 'zasilka') return p.metal < 500 && go(0, 0);
+  if (a.key === 'horecka') { let n = 0; for (const e of w.ents) if (e.owner === p.id && !e.dead && e.def.b && (e.q.length > 0 || e.build < 1)) n++; return n >= 4 && p.metal > 500 && go(0, 0); }
+  if (a.key === 'povolani') { const h = heroOf(w, p); if (h && (h.hp + h.gd > (h.hpm + h.gdm) * 0.3 || w.tick - h.hit > 60)) return false; }
+  // The best place for it: among enemies for a salvo, among friends under fire for everything else.
+  let x = 0, y = 0, most = 0;
+  for (const e of w.ents) {
+    if (e.dead || e.def.wall || e.def.wild) continue;
+    if (a.key === 'salva') {
+      // Whatever is driving will be somewhere else in two seconds.
+      if (e.team === p.team || e.def.nav === Nav.Air || !sees(e) || (!e.def.b && !e.eng && e.orders.length > 0)) continue;
+      const v = foes(e.x, e.y, a.r * 0.8);
+      if (v > most) { most = v; x = e.x; y = e.y; }
+      continue;
+    }
+    if (e.team !== p.team || w.tick - e.hit > 50) continue;
+    let v = 0;
+    if (a.key === 'vysadek' || a.key === 'povolani') { if (e.def.nav === Nav.Air) continue; v = foes(e.x, e.y, 12); }
+    else for (const o of w.around(e.x, e.y, a.r * 0.85)) if (o.team === p.team && !o.dead) v += o.def.cost * (a.key === 'opravy' ? 1.6 * (1 - o.hp / o.hpm) : w.tick - o.hit < 60 ? 1 : 0.3);
+    if (v > most) { most = v; x = e.x; y = e.y; }
+  }
+  return most > (a.key === 'salva' ? 800 : a.key === 'opravy' ? 500 : a.key === 'kopule' ? 900 : 450) && go(x, y);
+}
+
 /** Pauses run down, and whatever is on its way from the sky arrives. */
 export function aidsTick(w: World): void {
   for (const p of w.players) {
     if (p.kind === 'horde' || !p.alive) continue;
     for (let i = 0; i < p.ac.length; i++) if (p.ac[i] > 0) p.ac[i]--;
+    if (p.kind === 'ai' && p.gift.aid && (w.tick + p.id * 7) % 40 === 0) for (let i = 0; i < p.gift.aid.length; i++) considerAid(w, p, i);
     const down = (d: Def | undefined, a: number): void => {
       const hq = w.byId[p.home];
       if (!d || !hq) return;

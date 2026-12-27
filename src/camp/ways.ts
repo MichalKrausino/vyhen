@@ -134,6 +134,9 @@ export const TRAIN: readonly number[] = [5000, 20000, 50000, 95000, 160000], DRI
 export const DEGREE: readonly string[] = ['', 'I', 'II', 'III', 'IV', 'V'];
 export const trained = (v: number): number => TRAIN.filter(q => v >= q).length;
 
+/** What helps the capital of each people from orbit, once the conquest is on the middle difficulty or a later planet. */
+export const SUPPORT: readonly string[] = ['salva', 'vysadek', 'kopule', 'povolani'];
+
 /** The machine each beaten people has to hand over, on the first planet and on the second one. */
 export const ELITE: readonly (readonly string[])[] = [['buldok', 'golem'], ['nosorozik', 'skarab'], ['diamant', 'kvazar'], ['drtikol', 'umiracek']];
 export const prize = (race: number, have: readonly string[]): string => ELITE[race].find(k => !have.includes(k)) ?? '';

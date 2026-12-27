@@ -11,7 +11,7 @@ for (const [kind, race, tw, mate] of [['dobyt', 0, 'boure', 0], ['dobyt', 1, 'me
   for (let i = 0; i < (kind === 'srazka' ? 700 : 2600) && w.winner < 0; i++) w.step([]);
   // Both players go on from the same copy, so two copies have to agree.
   const z = saveWorld(w), v = loadWorld(z), u = loadWorld(z), h0 = v.hash() === w.hash() && JSON.stringify(v.clash) === JSON.stringify(w.clash); let same = -1; for (let i = 0; i < 1500; i++) { u.step([]); v.step([]); if (same < 0 && u.hash() !== v.hash()) same = i; }
-  const m = p => ['ore', 'prod', 'hpV', 'heroHp', 'wit'].map(k => (+p.m[k]).toFixed(3)).join();
+  const m = p => ['ore', 'prod', 'hpV', 'heroHp', 'costV'].map(k => (+p.m[k]).toFixed(3)).join();
   const ok = h0 && same < 0 && m(w.players[0]) === m(v.players[0]); if (!ok) bad++;
   console.log(kind.padEnd(7), tw.padEnd(9), mate ? 've dvou' : 'sám    ', 'po načtení', h0, 'dál', same < 0 ? 'stejné' : 'liší se od tiku ' + same, '| výhody', m(v.players[0]), '| srážka', JSON.stringify(v.clash?.top.map(Math.round) ?? null), 'vlna', v.horde?.wave ?? '-', 'vítěz', v.winner);
 }

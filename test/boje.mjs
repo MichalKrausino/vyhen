@@ -20,16 +20,17 @@ function camp(seed, race, diff, want) {
     }
   }
 }
+const { considerAid } = await import(D + '/sim/aids.js'), AID = {};
 for (const diff of arg('diffs', '0,1,2').split(',').map(Number)) for (const want of ALL) {
   const res = [], len = [], info = [], SUM = { xp: [], deeds: [] };
   for (let g = 0; g < games; g++) {
     const race = race0 === '' ? g % 4 : +race0, q = camp(+arg('seed', 1) * 37 + g * 7 + diff, race, diff, want); if (!q) { res.push('?'); continue; }
     const cfg = battleCfg(q.c, q.l, { name: 'Ty', color: 0, race }), w = new World(cfg), p = w.players[0], mode = cfg.mode;
     let s = (g * 7919 + 13) % 233280; const st = { r: () => (s = (s * 9301 + 49297) % 233280) / 233280, next: cfg.map.ore ? 11 * 60 : 60, n: 0 };
-    while (w.tick < max * 60 * TPS && w.winner < 0) { w.step([]); if (w.tick % Math.round(think * TPS) === 0 && p.alive) who(w, p, st, mode); }
+    while (w.tick < max * 60 * TPS && w.winner < 0) { w.step([]); if (w.tick % Math.round(think * TPS) === 0 && p.alive) { who(w, p, st, mode); p.gift.aid?.forEach((_, i) => { if (considerAid(w, p, i)) { const k = p.gift.aid[i]; AID[k] = (AID[k] ?? 0) + 1; } }); } }
     res.push(w.winner === 0 ? 'V' : w.winner < 0 ? '=' : 'P'); len.push(Math.round(w.tick / 1200));
     SUM.xp.push(Math.round(p.xp / 1000) + 'k'); SUM.deeds.push(Object.entries(p.deeds).filter(([i]) => !DEFS[i].hero).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([i, v]) => DEFS[i].key + ' ' + Math.round(v / 100) / 10 + 'k').join('+')); info.push('HRKZ'[race] + 'x' + 'HRKZ'[cfg.slots[1]?.race ?? cfg.foe] + (cfg.twist ? ':' + cfg.twist : '') + (w.horde ? ' v' + waveNo(w, w.horde).join('/') : ''));
   }
   console.log(NAMES[diff].padEnd(9), String(want).padEnd(7), res.join(''), '| minut', len.join(' '), '|', info.join(', '), '| zkušenosti', SUM.xp.join(' '), 'zničeno', SUM.deeds.join(' '));
 }
-void DEFS;
+console.log('podpora z oběžné dráhy použita', JSON.stringify(AID)); void DEFS;
