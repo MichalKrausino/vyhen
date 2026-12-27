@@ -406,6 +406,8 @@ export class Hud {
       attr(b, 'aria-pressed', String(on));
       b.style.setProperty('--p', (run ? run / (FEVER_T * TPS) : 1 - left / (a.cd * TPS)).toFixed(3));
       flag(b, 'ready', left <= 0);
+      // The first time each of them is ready, it says what it is for.
+      if (left <= 0 && !S.tips.includes(a.key) && s.w.tick > 60) { S.tips = [...S.tips, a.key]; save(); this.news('dobre', 'Nové modré tlačítko: ' + a.name + '. ' + a.desc, undefined, 'tip' + a.key); }
       flag(b, 'bezi', run > 0);
       flag(b, 'on', on);
     }

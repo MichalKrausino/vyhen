@@ -30,11 +30,13 @@ export interface Settings {
   dirs: string[];
   /** The one opened last: the next battle surely offers it. */
   fresh: string;
+  /** What has been explained already. */
+  tips: string[];
 }
 const KEY = 'vyhen.nastaveni';
 const DEF: Settings = {
   name: '', color: 0, race: 0, quality: 0, sound: 0.8, music: 0.7, silent: false, drag: 'mapa', tap: 'postup', right: 'presun', wheel: 'auto', bars: 1, batch: 5, shake: true, edge: false,
-  autopause: true, guided: false, last: {}, best: {}, dirs: [], fresh: '',
+  autopause: true, guided: false, last: {}, best: {}, dirs: [], fresh: '', tips: [],
 };
 export const store = {
   get(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } },

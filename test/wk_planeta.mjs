@@ -7,5 +7,8 @@ export default async ({ js, shot, wait, call, S }) => {
     await go('zacatek', async () => { localStorage.removeItem('vyhen.tazeni'); vyhen.screens.open('planeta'); });
     await go('prehled', async () => { const T = await import('./js/camp/store.js'), C = await import('./js/camp/camp.js'); const c = C.found(4242, 3, 0, 1, 0); c.miles.push('vysadek'); T.keepCamp(c); vyhen.screens.open('planeta'); });
     await go('uzemi', async () => { document.querySelectorAll('.pl-it')[2].click(); });
+    await go('rise', async () => { const T = await import('./js/camp/store.js'), c = T.loadCamp(); c.boons.push('palba', 'sklady', 'tezba', 'krunyr'); c.kinds = { plechac: 24000, kostlivec: 6000, hrebik: 900 }; c.loot = ['buldok']; c.hero = 1800; T.keepCamp(c); vyhen.screens.open('planeta'); await new Promise(r => setTimeout(r, 300)); document.querySelector('.pl-b').click(); vyhen.P.tick(40); });
+    await go('zisk', async () => { const T = await import('./js/camp/store.js'), C = await import('./js/camp/camp.js'), c = T.loadCamp(), l = C.open(c)[0]; c.fight = { land: l.id, kind: C.kindOf(c, l) }; T.keepCamp(c); T.report({ seed: c.seed, land: l.id }, { win: true, sec: 700, learned: 90000, deeds: { plechac: 9000, kostlivec: 4000 } }); const d = T.loadCamp(); d.news = []; T.keepCamp(d); vyhen.screens.open('planeta'); await new Promise(r => setTimeout(r, 500)); vyhen.P.tick(40); });
+    await go('odmena', async () => { document.querySelector('.b-zisk .go').click(); await new Promise(r => setTimeout(r, 400)); });
   }
 };
