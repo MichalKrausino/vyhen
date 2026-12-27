@@ -11,6 +11,8 @@ const MOST = 16 * TPS;
 export const WAKE = 0.36, STAY = 36, SCRAP = 0.5, DOOM_R = 9, DOOM_T = Math.round(3.4 * TPS);
 
 const isAir = (e: Ent): boolean => e.def.nav === Nav.Air && !e.def.b;
+/** What was never made of iron is worse for grinding and gets up weaker. */
+const FLESH = 0.75;
 /** Can this wreck get up? Not buildings, giants and creatures without a will, nor what is half eaten, nor what will rise by itself. */
 export const able = (q: Wreck): boolean => { const d = DEFS[q.def]; return !d.b && !d.giant && !d.wild && !q.up && q.metal > q.max * 0.35; };
 
@@ -31,7 +33,7 @@ export function rise(w: World, q: Wreck, owner: number, share: number, stay: num
     x = s.x; y = s.y;
   }
   const e = w.make(d, owner, x, y, q.dir);
-  e.hp = e.hpm * Math.min(1, share);
+  e.hp = e.hpm * Math.min(1, share * (d.race === 1 ? FLESH : 1));
   e.gd = e.sh = 0;
   if (stay) e.ebb = e.hp / (stay * TPS);
   e.exit = 14;
@@ -134,7 +136,7 @@ export function grinders(w: World): void {
     const p = w.players[e.owner];
     for (const q of [a, b]) {
       if (!q) continue;
-      const take = Math.min(q.metal, (g.rate * 5) / TPS), v = take * SCRAP * p.m.glut;
+      const take = Math.min(q.metal, (g.rate * 5) / TPS), v = take * SCRAP * p.m.glut * (DEFS[q.def].race === 1 ? FLESH : 1);
       q.metal -= take;
       p.metal += v; p.st.metal += v;
       if ((w.tick + q.id * 5) % 10 === 0) w.emit(EK.Eat, q.x, q.y, q.z, g.rate, 1, e.id, e.owner, e.x, e.y, e.z);

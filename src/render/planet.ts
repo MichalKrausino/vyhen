@@ -74,7 +74,7 @@ void main(){ vec2 q=(vU-uS)*vec2(uV.z,1.); vec3 d=normalize(vec3(q,-uV.y)); floa
   float R=uV.y/sqrt(uV.x*uV.x-1.), l=length(q), a=(l-R)/R; vec2 u=q/max(l,1e-4); float sun=.5+.5*dot(u,normalize(vec2(-.52,.62))); float at=exp(-max(a,0.)*13.)*step(-.02,a); c+=vec3(.26,.50,.98)*at*(.16+1.05*sun*sun)+vec3(.9,.45,.25)*exp(-max(a,0.)*30.)*step(-.02,a)*sun*.25;
   o=vec4(pow(c,vec3(1./2.1)),1.); }`;
 
-export interface CellLook { /** Colour of the owner as 0xrrggbb, or -1 for nobody. */ hex: number; race: number; capital: boolean; can: boolean; threat: boolean }
+export interface CellLook { /** Colour of the owner as 0xrrggbb, or -1 for nobody. */ hex: number; race: number; capital: boolean; can: boolean; threat: boolean; /** Pylons of great rewards around his own capital: colour of the way and the place in the ring, 0 to 15. */ pylons?: readonly { hex: number; slot: number }[] }
 
 const lin = (h: number): V3 => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255].map(v => Math.pow(v, 2.2)) as unknown as V3;
 const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k], plus = (...a: V3[]): V3 => a.reduce((s, q) => [s[0] + q[0], s[1] + q[1], s[2] + q[2]] as V3), unit = (a: V3): V3 => scale(a, 1 / (Math.hypot(...a) || 1));
@@ -158,6 +158,9 @@ export class Globe {
   /* ───────────── Towns ───────────── */
 
   set(look: readonly CellLook[]): void { this.look = [...look]; this.towns(); }
+  /** The pylon in this place grows out of the ground. */
+  raise(slot: number): void { this.up = { slot, t: 0 }; }
+  private up: { slot: number; t: number } | null = null;
   private towns(): void {
     const V: number[] = [], gl = this.gl;
     this.look.forEach((q, i) => {
@@ -179,6 +182,13 @@ export class Globe {
         const n = q.race === 2 ? 6 : q.race === 3 ? 8 : 16, stone: V3 = q.race === 1 ? [0.62, 0.45, 0.24] : q.race === 2 ? [0.36, 0.38, 0.48] : q.race === 3 ? [0.40, 0.30, 0.24] : [0.40, 0.40, 0.41];
         post(0, 0, 0.142, 0.126, -0.006, 0.010, n, stone.map(v => v * 0.72) as unknown as V3, 0, 0.3); post(0, 0, 0.124, 0.121, 0.010, 0.0145, n, own, 0.55, 0.3); post(0, 0, 0.115, 0.113, 0.0145, 0.018, n, stone, 0, 0.3);
         for (let k = 0; k < 13; k++) { const a = (k / 13) * 6.283 + s, r = 0.098, w = 0.007 + 0.004 * R(k), t = 0.012 + 0.020 * R(k + 20); post(Math.cos(a) * r, Math.sin(a) * r, w, w * (q.race === 2 ? 0.6 : 0.9), 0.018, 0.018 + t, q.race === 1 ? 7 : 4, R(k + 40) < 0.4 ? own : stone.map(v => v * 1.15) as unknown as V3, 0, a + 0.785); post(Math.cos(a) * r, Math.sin(a) * r, w * 0.55, w * 0.4, 0.018 + t, 0.0215 + t, 4, [1, 0.78, 0.42], 0.8, a); }
+      }
+      // Every great reward is a pylon in front of the walls, taller with each step of its way.
+      for (const o of q.pylons ?? []) {
+        const e = this.up?.slot === o.slot ? Math.min(1, this.up.t / 1.1) : 1, k = 1 - (1 - e) ** 3, a = 0.35 + (o.slot / 16) * 6.283, r = 0.182, x = Math.cos(a) * r, y = Math.sin(a) * r, st = o.slot % 4, h = (0.066 + 0.027 * st) * k, w = 0.0125 + 0.0018 * st, col = lin(o.hex).map(v => Math.pow(v * 0.82, 0.62)) as unknown as V3;
+        post(x, y, w * 1.75, w * 1.5, -0.004, 0.007, 6, [0.42, 0.42, 0.43], 0, a); post(x, y, w * 1.42, w * 1.38, 0.007, 0.0098, 6, col, 0.4, a);
+        if (h < 0.004) continue;
+        post(x, y, w, w * 0.62, 0.0098, h, 4, dark, 0, a); post(x, y, w * 1.05, w * 1.05, h, h + 0.004, 4, [0.5, 0.5, 0.52], 0, a); post(x, y, w * 0.5, w * 1.3, h + 0.004, h + 0.021, 6, col, 0.28, a); post(x, y, w * 1.3, 0, h + 0.021, h + 0.05 + 0.006 * st, 6, col, 0.42, a);
       }
       if (q.race === 0) {
         post(ox, oy, 0.040 * K, 0.034 * K, 0, 0.040 * K, 4, own, 0, 0.785 + s); post(ox, oy, 0.026 * K, 0.018 * K, 0.040 * K, 0.066 * K, 4, own, 0, 0.785 + s); post(ox, oy, 0.013 * K, 0.0, 0.066 * K, 0.1 * K, 4, [1, 0.6, 0.2], 0.7, s);
@@ -250,6 +260,7 @@ export class Globe {
     if (this.dead) return;
     const { gl } = this, W = this.cv.width, H = this.cv.height;
     this.time += dt;
+    if (this.up) { this.up.t += dt; this.towns(); if (this.up.t > 1.2) this.up = null; }
     if (this.goal) { const k = 1 - Math.exp(-dt * 5.5), g = this.goal; this.yaw += (g.y - this.yaw) * k; this.pitch += (g.p - this.pitch) * k; if (Math.abs(g.y - this.yaw) + Math.abs(g.p - this.pitch) < 0.002) this.goal = null; }
     else { const f = Math.exp(-dt * 2.6); this.yaw += (this.vy + spin) * dt; this.pitch = Math.max(-1.35, Math.min(1.35, this.pitch + this.vp * dt)); this.vy *= f; this.vp *= f; }
     for (let i = 0; i < N; i++) { const t = i === this.sel ? 1 : i === this.hover ? 0.4 : 0; this.lift[i] += (t - this.lift[i]) * Math.min(1, dt * 11); }

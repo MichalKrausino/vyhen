@@ -1,6 +1,6 @@
 // Conquest of the planet on the screen: the globe, what is known about a territory, moves of both sides, improvements.
 import { Camp, Deed, Land, SIEGE, TWISTS, choose, count, fightAt, found, kindOf, leave, mine, minutes, onward, open, raceOf, stars, take, waits, why, worth } from '../camp/camp.js';
-import { BOON, Boon, GAINS, WAYS, pair } from '../camp/ways.js';
+import { BOON, Boon, GAINS, MILE, WAYS, pair } from '../camp/ways.js';
 import { empireBox, gainRow, mileBox, sign, spoilsBox, tone, wayStrip } from './empire.js';
 import { battleCfg } from '../camp/battle.js';
 import { CELLS, V3 } from '../camp/globe.js';
@@ -105,7 +105,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
   const paint = (): void => {
     if (!g || !c) return;
     const f = free();
-    g.set(c.lands.map((l, i) => { const o = owner(i), w = o < 0 ? null : c!.who[o]; return { hex: w ? COLORS[w.color].hex : -1, race: w?.race ?? 0, capital: l.cap >= 0, can: f && why(c!, l) === 0, threat: f && c!.threat?.land === i }; }));
+    g.set(c.lands.map((l, i) => { const o = owner(i), w = o < 0 ? null : c!.who[o]; return { hex: w ? COLORS[w.color].hex : -1, race: w?.race ?? 0, capital: l.cap >= 0, can: f && why(c!, l) === 0, threat: f && c!.threat?.land === i, pylons: l.cap === 0 ? c!.miles.map(m => MILE[m]).map(m => ({ hex: WAYS[m.way].hex, slot: m.way * 4 + m.step })) : undefined }; }));
   };
   const size = (): void => {
     const w = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, devicePixelRatio || 1), k = Math.min(1, Math.sqrt(2.4e6 / Math.max(1, w * H * dpr * dpr)));
@@ -244,7 +244,24 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
     over.hidden = false;
     over.querySelector<HTMLElement>('[data-first]')?.focus({ preventScroll: true });
   };
-  const great = (): void => { const b = mileBox(c!, id => { sh.sound('povyseni', 0.9, 1.1); choose(c!, id); keepCamp(c!); shut(); head(); next(); }); if (b) { over.replaceChildren(b); over.hidden = false; } };
+  const great = (): void => {
+    const b = mileBox(c!, id => {
+      const m = MILE[id], cap = c!.lands.findIndex(l => l.cap === 0);
+      sh.sound('povyseni', 0.9, 1.1);
+      choose(c!, id); keepCamp(c!); shut(); head();
+      if (!g || g.dead) { next(); return; }
+      // A pylon rises in front of his capital before anything else happens.
+      let went = false;
+      const go = (): void => { if (went || dead) return; went = true; rise = null; next(); };
+      g.face(cap); g.raise(m.way * 4 + m.step); rise = { cap, hex: WAYS[m.way].hex, t: 0 }; paint();
+      fill([tone(h('div', 'pl-h', h('h3', '', m.name), h('p', 'pl-who', WAYS[m.way].name + ', nová věž u tvého hlavního města')), WAYS[m.way]), h('p', 'txt', m.desc)], [btn('plain', () => { sh.click(); go(); }, 'Dál')]);
+      size();
+      setTimeout(go, 2300);
+    });
+    if (b) { over.replaceChildren(b); over.hidden = false; }
+  };
+  /** Light around the capital while its new pylon grows. */
+  let rise: { cap: number; hex: number; t: number } | null = null;
 
   /* ───────────── Moves of both sides ───────────── */
 
@@ -363,6 +380,11 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       q.fillStyle = n > 3 ? '#ff8a6e' : '#ffc774';
       for (let j = 0; j < n; j++) star(q, x0 + z + 5 + (j + 0.5) * s * 2.5, p.y + s * 0.08, s);
     });
+    if (rise) {
+      const p = g.project(CELLS[rise.cap].c.map(v => v * 1.01) as unknown as V3, w, H);
+      for (const o of [0, 0.35, 0.7]) { const u = (rise.t - 0.25 - o) / 1.1; if (u > 0 && u < 1 && p.front) { q.globalAlpha = (1 - u) * 0.85; q.lineWidth = 1 + 5 * (1 - u); q.strokeStyle = css(rise.hex); q.beginPath(); q.ellipse(p.x, p.y, p.k * (0.16 + 0.3 * u), p.k * (0.16 + 0.3 * u) * Math.max(0.45, p.z), 0, 0, 7); q.stroke(); } }
+      q.globalAlpha = 1;
+    }
     q.lineCap = 'round';
     for (const a of arcs) {
       const A = CELLS[a.a].c, B = CELLS[a.b].c, col = css(a.hex), part = Math.min(1, a.t / 0.9);
@@ -396,6 +418,7 @@ export function planetScreen(root: HTMLElement, sh: PlanetShell, back: () => voi
       if (s.t > (s.d.k === 'konec' ? 3.4 : STEP)) { show.shift(); if (!show.length) then(); }
     }
     for (const a of arcs) a.t += dt;
+    if (rise) rise.t += dt;
     arcs = arcs.filter(a => a.t < STEP - 0.1);
     settle(1 - Math.exp(-dt * 8));
     if (g && !g.dead) { g.draw(dt, sel < 0 && !show.length && !P.size && (young || idle > 5) && over.hidden && !still.matches ? 0.05 : 0); marks(); }
